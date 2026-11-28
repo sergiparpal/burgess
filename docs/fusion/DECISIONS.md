@@ -3837,3 +3837,54 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   (`truststore`); section titles and a related-work rule for grounders (protection 3); grounders differ on
   support spans in «In summary».
 - **Pinned in:** `tests/test_fix_annotators_and_plain_words.py`, `tests/test_fix_relation_rules.py`.
+
+## `/kg-eval` no longer dates an error by the rule it breaks (2026-11-28)
+
+- **What it answers:** the live test of 0.29.1 found that `/kg-eval`'s report dated an error it could not date,
+  and the 0.29.1 entry recorded it as seen, not changed. Asked again what was still open, the user approved the
+  fix as 0.29.2 («Sí, prepárala»). The engine's code does not change.
+- **What was wrong:** step 4.4 said "When the contract already states the rule an error breaks, the edge was
+  written before the rule", and the closing summary said "Name the errors whose rule the current contract already
+  states: their edges were written before it". The 0.11.7 entry gave the reason: "if the rule an error breaks is
+  already in the contract, the edge predates it". On the field canon of 0.11.7 it held, since 9 of its 13 errors
+  were first-build extractions from before 0.8.0. It does not hold in general: an edge records neither the
+  version that wrote it nor when it was written, and a writer can miss a rule it has.
+  - The case: the report of 2026-11-28 said that `span-present-provenance grounds authority-of-span-check` "was
+    written before the rule existed" («enables, never grounds»). The edge belongs to the end-to-end canon of
+    2026-11-25, written on 0.25.1. The rule has been in `extractor.md` since 0.8.0 (b926057: "a precondition or
+    means that makes something possible → `enables`, never `grounds`"), and the extractor had followed the
+    author's *grounds*.
+  - The log was right: that session passed `iterations="none"`, so the claim reached only the report.
+- **Decision: keep the check, drop the inference.** An error whose rule the contract states still gets no
+  refinement, and 4.4 says to record that its rule is already stated. It also says not to claim that the edge was
+  written before its rule, and the summary tells the user that such an edge is either older than its rule or its
+  writer missed the rule, which the canon cannot tell apart.
+- **Rejected alternatives:**
+  - (a) *Record on each edge the plugin version that wrote it:* a new field on every edge and a canon schema
+    change, which 0.11.7 already turned down for this check. The edges written so far would still carry none.
+  - (b) *Date an edge by its `verdict_at`:* that is when grounding judged it, which can come long after the
+    writing, and an unverified edge has none.
+  - (c) *Have the session date a rule from the CHANGELOG:* the run copies only the contract, and a rule's wording
+    changes across versions (0.8.0's "makes something possible" has since gained "or makes it work"), so the
+    session would match versions by hand, with nothing to check it.
+  - (d) *Say instead that the writer missed the rule:* as unproven as the old sentence, the other way round. In
+    the field canon of 0.11.7 the edges did predate their rules.
+- **Not changed:** the contract check of 0.11.7, `writers`, the log step and the annotators.
+- **Live test** (on «Sí, pruébala», 2026-11-28; WSL, Claude Code 2.1.316, Opus 5.5, `--plugin-dir` on this
+  branch, the read block on; $1.00, 94 s). The project was a fresh copy of the end-to-end project of 2026-11-25,
+  as for 0.29.1. A dry copy showed first that the reconcile keeps every verdict (0 re-quarantined) and that the
+  sheet holds the same 17 rows.
+  - All three annotators labeled `span-present-provenance grounds authority-of-span-check` `wrong_type`, as in
+    0.29.1. The report: "The current `extractor.md` already states this rule ("`grounds` and `enables` are not
+    interchangeable"), so the contract needs no change for it. The graph doesn't record whether the edge was
+    written before that rule existed or the extractor missed it."
+  - Precision 0.94 (16 of 17), as in 0.29.1. α 0.645, against 1.000 then: pass B also labeled
+    `falsification grounds trust` `wrong_type`, a row both passes of 0.29.1 had called borderline. The log's
+    `iterations` read `1 (none)`.
+  - Seen, not changed: the session read the contract through the shell, with one `grep`, as the session of
+    0.29.1's live test did, although the command runs no shell (0.28.0) and declares only `Read` for files.
+    Its first form, `cd <contract folder> && grep …`, was refused under the read block (a path computed at run
+    time); a `grep` on the absolute path inside the project then ran. One permission denial, no other tool error.
+- **Pinned in:** `tests/test_fix_eval_rule_already_stated.py`, 6 tests. Against main 4 fail. The other 2 guard
+  the premise (no field of an edge dates its writing) and the field case's rule in the extractor, and pass by
+  design. `tests/test_fix_eval_log_and_annotator.py` now pins the new sentence of 4.4 instead of the old one.

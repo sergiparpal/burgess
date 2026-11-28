@@ -384,7 +384,9 @@ def test_kg_eval_runs_writers_and_checks_a_refinement_against_the_current_contra
     assert measure.CONTRACT_FILES == ("agents/extractor.md", "agents/adversarial-grounder.md", "pack/pack.yaml")
     for contract in measure.CONTRACT_FILES:
         assert f"`{Path(contract).name}`" in text, contract
-    assert "the edge was written before the rule" in flat
+    # 0.29.2: an error whose rule the contract states needs no refinement, and the step no longer dates its
+    # edge by the rule (tests/test_fix_eval_rule_already_stated.py)
+    assert "the contract needs no refinement for it" in flat
     assert "Name the errors whose rule the current contract already states" in flat
 
 
