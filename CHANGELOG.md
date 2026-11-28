@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.29.3 — 2026-11-28
+
+One step of `/burgess:kg-eval` that reached for the shell in the live test of 0.29.2, fixed in the command's text.
+The engine's code does not change, and no verdict rule does.
+
+### Fixed
+
+- **`/burgess:kg-eval` searches its contract with the `Grep` tool or `Read`, never through the shell.**
+  - Before it recommends a refinement, the command reads the plugin's current contract, which it copies into the
+    run's folder inside your project. It has run no shell since 0.28.0, and it declared only `Read` for files.
+  - Some builds of Claude Code have no `Grep` tool and tell the session to search through the shell instead, as
+    the one in WSL that the live tests of 2026-11-28 ran on. There the session searched those files with `grep`
+    through the shell, twice. The second time it changed into the folder first. With
+    `permissions.blockReadsOutsideWorkingDirectories` in the settings, Claude Code cannot check the path of such a
+    command: it refused it there, and in an interactive session it asks you first, a question auto mode cannot
+    answer for you.
+  - Your Windows sessions have the `Grep` tool: the field run of 2026-11-26 searched the contract with it.
+  - The command now declares `Grep` beside `Read`. It says to search the contract with the `Grep` tool when the
+    session has one, to read the file with `Read` when it has none, and never to use the shell.
+- **Checked live**, twice, on a copy of the end-to-end project of 2026-11-25, in WSL, where Claude Code has no
+  `Grep` tool. The session never used the shell, and no permission was refused. Each time it first asked for
+  `Grep`, was told the session has none, and read the files with `Read`. The report on the `grounds` edge kept the
+  wording of 0.29.2.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old commands, so open a new one.
+
 ## 0.29.2 — 2026-11-28
 
 One sentence of `/burgess:kg-eval` that the live test of 0.29.1 found wrong, fixed in the command's text. The
