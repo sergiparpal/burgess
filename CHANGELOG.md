@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.29.2 — 2026-11-28
+
+One sentence of `/burgess:kg-eval` that the live test of 0.29.1 found wrong, fixed in the command's text. The
+engine's code does not change, and no verdict rule does.
+
+### Fixed
+
+- **`/burgess:kg-eval` no longer tells you that an error's edge was written before its rule.**
+  - Before it recommends a refinement, the command checks it against the current contract (0.11.7). When the
+    contract already states the rule an error breaks, it also said that the edge was written before the rule.
+  - The canon does not record which plugin version wrote an edge, so the command could not know that. It held
+    for the field graph measured in 0.11.7, whose errors came from builds older than the rules. In the live
+    test of 0.29.1, though, the report said so of `span-present-provenance grounds authority-of-span-check`, an
+    edge written on 0.25.1. The rule it broke, that a precondition is `enables`, never `grounds`, has been in
+    the extractor since 0.8.0: the extractor had followed the author's word.
+  - Now the command still makes no refinement for such an error, and tells you that its edge is either older
+    than its rule or its writer missed the rule, since the canon cannot tell which.
+- **Checked live**, on a copy of the end-to-end project of 2026-11-25, the one the live test of 0.29.1 measured.
+  All three annotators again labeled that `grounds` edge `wrong_type`. The report said that the current
+  extractor already states the rule, so the contract needs no change, and that the graph does not record
+  whether the edge was written before the rule or the extractor missed it.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old commands, so open a new one.
+
 ## 0.29.1 — 2026-11-28
 
 Three small things the field and end-to-end runs found, fixed in the text the agents read. The engine's code does

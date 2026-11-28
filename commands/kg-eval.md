@@ -170,8 +170,11 @@ Read from `score`:
 - Read the current contract, copied into Step 0's `contract.folder`:
   - `extractor.md` and `pack.yaml` for extractor and lead edges;
   - `adversarial-grounder.md` for counter-edges.
-- When the contract already states the rule an error breaks, the edge was written before the rule. Record
-  that instead of the refinement.
+- When the contract already states the rule an error breaks, the contract needs no refinement for it.
+  Record that its rule is already stated, instead of the refinement.
+- Do not say that such an edge was written before its rule (0.29.2). It may have been, or its writer missed
+  a rule it had, and the canon cannot tell which. Through 0.29.1 this step said it was, and on 2026-11-28 a
+  report said so of an edge written on 0.25.1 that broke a rule the extractor has carried since 0.8.0.
 - A refinement is only for an error the current contract allows. Name the writer it is for.
 
 ### 4.5 Below target — iterate in a development checkout, recommend in an installed copy
@@ -263,8 +266,9 @@ Then print a one-line summary to the user:
 `precision <p> (best/<K>) · α <alpha> (<reliable?>) · specificity gate <on|off>` — and remind them the
 numbers are recorded in `.kg/PROGRESS.md`, nothing was gated, the flow proceeds. In an installed copy, list
 the refinements you recommended and say that acting on them is a change to the plugin itself. Name the errors
-whose rule the current contract already states: their edges were written before it. If Step 0's `legacy_log`
-held a note, repeat it.
+whose rule the current contract already states, and say that the contract needs no change for them: each
+edge is either older than its rule or its writer missed the rule, and the canon cannot tell which (4.4). If
+Step 0's `legacy_log` held a note, repeat it.
 
 ## Invariants this command upholds
 
