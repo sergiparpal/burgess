@@ -3888,3 +3888,61 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_eval_rule_already_stated.py`, 6 tests. Against main 4 fail. The other 2 guard
   the premise (no field of an edge dates its writing) and the field case's rule in the extractor, and pass by
   design. `tests/test_fix_eval_log_and_annotator.py` now pins the new sentence of 4.4 instead of the old one.
+
+## `/kg-eval` searches its contract with the `Grep` tool or `Read`, never through the shell (2026-11-28)
+
+- **What it answers:** the live test of 0.29.2 saw the session of `/kg-eval` search the contract through the
+  shell, and the 0.29.2 entry recorded it as seen, not changed. After the 0.29.2 release the user asked for the
+  fix («Prepara el arreglo del grep en kg-eval»). The engine's code does not change.
+- **What happened:** step 4.4 says to read the current contract, which `sample` copies into the run's
+  `contract/` folder (0.28.0, Decision 3). The command runs no shell, and its `allowed-tools` named `Read` only.
+  - Claude Code 2.1.316 in WSL, where the live tests run, offers no `Grep` tool: its session's tool list has
+    `Bash` and `Read`, and neither `Grep` nor `Glob`. It tells the session to grep through the shell instead.
+  - In the live test of 0.29.1 the session ran one `grep` through the shell, on the folder's absolute path, and
+    it ran. In the live test of 0.29.2 its first form was `cd <contract folder> && grep … extractor.md; grep …
+    pack.yaml`, and Claude Code refused it under the read block: "grep names a path that is computed at run
+    time, which cannot be checked against the read block". A `grep` on the absolute path then ran.
+  - The 0.28.0 entry says what such a command costs in a person's session: a safety check the auto mode's
+    classifier cannot answer, so Claude Code asks the person; in a `-p` run it is a denial.
+  - Claude Code 2.1.332 on Windows has the `Grep` tool. The field run of `/kg-eval` on 2026-11-26 (0.28.0, the
+    end-to-end project) searched the contract folder with it and read 25 lines of `extractor.md` with `Read`, with
+    no shell. So the finding holds for a build without the tool, not for the user's Windows sessions.
+- **Decision: the `Grep` tool where the session has one, `Read` where it has none, never the shell.** A bullet of
+  4.4 says so, and the command's invariants say the contract is searched with `Grep` or `Read`. `allowed-tools`
+  gains `Grep`. The annotators have had `Read`, `Grep` and `Write` since 0.11.7.
+- **The first text, and its live test** (on «Sí, pruébala», 2026-11-28; WSL, Claude Code 2.1.316, Opus 5.5,
+  `--plugin-dir` on this branch, the read block on; a fresh copy of the end-to-end project, as for 0.29.2; $1.16,
+  97 s). The first text named the `Grep` tool with no condition: search with `Grep`, or read with `Read`.
+  - The session asked for `Grep` and was told "No such tool available: Grep. Grep is not available in this
+    session — search file contents with `grep` via the Bash tool instead". It then read `extractor.md` whole with
+    `Read`. No Bash call, 0 permission denials, 1 tool error (that call).
+  - So the text now names `Grep` only for a session that has one, and says never to use the shell, even where
+    Claude Code says to grep through it.
+  - The report kept the 0.29.2 wording on the `grounds` edge: "Either the edge is older than that rule or the
+    extractor missed it; the graph can't say which." Precision 0.88 (15 of 17: the Stage-4 pass also labeled
+    `compression grounds claim` `vague`), α 1.000.
+  - Seen, not changed: the log's `iterations` read "No refinement made: precision 0.88 is above target, so no
+    pass ran. Noted for later: …", 545 characters. The engine keeps `none` alone only for a text that begins with
+    that word (0.28.1), and the command asks for just `none` when nothing was refined.
+- **Live test 2, of the text with the condition** (on «Sí, pruébala otra vez», 2026-11-28; the same setup on a new
+  copy; $1.18, 105 s).
+  - The session asked for `Grep` again, was told again that the session has none, and read `pack.yaml` and
+    `extractor.md` with `Read`. No Bash call, 0 permission denials, 1 tool error (that call).
+  - So the condition does not stop the attempt: the session asks for the tool the text names before it learns
+    that its session has none. The call costs one error message, and on a build with the tool, such as Windows,
+    it is the right call. The text is kept.
+  - The report: "So each of these edges either predates that rule or its writer missed it, and the graph doesn't
+    record which." Precision 0.88 (15 of 17: the Stage-4 pass also labeled `falsification grounds trust`
+    `wrong_type`), α 1.000, and the log's `iterations` read `1 (none)`.
+- **Rejected alternatives:**
+  - (a) *Return the rules an error touches from `kg_eval(step="score")`:* the engine would have to choose which
+    rule an annotator's label points at, the judgment 4.4 leaves to the session.
+  - (b) *Tell the session to read each file whole with `Read`:* `extractor.md` alone is 38 KB, and where the
+    `Grep` tool exists a search for a relation's name finds its rule in a few lines, as on Windows.
+  - (c) *Leave it:* on a build without `Grep`, the refused form asks the person first, which 0.28.0 took every
+    shell step out of this command to avoid.
+  - (d) *Name only `Read`, so a build without `Grep` makes no failed call:* on a build with the tool the session
+    would read `extractor.md` whole where a search finds the rule in a few lines, and the failed call costs one
+    error message.
+- **Pinned in:** `tests/test_fix_eval_contract_without_shell.py`, 5 tests. Against main 3 fail. The other 2 guard
+  what stays (no shell command written out in the command, the annotators' tools), and pass by design.

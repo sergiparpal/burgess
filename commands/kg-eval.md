@@ -1,7 +1,7 @@
 ---
 description: Measure extractor precision (Stage 4) and grounding reliability (Stage 7); record the numbers in the project's .kg/PROGRESS.md.
 argument-hint: "[graph.json] (default: the engine's derived graph.json)"
-allowed-tools: Task, Read, mcp__plugin_burgess_burgess__kg_eval, mcp__plugin_burgess_burgess__query_graph
+allowed-tools: Task, Read, Grep, mcp__plugin_burgess_burgess__kg_eval, mcp__plugin_burgess_burgess__query_graph
 ---
 
 # /burgess:kg-eval — extraction & grounding measurement
@@ -170,6 +170,11 @@ Read from `score`:
 - Read the current contract, copied into Step 0's `contract.folder`:
   - `extractor.md` and `pack.yaml` for extractor and lead edges;
   - `adversarial-grounder.md` for counter-edges.
+- Search these files with the `Grep` tool, for a relation's name or a rule's words, if your session has one;
+  if it has none, read the file with `Read`. Never use the shell for them (0.29.3), even where Claude Code
+  says to grep through it: this command runs none, and under the read block Claude Code asks the person
+  before a shell command whose path it cannot check. On a Claude Code with no `Grep` tool, two live tests
+  grepped through the shell, and the second was refused.
 - When the contract already states the rule an error breaks, the contract needs no refinement for it.
   Record that its rule is already stated, instead of the refinement.
 - Do not say that such an edge was written before its rule (0.29.2). It may have been, or its writer missed
@@ -278,7 +283,7 @@ Step 0's `legacy_log` held a note, repeat it.
   `kg_write`/`kg_ground` tools and no shell. Precision is measured *about* the canon, not written *into* it.
 - **No shell, and nothing read outside the project (0.28.0).** Every step runs in the engine through
   `kg_eval`, which writes only under `.kg/`; the documents and the contract the agents read are copies in the
-  run's folder.
+  run's folder, and you search the contract with `Grep` or `Read`, never the shell (0.29.3).
 - **An installed copy is never edited, and the user's canon is never rebuilt (step 4.5).** Below target,
   an installed plugin records what it would refine; only a development checkout edits its pack and
   re-extracts.
