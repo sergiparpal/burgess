@@ -391,6 +391,27 @@ def _iterations_text(iterations: str) -> str:
     return text
 
 
+# The longest `iterations` text the log step records, counted after `_iterations_text` (0.29.4). Three
+# refinements, each naming its file, its rule and the writer it is for, fit; a paragraph of reasons does not. In
+# the live test of 0.29.3 (2026-11-28) a session passed 545 characters that began "No refinement made: precision
+# 0.88 is above target, so no pass ran. Noted for later: …", which the rule for "none" does not catch: the
+# precision and the passes the entry states, then notes on two single errors, one of them an error whose rule the
+# contract already states, which step 4.4 told the session to "record".
+ITERATIONS_LIMIT = 300
+
+
+def _iterations_problem(text: str) -> "str | None":
+    """Why the log step refuses an `iterations` text, or None (0.29.4). `text` is `_iterations_text`'s, so a
+    text that begins with "none" is never refused, whatever follows the word. The step refuses rather than cut
+    the text: which words matter is the session's to say, and nothing the session wrote is dropped unseen."""
+    if len(text) <= ITERATIONS_LIMIT:
+        return None
+    return (f"`iterations` holds the refinements alone, in at most {ITERATIONS_LIMIT} characters, and this text "
+            f"has {len(text)}. Name each refinement in a few words (its file, its rule and the writer it is for), "
+            "or pass `none` when you made or recommended none. Your reasons, the precision and your notes on "
+            "single errors go to the user. Nothing was appended to the log.")
+
+
 def render_eval_log(record: dict, agreement, specificity, iterations: str, *, folder: str, now=None) -> str:
     """The `/kg-eval` log entry, in the format the command's shell block wrote through 0.27.0, plus the run's
     folder."""
@@ -439,8 +460,14 @@ def eval_log(project, *, run: str, iterations: str = "", now=None) -> dict:
     """Step `log`: append the run's entry to `.kg/PROGRESS.md`, written from the saved results. `iterations`
     is what only the orchestrator knows: the refinements made (a development checkout) or recommended (an
     installed copy), or "none"; `_iterations_text` keeps it on one line, and a text that begins with "none"
-    as just that."""
+    as just that. A text longer than `ITERATIONS_LIMIT` is refused with `problems`, and nothing is appended
+    until the session passes a shorter one (0.29.4)."""
     folder = _eval_run_dir(project, run)
+    text = _iterations_text(iterations)
+    problem = _iterations_problem(text)
+    if problem:
+        return {"ok": False, "step": "log", "run": folder.name, "problems": problem,
+                "limit": ITERATIONS_LIMIT, "length": len(text)}
     record = _read_json(folder / "run.json") or {}
     text = render_eval_log(record, _read_json(folder / "agreement.json"), _read_json(folder / "specificity.json"),
                            iterations or "", folder=str(folder), now=now)

@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.29.4 — 2026-11-29
+
+One line of the `/burgess:kg-eval` log that the live test of 0.29.3 found too long, fixed in the command's text and
+in the engine. No verdict rule changes.
+
+### Fixed
+
+- **A `/burgess:kg-eval` entry's `iterations` holds the refinements alone.**
+  - That line of the entry says what was refined in a development checkout, or recommended in an installed copy,
+    or `none`. Since 0.28.1 the engine records a text that begins with `none` as that word alone.
+  - In the first live test of 0.29.3 the session wrote 545 characters there instead, beginning "No refinement
+    made: precision 0.88 is above target, so no pass ran. Noted for later: …". The rule for `none` does not catch
+    that, so the entry kept them all: the precision and the passes, which the entry already states, and notes on
+    two single errors.
+  - One of those notes came from the command itself. For an error whose rule the contract already states, step
+    4.4 said to "record" that, and in this command recording means the log. The Windows field text that 0.28.1
+    cut down to `none` carried such a note too.
+  - Now step 4.4 says to tell you that in the summary, never in the log. The Record step says to name each
+    refinement in a few words, its file, its rule and the writer it is for, and that the rest goes to you: the
+    reasons, the precision, the errors whose rule is already stated, and in a development checkout a refinement
+    found but not made. The summary names such a refinement.
+  - The engine refuses an `iterations` text longer than 300 characters, unless it begins with `none`. It says
+    why and appends nothing, and the session passes a shorter text. It refuses rather than cuts, so which words
+    to keep stays the session's call.
+- **Checked live** on a copy of the end-to-end project of 2026-11-25, in WSL, in the case of the 0.29.3 text: a
+  development checkout, one pass, precision 0.88 above target. The session passed `none`, and the entry reads
+  `1 (none)`. The summary told you that the rule both errors break is already stated. No tool call failed and no
+  permission was refused. The text was short, so the engine's refusal did not come up; the tests cover it.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.29.3 — 2026-11-28
 
 One step of `/burgess:kg-eval` that reached for the shell in the live test of 0.29.2, fixed in the command's text.
