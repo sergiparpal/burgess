@@ -1087,7 +1087,10 @@ def copy_from_file(path: Path) -> Copy:
 
 
 # A site's bot check served in place of the page (0.23.1). On 2026-11-22 Springer sent the engine on Windows a
-# 210-character "Client Challenge" for each of three articles, which the preview took for the page.
+# 210-character "Client Challenge" for each of three articles, which the preview took for the page. On 2026-11-29
+# OpenReview answered a paper's forum page, from WSL and from Windows alike, with a redirect to its `/challenge`
+# page, "Verifying your browser | OpenReview" in 179 characters: its title is not a whole title below, as it ends
+# in the site's name, and none of its words were a phrase below, so a preview took it for the page (0.29.8).
 _CHALLENGE_TITLES = frozenset({"client challenge", "just a moment...", "just a moment…", "just a moment",
                                "attention required! | cloudflare", "attention required!", "access denied",
                                "are you a robot?", "are you a human?", "checking your browser",
@@ -1097,7 +1100,7 @@ _CHALLENGE_TITLES = frozenset({"client challenge", "just a moment...", "just a m
 _CHALLENGE_PHRASES = ("a required part of this site couldn", "verify you are human", "verify that you are human",
                       "checking your browser", "enable javascript and cookies", "are not a robot", "captcha",
                       "unusual traffic", "press & hold", "access to this page has been denied",
-                      "please complete the security check")
+                      "please complete the security check", "verifying your browser")
 CHALLENGE_MAX_CHARS = 2000
 
 

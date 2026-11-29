@@ -4281,3 +4281,39 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_grounder_hypothesis_rationale.py`, 9 tests. Against main 7 fail, and 2 pass by
   design: the made-up examples, and the engine behaviour the `--reexamine` line states (with `--reexamine`, a focus
   naming a grounded edge queues nothing, and the edge comes back once its passage leaves its file).
+
+## OpenReview's bot check is refused (2026-11-29)
+
+- **What it answers:** after the field search of 2026-11-29 in the reviewed-papers project (`/burgess:kg-sources
+  find 7`, on 0.29.7), I looked for a reviewed copy of Reflexion's paper that the engine could read. The NeurIPS
+  proceedings site timed out from both machines, and the paper's OpenReview forum page redirected the engine to
+  OpenReview's `/challenge` page. `evidence.blocked_page` did not flag that page, and `copy_from_bytes` refuses only
+  an empty text, so a preview returned it with `ok: true`. The user asked for the fix («Sí, prepárala»).
+- **What happened:**
+  - The page is titled "Verifying your browser | OpenReview" and holds 179 characters: "Verifying your browser",
+    "Complete the check below to continue to OpenReview", "Please complete the verification above." and "Have an
+    OpenReview account? Sign in to skip this check."
+  - `_CHALLENGE_TITLES` (0.23.1) is compared with the whole title, and this one ends in the site's name. Of
+    `_CHALLENGE_PHRASES`, "checking your browser" comes nearest, and none of them was in the page.
+  - The scouts of that search had not read OpenReview, so nothing was proposed or registered from it.
+- **Decision:** `_CHALLENGE_PHRASES` gains "verifying your browser". The page is under `CHALLENGE_MAX_CHARS`, so the
+  phrase rule refuses it in `kg_source_add` (by its address and as a saved file, at the preview, each with its
+  hint) and in `kg_source_probe` (logged `fetch-blocked`, with the final address). Nothing else changes.
+- **Live check** (2026-11-29, the paper's forum page, the engine's own `kg_source_add(preview=True)` and
+  `kg_source_probe` on a throwaway project): with the installed 0.29.7, on Windows, the preview answered `ok: true`
+  with 179 characters and the probe `ok: true` with no passage. With this branch, in WSL and with the Python of the
+  Windows install, both answered `fetch-blocked` ("the page holds 179 characters and says 'verifying your
+  browser'"), and nothing was written to `evidence/`.
+- **Rejected alternatives:**
+  - (a) *Compare the part of a title before « | » with `_CHALLENGE_TITLES`:* it would also catch a long check that
+    carries a site's name, but it widens a rule that has neither missed nor misfired on a long page so far, and the
+    phrase catches this one.
+  - (b) *Refuse any HTML page under a few hundred characters:* a short page can be a real abstract or a short note.
+  - (c) *Refuse a redirect to a path named `challenge`:* that is one site's address scheme, while the words come
+    with the page whatever its address.
+- **Not done:** still open, a same-wave duplicate concept is never offered for a merge, and a passing TLS failure
+  (`truststore`).
+- **Pinned in:** `tests/test_fix_openreview_bot_check.py`, 7 tests. Against main 4 fail, and 3 pass by design: the
+  fixture reads as the field page did, a long page that only mentions the words is still read, and every title and
+  phrase is in lower case (the page's title and text are lowered before they are compared, so an entry with a
+  capital would never match).
