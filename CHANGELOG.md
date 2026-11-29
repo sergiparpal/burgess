@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.29.5 — 2026-11-29
+
+Two rules for the passage a grounder reads, from phase 3 of the field test, and one change in the engine so that
+the second can be followed. A grounder now grounds a claim whose span stops one sentence short, and never grounds
+or refutes one on an outside text's report of another work.
+
+### Fixed
+
+- **A relation the next sentence completes is grounded on the two sentences.**
+  - An extractor's span can stop short: it states a finding, and the sentence next to it says what the finding
+    supports («… In summary, …»).
+  - In phase 3 (2026-11-22) one grounder grounded such a claim on the two sentences, and another rejected the same
+    pattern because the relation lay outside the span. The grounder's contract did not say which was right.
+  - Now the grounder judges the passage, not where the span was cut. When the span and the sentence right before
+    or after it state the relation together, it grounds the claim with those two sentences, copied word for word,
+    as its support, and the claim keeps its own span. A next sentence that states another claim, such as what the
+    authors recommend, completes nothing.
+- **A passage that reports what another work found supports nothing.**
+  - A source vouches for what it was in a position to know: its own data, results, analysis and argument. A
+    passage of a registered outside text that attributes a finding to another work («Lee et al. (2021) found…»)
+    says only that the work says so. Related-work and background sections are made of such passages.
+  - In phase 3, five claims were grounded on related-work passages of two reviewed papers that only reported the
+    works they cite, one of them a preprint, whose finding thus counted as reviewed. Through 0.29.4 only the second
+    grounder that confirms a held verdict was told that such a sentence is no support.
+  - Now no grounder grounds or refutes a claim on such a passage, whatever the text's level and role. The claim
+    stays unverified and is recorded as waiting for the work it was reported from, with the note `reported: <the
+    work>`. It is never rejected: a rejection would say that no source states it, and the cited work does. What
+    the text asserts itself still counts: its own results, a trend it finds across the works it cites, its own
+    argument. Your own notes are not concerned. A generated proposal keeps its own rule: with no other support it
+    is rejected, and the note names the work.
+  - The engine took no such record through 0.29.4: a claim whose passage the project accepts had to get a verdict.
+    It now takes one for an edge whose span lies in a registered outside text, with a note that names the work. A
+    span in your notes never qualifies.
+  - `/burgess:kg-sources find` shows that note to its scouts, who look for the reported work first. Once you
+    register it at a level the project accepts, the next `/burgess:kg-ground` judges the claim on the work itself.
+  - `/burgess:kg-ground` lists the claims recorded this way, with their works, and the claims grounded on a span
+    and the sentence next to it.
+- **Checked live** on a copy of the reviewed-papers field project of 2026-11-22, in WSL. Fourteen of its claims
+  were written again as unverified, with the outcome each should get declared before the run.
+  - The two claims of the «In summary» case were grounded on the span and its next sentence. The two whose next
+    sentence says something else were rejected.
+  - Four claims stated only in passages that report a cited work (three in related work, one in the survey),
+    Peng et al. (2023) among them, were recorded as waiting for the work they report, and none was rejected for
+    it. A fifth was rejected for its relation, as declared: the passage states a predictor, not a proxy.
+  - The papers' own results and the survey's own argument were grounded.
+  - Two outcomes differed from what was declared, both grounded as the text's own argument. The survey's caution
+    drawn from an audit it cites, grounded with the sentence before it: reading the passage confirms it. And a
+    hedged inference in a related-work paragraph («These results suggest that…»), which the command itself
+    listed for you to review.
+  - No tool call failed and no permission was refused.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- Claims already grounded keep their verdicts: the rules apply to the verdicts given from now on, and no command
+  judges a grounded claim of the extractor again. In a project built from outside texts, such as one on reviewed
+  papers, the next pass may leave more claims waiting for the works their passages cite.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.29.4 — 2026-11-29
 
 One line of the `/burgess:kg-eval` log that the live test of 0.29.3 found too long, fixed in the command's text and

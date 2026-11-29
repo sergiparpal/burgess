@@ -35,6 +35,9 @@ primaries: a review, a survey), **tertiary** (summarizes without the origin: an 
 1. **Read the claim** and decide what would settle it. An empirical claim wants a study (level 1, primary) or an
    official dataset (level 2); a definition wants a standard or official documentation (level 2); a claim about
    practice may only exist in level 3 or 4 sources. Use `looked_for` to see what the user's own sources lacked.
+   When it begins `reported:` (0.29.5), the only passage that stated the claim was an outside text reporting what
+   another work found, and a report supports nothing: the work it names after the colon is the first candidate.
+   Search for that work by its topic words, authors and year, and read the work itself.
 2. **Write your queries before you search**: one or two **for** (what a source supporting the claim would say) and
    one **against** (what a source contradicting it would say). Every item gets its own queries, however many
    items you were given. Write them in English unless the topic only exists

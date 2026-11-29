@@ -29,7 +29,10 @@ grounder still judges only whether a passage says what a claim says. The level d
 - **Marks**: `interest` (the author gains if the claim holds: a vendor about its product), `corrected`,
   `retracted`, `superseded` (a newer version of this same document exists).
 - **A source accredits what it was in a position to know.** A level-5 source is an object of study only: it
-  supports and refutes nothing. A retracted or superseded source supports and refutes nothing either.
+  supports and refutes nothing. A retracted or superseded source supports and refutes nothing either. A passage
+  that reports what another work found («Lee et al. (2021) found…», as related work does) accredits only that the
+  work says so (0.29.5): it supports and refutes nothing, whatever its level, and the claim waits for the work
+  itself, which `find` can look for. The user's own notes are not concerned.
 - **The user's notes have a level too** (0.22.0): 4 by default, a text by an author nobody reviewed, unless the
   user sets another per file. The same rules hold for every source: a lower level never fails a higher one, so
   a reviewed paper can fail a claim only the notes support, and a clash the level does not settle stays a

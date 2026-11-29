@@ -4000,3 +4000,111 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
     after the word; the bound holds whatever the session reads.
 - **Pinned in:** `tests/test_fix_eval_iterations_bound.py`, 9 tests, all of which fail against main.
   `tests/test_fix_eval_rule_already_stated.py` follows 4.4's new sentence.
+
+## Two rules for the passage a grounder reads: the sentence that completes a span, and what an outside text reports (2026-11-29)
+
+- **What it answers:** on 2026-11-29 the user asked what was still open, and I recommended the two grounder rules
+  left open since phase 3 of the field test (2026-11-22, `prueba-burgess-n1`): gap 4 (grounders differ on a support
+  span that runs into «In summary») and gap 3 (a source's role is per source, so related-work restatements count as
+  primary), with protection 3 of the 0.24.6 design (section titles and a related-work rule). The 0.29.1 entry lists
+  them as not done. The user answered «Sí, prepárala», then chose both directions: «Anclar el tramo» and «Nunca».
+- **What was wrong:**
+  - *A span cut short.* Two claims of the Copilot paper carried a finding alone as their span
+    (`experts-more-productive-with-disabled-suggestions grounds on-demand-interaction-for-experts`, and its twin for
+    novices). The next sentence completed the relation: «In summary, … whereas expert developers benefit from
+    reactive, on-demand assistance…». Their grounder grounded them with the two sentences as `support_span`.
+    Another grounder rejected `expert-frustration-from-automatic-suggestions grounds
+    on-demand-interaction-for-experts`, from the paper's conclusion, `no-support`, noting that what the conclusion
+    draws next «lies outside the span». The contract said a span must state the relation (step 1b), and nothing
+    about the sentence next to it.
+  - *Reports counted as the text's own.* Five grounded claims rested on the related-work sections of the two
+    primary, level-1 papers, each passage only reporting a cited work: Peng et al. (2023), a preprint («completed a
+    JavaScript-based task 55.8% faster…»), Ziegler et al. (2022a), Sun et al. (2023), BEACon-TD and CORE. The
+    project required level 1, so a preprint's finding entered the graph as reviewed. The role is the user's label
+    for a whole source, and nothing in the engine reads it. The 0.24.6 confirm paragraph already said that the
+    passage a second grounder confirms must not be «a sentence the source reports someone else saying», calling
+    that «the same rules as any support», but no rule for a first verdict said so. Two phase-3 rejections named a
+    related-work report among their reasons, while five groundings rested on one.
+- **Decision 1: the passage decides, not the cut** (the user's choice, «Anclar el tramo»).
+  - When the span and the sentence right before or after it, in its paragraph, state the relation together, the
+    grounder grounds the edge with that run as `support_span`, copied verbatim from `context`, and names the
+    completing sentence in its note.
+  - The engine already took a `support_span` on an edge that carries its span (0.22.0), recorded as a `support:`
+    segment beside the span, so this is text.
+  - A sentence that states another claim (in the field case, a design implication drawn from the finding)
+    completes nothing. Only the adjacent sentence counts: joining passages further apart builds a claim the source
+    does not make in one place.
+- **Decision 2: a report supports and refutes nothing** (the user's choice, «Nunca»).
+  - A source accredits what it was in a position to know (the principle `/kg-sources` states since 0.21.0). A
+    passage of a registered outside text that attributes its finding to another work says that the work says so,
+    whatever the text's level and role, and the finding's level is the cited work's.
+  - The item is left unverified and recorded, `reported: <the cited work>`, never rejected: a rejection says that
+    no source states the claim (0.22.0's reason for never rejecting a claim on its level), and the cited work does.
+    `/kg-sources find` shows the note to its scouts as `looked_for`, and the scout now looks for that work first.
+  - What the text asserts itself still counts: its results, a comparison or a trend it finds across the works it
+    cites (what a review or a survey is for), and its own argument from a cited finding. The grounder asks who
+    asserts the relation.
+  - Section titles already reach the grounder on every excerpt (`title`), so protection 3 needed no engine change.
+    They are a hint, not the test: the related-work subsections of the phase-3 Copilot paper («Impact on
+    Productivity», «Interruptions») do not say so, since every heading of that copy is at one level.
+  - The user's notes are not concerned: they are the text the graph is built from, and the rule is about what an
+    outside text can vouch for.
+  - The confirm paragraph, the confirmation of a held `failed`, and the adversarial grounder (its counter-edges
+    and its attacks on ideas) now follow the one rule.
+- **Decision 3: the engine takes the record** (mine, needed by Decision 2).
+  - Through 0.29.4 `kg_record_unsupported` took an unverified edge with a span only when its support was not
+    usable (0.22.0). An edge whose span lies in a usable copy had to get a verdict, so Decision 2 could not be
+    followed.
+  - `KGEngine._recordable` now also takes an edge whose span lies in a registered copy, built or not
+    (`SourceSet.is_extra`), when the note begins `reported:` and names a work (`groundplan.reported_work`). The
+    answer echoes what follows the mark as `reported`: the work, and whatever the grounder wrote after it.
+  - The engine cannot tell a report from the text's own result, which stays the grounder's judgment. It holds the
+    lane to where the rule applies, and the grounder must name the work.
+  - A span in the notes never qualifies. An ordinary proposal has no span the engine can place, so it keeps its
+    fate: with no other support, `rejected` `no-support`, the note naming the work. A `[diverge]` pin was
+    recordable already.
+- **Rejected alternatives:**
+  - (a) *Judge the span alone* («Solo el span»): a span completed by its next sentence would be rejected, which is
+    permanent negative memory of a claim the source states.
+  - (b) *By role* («Según el rol»): a report would support in a source registered `secondary`. A level-1 survey
+    reporting a preprint would still lend the preprint its level.
+  - (c) *Always, the work named in the note* («Siempre»): reports keep counting as the text's own, and the level
+    still passes from the citing text to the cited one.
+  - (d) *A role per passage in the engine*: the engine cannot tell a report from the text's own result, and
+    Decision 2 settles what a report may do without it.
+  - (e) *Stop the extractor writing claims from related work*: such a claim may belong in the graph, waiting for
+    its source; the grounder decides support, the extractor does not.
+  - (f) *Let any `reported:` note record any item*: a proposal has no span the engine can place, so the note alone
+    would let a grounder park any proposal out of the queue.
+- **Live test** (on «Sí, pruébala», 2026-11-29; WSL, Claude Code 2.1.316, Opus 5.5, `--plugin-dir` on this branch,
+  the read block on; $1.53, 178 s, 0 tool errors, 0 permission denials):
+  - *The project:* a copy of `prueba-burgess-n1` with its `evidence/` as is (the three papers, their records and
+    its policy: level 1 required, no notes), and 14 of its claims written again as unverified through `kg_write`,
+    as an extractor writes them, with the outcome each should get declared before the run. One pass, two batches
+    (12 and 2), no hub for the adversarial grounder.
+  - *The span cut short:* the two «In summary» claims were grounded with the span and its next sentence as
+    `support_span` (320 and 165 characters, `support_source` external). The conclusion's claim, whose next
+    sentence is a design implication, and the editing claim, whose sentence goes on to another claim, were
+    rejected, as declared.
+  - *Reports:* Peng et al. (2023), Sun et al. (2023), CORE and ReAct (from the survey) were recorded through the
+    new lane (`ok: true`, `reported` echoed), none rejected. Ziegler et al. (2022a) was rejected `wrong-relation`
+    (a predictor is no proxy, 0.29.0), the alternative declared for it; its note says it is also a report.
+  - *The texts' own:* both papers' own results and the survey's own argument (the benchmarks differ in scope)
+    were grounded.
+  - *Two outcomes not as declared, both grounded as the text's own argument.* The survey's «These findings
+    justify caution about Verified», grounded with the sentence before it, which names the audit's findings: the
+    survey offers a cited audit as its reason for a caution of its own, which the rule counts, so the declaration
+    («reported») was mine, made without reading the passage. And BEACon-TD in the SonarQube paper's related work:
+    «These results suggest that high-quality classification can serve as a foundation for prioritizing repair
+    actions», read as the paper's own inference from the results it cites. The rule's letter allows it; the
+    command listed it for the user to review, saying a stricter reading would count it as a report of
+    Shivashankar et al. (2025). Left as the rule reads, a question for the user.
+  - *Not exercised:* the adversarial grounder (no hub), a confirmation, and the scout's `reported:` line (no
+    `/kg-sources find` run). The grounders wrote their reasons after the work (`reported: Sun et al. (2023). In
+    its related-work section…`), so `reported` echoes the whole remainder; the docs say so.
+- **Not done:** the five phase-3 groundings stay grounded. The rules apply to new verdicts, and no command judges
+  a grounded claim of the extractor again (`--reexamine` covers nodes). Still open from the 0.29.1 list: a
+  same-wave duplicate concept is never offered for a merge, and a passing TLS failure (`truststore`).
+- **Pinned in:** `tests/test_fix_grounder_passage_rules.py`, 17 tests. Against main 12 fail, and 5 pass by
+  design: the views and the 0.22.0 `support_span` the rules rely on, the notes' guard, which held before, and the
+  made-up examples.
