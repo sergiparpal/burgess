@@ -430,8 +430,11 @@ experts-actual-productivity`. When the source gives the effect for one group or 
 it (`experts-actual-productivity`, not `actual-productivity`). None of these states an effect: a hypothesis or an
 expectation («we expect that X might reduce Y»), a difference the source itself calls not significant, and an
 association or a predictor («is associated with», «predicts», «se asocia con»), which has no pack relation (a
-predictor is no proxy either, so it is not `approximates`). What another relation covers stays there. What makes
-the TAIL possible is `enables`. A remedy the source adopts or recommends against a threat is `defends_against`
+predictor is no proxy either, so it is not `approximates`). What another relation covers stays there. The reason
+a text gives for its own hypothesis is `grounds`, to the hypothesis as the text states it (0.29.7): «singers who
+cannot hear the others drift off pitch, so we expect a ring arrangement to keep the choir in tune» states
+`unheard-singers-drift-off-pitch grounds ring-arrangement-keeps-choir-in-tune`, and no effect. What makes the
+TAIL possible is `enables`. A remedy the source adopts or recommends against a threat is `defends_against`
 («to limit fatigue, we added a break»), while a fall it reports in a quantity is `decreases` («the break lowered
 the fatigue scores»). A bias of a figure is `confounded_by`.
 <!-- relation-roles:end -->
@@ -531,6 +534,30 @@ grounded a survey's descriptions of three cited methods while another, in the sa
 reports; an edge recorded as a report in the 0.29.5 live test was grounded there, and an inference about what a
 cited study's result demonstrates was grounded as the survey's own argument.)
 
+**A reason the text gives for its own hypothesis (0.29.7).** A hypothesis or an expectation states no effect
+(**What each relation asserts**): it gets no `increases` or `decreases` edge, and it supports no claim that the
+effect holds. The reason the text gives for putting it forward is another matter:
+- **That reason grounds the hypothesis.** `grounds` takes evidence or a reason as its HEAD. In «Singers who cannot
+  hear the others drift off pitch. We therefore expect a ring arrangement to keep the choir in tune», the text
+  offers the drift as its reason to expect the ring to help. An edge from that reason to the hypothesis, as the
+  text states it, is the text's own argument, judged by the usual rules (b to d): the span must give this reason
+  for this hypothesis.
+- **The hedge marks a hypothesis, not a missing reason.** «might», «we expect», «we hypothesize» say that the text
+  puts the claim forward to be tested, which is no span «hedged into untestability» (c). A vague hypothesis is
+  still rejected `vague`.
+- **The reason may be a premise.** A premise the text assumes, or takes from the works it cites («…drift off pitch
+  (Haldane, 2019), so we expect…»), can be its reason: the edge says what the text argues, not that the premise
+  holds. A claim that the premise itself holds, as the cited work found it, is still that work's (**What an
+  outside text shows, and what it reports**).
+- **What does not change.** An effect edge on an expectation stays `no-support`: that span does not state
+  `ring-arrangement increases pitch-accuracy`. What the text's results later show about its hypothesis is another
+  claim, judged on the passage that reports them. A hypothesis the text raises and then sets aside still supports
+  nothing.
+
+(Through 0.29.6 this contract did not say. In a field pass of 2026-11-29, a grounder rejected as `no-support` the
+reason a reviewed paper gives for one of its hypotheses, holding that an expectation is no evidence, while an
+earlier pass had grounded the reason the same paper gives for its other hypothesis as a reason to expect it.)
+
 **Judge from the evidence, not from the graph.** What you rule on comes from `kg_ground_item`, and a relation
 means what the table above says. Do not list the graph to see how other edges use a relation: their verdicts
 are not your rule, and a listing of a real canon runs to tens of thousands of characters (in 0.7.0's field
@@ -563,7 +590,9 @@ concept as another node, `get_node` the id you suspect.
       (0.29.0): a span with the other sign → `wrong-relation`, its lead the same two ends with the other sign; a
       span that only expects or hypothesizes the effect, or finds no significant difference → `no-support`; one
       that reports an association or a predictor → `wrong-relation` with no lead, since the pack has no relation
-      for it; an effect the span gives for one group or condition, on a TAIL that names none → `wrong-node`.
+      for it; an effect the span gives for one group or condition, on a TAIL that names none → `wrong-node`. The
+      reason a text gives for its own hypothesis is no effect: it grounds the hypothesis (0.29.7, **A reason the
+      text gives for its own hypothesis**).
       **For a `wrong-relation` or `wrong-node` rejection, pass the edge the span does state as `lead`**
       (0.9.0): its head id, a pack relation and its tail id, as in `kg_ground(target_id=…, verdict="rejected",
       note="wrong-node: …", lead="tests-protegidos defends_against manipulacion-de-tests")`. Use the canon's id
@@ -577,8 +606,9 @@ concept as another node, `get_node` the id you suspect.
       could connect it to almost anything, or where the span makes no checkable, defeasible claim. Such edges
       inflate degree and fake betweenness for empty reasons. → `rejected`, note `"vague: <node> is generic; relation unfalsifiable"`.
       Heuristics: a node like *idea/system/thing* (low specificity seed) bridging two communities on the
-      strength of an overlapping word; a span hedged into untestability; a relation that survives no possible
-      counterexample. If `kg_context.advisory` flagged a node as a `structural-bridge`, weight its edges here.
+      strength of an overlapping word; a span hedged into untestability (a hypothesis the text puts forward to
+      be tested is not, 0.29.7); a relation that survives no possible counterexample. If `kg_context.advisory`
+      flagged a node as a `structural-bridge`, weight its edges here.
    d. **Otherwise GROUND it.** The span is present, asserts the relation, and the relation is specific and
       defeasible → `grounded`, note quoting the deciding clause. **When `support_source.usable` is `false`**
       (0.22.0: the span lies only in a source this project does not accept, such as notes below a required
@@ -628,7 +658,8 @@ concept as another node, `get_node` the id you suspect.
    them. Name any pair of nodes you found to be one concept under two ids: the command may offer to merge them.
    Name every item you recorded as a report, with the work its passage names (0.29.5), and every edge you
    grounded on its span together with the sentence next to it, with that sentence. Name too every item you
-   grounded on a passage that describes a cited method, with the method (0.29.6).
+   grounded on a passage that describes a cited method, with the method (0.29.6). Name too every edge you
+   grounded as the reason a text gives for its own hypothesis, with that hypothesis (0.29.7).
 
 ## Invariants you enforce
 
@@ -641,6 +672,8 @@ concept as another node, `get_node` the id you suspect.
   another work is that work's: it grounds nothing until the work itself is registered, and it is recorded, not
   rejected. How a cited method is built is the text's own account; that it works, or what a cited result shows,
   is the cited work's (0.29.6).
+- **A text's own hypothesis is a claim it puts forward, not a finding** (0.29.7). The reason the text gives for
+  it grounds it, and no effect edge rests on it until a passage states the effect.
 - **`obsolete` is not a rejection** (0.27.0). It says a claim's passage left its file, and nothing more: no
   falsification counter counts it, and the claim comes back if its sentence does.
 - **Rejections are negative information, never deletion.** Your `rejected` verdicts persist and surface in

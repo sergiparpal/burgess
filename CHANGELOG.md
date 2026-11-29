@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.29.7 — 2026-11-29
+
+One rule for the relation table, from a field pass on 0.29.6: the reason a text gives for its own hypothesis
+grounds that hypothesis, and an expectation is still no effect. And one line for `/burgess:kg-ground`, from its live
+test: it no longer offers `--reexamine` for a grounded claim.
+
+### Fixed
+
+- **The reason a text gives for its own hypothesis grounds it.**
+  - Since 0.29.0 the relation table has said that a hypothesis or an expectation states no effect, so it gets no
+    `increases` or `decreases` edge. It did not say what the reason a text gives for its hypothesis states.
+  - In a field pass on 0.29.6 (2026-11-29, on the reviewed-papers project), a grounder rejected the reason a paper
+    gives for one of its hypotheses, holding that an expectation is no evidence that the effect holds. It called
+    this its one close call and rejected because unsure. An earlier pass had grounded the reason the same paper
+    gives for its other hypothesis, as a reason to expect it. A rejection is kept for good, so the two verdicts
+    would have stayed apart.
+  - Now the relation table that the extractor, the grounder and the annotator share says it: the reason is
+    `grounds`, to the hypothesis as the text states it, and it states no effect. A hedge such as «might» or «we
+    expect» marks a hypothesis, not a missing reason, and a premise the text takes from the works it cites can be
+    its reason. An effect edge on an expectation is still unsupported, and what the text's results later show is
+    another claim.
+  - `/burgess:kg-ground` lists the edges grounded this way, with their hypothesis, so you can tell a text's
+    argument for what it sets out to test from what it found.
+- **`/burgess:kg-ground` no longer offers `--reexamine` for a grounded claim.**
+  - In the live test below, one pass's summary marked a grounded claim for a second look and offered
+    `/burgess:kg-ground --reexamine` with the claim's id to have it judged again. `--reexamine` brings back nodes
+    only, so that call would have judged nothing.
+  - Now the command says so. A grounded claim is judged again only when its passage leaves its file, so for a
+    grounding it lists for you to check, it says that the verdict stands.
+- **Checked live** in WSL, with two independent passes over two copies of the reviewed-papers field project.
+  Nine of its claims were written again as unverified, two of them new, and the outcome each should get was
+  declared before the run.
+  - Both passes grounded the reason the paper gives for its novice hypothesis, the claim the field pass had
+    rejected. They grounded the reason for its expert theory and the survey's expectation about a harder benchmark
+    too.
+  - Both grounded the paper's argument that rests on a cited finding, and both left that finding, written as a
+    claim of its own, waiting as a report of the cited work.
+  - Both rejected an effect claim that rests only on the paper's expectation, and a claim that ties the reason to
+    the bare concept of frustration instead of the hypothesis.
+  - The paper's own two results were grounded in both passes.
+  - The passes agreed on all 9 claims, and all 18 outcomes were as declared. Each pass listed the claims grounded
+    as a text's reason for its own hypothesis, with the hypothesis.
+  - No tool call failed and no permission was refused.
+  - The line about `--reexamine` was added after the run, so it was not checked live.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- Claims already judged keep their verdicts: the rule applies to the verdicts given from now on. A rejected claim
+  is judged again only when its file changes.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.29.6 — 2026-11-29
 
 One rule for the grounders, from the first field pass under 0.29.5: where a report ends in a passage about a cited

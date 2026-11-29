@@ -111,8 +111,11 @@ experts-actual-productivity`. When the source gives the effect for one group or 
 it (`experts-actual-productivity`, not `actual-productivity`). None of these states an effect: a hypothesis or an
 expectation («we expect that X might reduce Y»), a difference the source itself calls not significant, and an
 association or a predictor («is associated with», «predicts», «se asocia con»), which has no pack relation (a
-predictor is no proxy either, so it is not `approximates`). What another relation covers stays there. What makes
-the TAIL possible is `enables`. A remedy the source adopts or recommends against a threat is `defends_against`
+predictor is no proxy either, so it is not `approximates`). What another relation covers stays there. The reason
+a text gives for its own hypothesis is `grounds`, to the hypothesis as the text states it (0.29.7): «singers who
+cannot hear the others drift off pitch, so we expect a ring arrangement to keep the choir in tune» states
+`unheard-singers-drift-off-pitch grounds ring-arrangement-keeps-choir-in-tune`, and no effect. What makes the
+TAIL possible is `enables`. A remedy the source adopts or recommends against a threat is `defends_against`
 («to limit fatigue, we added a break»), while a fall it reports in a quantity is `decreases` («the break lowered
 the fatigue scores»). A bias of a figure is `confounded_by`.
 <!-- relation-roles:end -->
