@@ -4108,3 +4108,87 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_grounder_passage_rules.py`, 17 tests. Against main 12 fail, and 5 pass by
   design: the views and the 0.22.0 `support_span` the rules rely on, the notes' guard, which held before, and the
   made-up examples.
+
+## Where a report ends in a passage about a cited method (2026-11-29)
+
+- **What it answers:** after the 0.29.5 release, on 2026-11-29, the user asked what was still open, and on «Sí,
+  lánzalo» I ran `/burgess:kg-ground` headless in `prueba-burgess-n1`: the first field pass under 0.29.5, 38
+  unverified edges, 32 of them from the survey. It raised two questions about the 0.29.5 report rule. I recommended
+  a middle line for both, and the user answered «Sí, prepárala».
+- **What was wrong:**
+  - *Grounders split on a cited method.* In that pass the grounder of batch 1 grounded the survey's descriptions of
+    three cited methods (ReAct, least-to-most prompting, fill-in-the-middle objectives: «[66] cites the method, not
+    a reported finding»), while the grounder of batch 2 recorded two more as reports (SWE-agent's structured action
+    space, Reflexion: «the cited system's own design claim, which the survey relays»). The ReAct edge had been
+    recorded as a report in the 0.29.5 live test. The rule speaks of a passage that «attributes a finding or a
+    claim to another work», and gave no test for one that describes what a cited method is.
+  - *An inference from a cited result read as the text's own.* The survey's «it demonstrates that self-report and
+    completion time can diverge», said of METR's study, was grounded «per contract» as the survey's own argument,
+    like BEACon-TD in the 0.29.5 live test («These results suggest that…»). The clause on the text's own argument
+    («where it offers a cited finding as its reason for a claim of its own») was read as covering what a cited
+    result shows.
+  - The pass otherwise went as the rules say: 29 grounded, 3 rejected, 6 recorded `reported:`; $2.92, no tool
+    error, no permission denied.
+- **Decision 1: how a cited method is built is the text's own account** (the user's choice, the middle line I
+  recommended). A passage that describes how another work's method is built and what its design lets it do states a
+  design that the method's description is enough to check, and describing the methods it covers is what a survey
+  or a background section is in a position to do. The item is judged by the usual rules (steps b to d).
+- **Decision 2: that it works, or what a cited result shows, is a report.** A passage that says the method
+  succeeded, improved, beat another, reduced an error or proved effective, or that draws from a cited result what
+  it shows, suggests or demonstrates, states the other work's finding: the item waits, `reported: <work>`, as in
+  0.29.5. The test is what one would have to read to check the item: how the method is built, or what the cited
+  work measured. When one sentence holds both, an item that claims the design counts and one that claims the
+  outcome waits.
+- **Decision 3: the text's own stance still counts.** What the text decides, recommends, expects or treats with
+  caution because of a cited result is its own argument; in the field, the survey's caution about a benchmark,
+  drawn from an audit it cites, was grounded in both runs. What it says the cited result shows is not.
+- The line holds wherever the 0.29.5 rule does: a first verdict (step d), a confirmation, the adversarial
+  grounder's counter-edges and its attacks on ideas. The notes are not concerned. The engine can tell none of it,
+  so the change is text only. The grounder and the command now name every item grounded on a passage that
+  describes a cited method, with the method, so the user can check where the line was drawn.
+- **Rejected alternatives:**
+  - (a) *Leave the rule as it reads:* grounders keep splitting on one kind of passage, and an edge's fate depends
+    on its batch.
+  - (b) *The strict line:* everything a passage attributes to a cited work waits, its design included. A survey's
+    descriptions of the methods it covers would all wait for the methods' own papers, though the description is
+    enough to check a design.
+  - (c) *Let the source's level or role decide:* rejected in 0.29.5, alternative (b), for the same reason.
+  - (d) *Judge again what the field pass grounded:* no command judges a grounded claim of the extractor again.
+- **What it changes for what was judged:** nothing moves. In n1, METR's inference (like BEACon-TD's in phase 3)
+  stays grounded though this line would make it wait, and SWE-agent's action space and Reflexion stay recorded
+  though, by my reading, this line grounds their descriptions. A recorded claim comes back when a source changes
+  under it or a pass names it as its focus. By my reading the 0.29.5 live test's other reports keep waiting under
+  this line: Sun et al. (2023) («significantly reducing … unhelpful completions») and CORE («ensures … semantic
+  plausibility») state outcomes. Its ReAct edge, a design, would now be grounded.
+- **Live test** (on «Sí, pruébala», 2026-11-29; WSL, Claude Code 2.1.316, Opus 5.5, `--plugin-dir` on this branch,
+  the read block on; two independent passes, $1.56 and $1.23, 145 s each, 0 tool errors, 0 permission denials):
+  - *The project:* two copies of `prueba-burgess-n1` as it stood after the field pass, its `evidence/` as is (the
+    three papers, their records and its policy: level 1 required, no notes), and in each the same 14 of its
+    claims written again as unverified through `kg_write`. I read each claim's passage before declaring its
+    outcome, and marked four as gray cases. Each pass ran two batches (12 and 2) and found no hub.
+  - *Cited methods' designs:* ReAct, least-to-most prompting and fill-in-the-middle objectives, which the field
+    pass had grounded, and SWE-agent's action space and Reflexion, which it had recorded (the two gray cases I
+    read as designs), were grounded in both passes. The notes name the line («Cited-method design», «not a
+    measured gain»).
+  - *What a cited result shows:* METR («it demonstrates that…»), BEACon-TD («These results suggest that…»),
+    BaxBench («The benchmark demonstrates why…») and Peng et al. (2023) were recorded `reported:` in both passes
+    («Under 0.29.6 that is a report»; «checking it needs the work's measurements»). So was Sun et al. (2023), the
+    gray case I read as an outcome («significantly reducing…»).
+  - *The texts' own:* the survey's caution about Verified, drawn from a cited audit (in one pass with the sentence
+    before it as `support_span`), the survey's own argument and the SonarQube paper's own result were grounded in
+    both passes.
+  - *The one split:* CORE, «This dual-model architecture ensures not only syntactic compliance but also semantic
+    plausibility». One pass grounded it as the design's account and listed it as its least certain grounding; the
+    other recorded it as an outcome «checkable only from CORE's evaluation», as I had read it. The sentence mixes
+    the two: the filter that drops suggestions failing the rules ensures compliance by construction, and
+    plausibility is a result. The passes agreed on 13 of the 14 claims, and 27 of the 28 outcomes were as
+    declared.
+  - *The listing:* each pass named the claims grounded on a cited method's description, with the method, under
+    their own heading.
+  - *Not exercised:* the adversarial grounder (no hub) and a confirmation.
+- **Not done:** the n1 edge `measured-system-performance confounded_by stochastic-inference`, grounded in the
+  field pass though run-to-run noise is no bias by the pack's definition of `confounded_by`, stays grounded, for
+  the same reason as (d). Still open: a same-wave duplicate concept is never offered for a merge, and a passing TLS
+  failure (`truststore`).
+- **Pinned in:** `tests/test_fix_grounder_cited_method_line.py`, 7 tests. Against main 6 fail, and 1 passes by
+  design: the made-up examples.

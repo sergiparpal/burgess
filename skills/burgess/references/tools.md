@@ -1535,7 +1535,8 @@ the field pass of 2026-11-21 ran ten grounders over 120 pins, about 2.50 USD, an
   that no source states the claim, so the claim waits for that work: `/burgess:kg-sources find` (§1.31) shows the
   note to its scouts as `looked_for`. The answer echoes what follows the mark as `reported`. A span in the
   configured sources never qualifies, and the engine cannot tell a report from the text's own result: that is the
-  grounder's call.
+  grounder's call. Since 0.29.6 the contract says where the line runs in a passage about a cited method: how it
+  is built is the text's own account, and that it works, or what a cited result shows, is a report.
 - Since 0.22.1 a record also keeps `usable`, the sha256 of each file usable when it was made, and an item waits
   while every file usable now was usable then (`groundplan.waits_for_sources`). So a new or edited usable file,
   or a looser policy, offers it again, while registering a source the policy does not accept, removing one, or

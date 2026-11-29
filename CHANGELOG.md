@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.29.6 — 2026-11-29
+
+One rule for the grounders, from the first field pass under 0.29.5: where a report ends in a passage about a cited
+method. A description of how the method is built counts as the text's own; what its results show is a report.
+
+### Fixed
+
+- **A passage about a cited method: its design counts, its results are a report.**
+  - 0.29.5 made a passage that reports what another work found support nothing. It did not say what to do with a
+    passage that describes a cited method.
+  - In the first field pass under 0.29.5 (2026-11-29, on the reviewed-papers project), one grounder grounded a
+    survey's descriptions of three cited methods, while another grounder in the same pass recorded two more as
+    reports. A claim the 0.29.5 live test had recorded as a report was grounded there. And an inference about what
+    a cited study's result demonstrates was grounded as the survey's own argument.
+  - Now the grounder tells the two apart. How a cited method is built, and what its design lets it do, is the
+    text's own account, judged like any claim: the method's description is enough to check it. That the method
+    works, or what a cited result shows or suggests, is the cited work's finding: the claim waits for that work,
+    recorded with the note `reported: <the work>`. What the text decides, recommends or treats with caution
+    because of a cited result is still its own argument.
+  - The adversarial grounder draws the same line. `/burgess:kg-ground` lists the claims grounded on a passage that
+    describes a cited method, with the method, so you can check where the line was drawn.
+- **Checked live** in WSL, with two independent passes over two copies of the reviewed-papers field project.
+  Fourteen of its claims were written again as unverified. The outcome each should get was declared before the
+  run, and four of them were marked as gray cases.
+  - Both passes grounded the survey's descriptions of five cited methods. In the field, one grounder had grounded
+    three of them, and another had recorded two as reports in the same pass.
+  - Both passes left the four claims that rest on what a cited result shows waiting as reports. Two of them are
+    the inferences grounded before as the text's own («it demonstrates that…», «These results suggest that…»).
+  - The survey's caution drawn from an audit it cites was grounded in both passes, and so were the texts' own
+    result and argument.
+  - The two passes agreed on 13 of the 14 claims, and 27 of the 28 outcomes were as declared. The one split was a
+    gray case: «This dual-model architecture ensures … semantic plausibility». One pass grounded it as a design
+    and listed it as its least certain grounding; the other recorded it as an outcome.
+  - Each pass listed the claims grounded on a cited method's description, with the method.
+  - No tool call failed and no permission was refused.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- Claims already judged keep their verdicts and records: the rule applies to the verdicts given from now on. A
+  claim recorded as a report waits as before, and a pass with that claim as its focus offers it again.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.29.5 — 2026-11-29
 
 Two rules for the passage a grounder reads, from phase 3 of the field test, and one change in the engine so that

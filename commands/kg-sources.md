@@ -32,7 +32,8 @@ grounder still judges only whether a passage says what a claim says. The level d
   supports and refutes nothing. A retracted or superseded source supports and refutes nothing either. A passage
   that reports what another work found («Lee et al. (2021) found…», as related work does) accredits only that the
   work says so (0.29.5): it supports and refutes nothing, whatever its level, and the claim waits for the work
-  itself, which `find` can look for. The user's own notes are not concerned.
+  itself, which `find` can look for. How a cited method is built is the text's own account (0.29.6); that the
+  method works, or what a cited result shows, is a report. The user's own notes are not concerned.
 - **The user's notes have a level too** (0.22.0): 4 by default, a text by an author nobody reviewed, unless the
   user sets another per file. The same rules hold for every source: a lower level never fails a higher one, so
   a reviewed paper can fail a claim only the notes support, and a clash the level does not settle stays a

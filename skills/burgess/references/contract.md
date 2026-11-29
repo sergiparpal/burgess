@@ -207,7 +207,8 @@ for every source: an unusable source refutes nothing, and a lower level never fa
 refutation leaves the counter-edge standing as a visible dispute. A registered copy is not extracted into the
 graph unless it is registered with `build`. A passage of a registered copy that reports what another work found
 supports and refutes nothing (0.29.5): its claim waits, recorded unsupported (`reported: <work>`), for the work
-itself. A span completed by the sentence next to it is grounded on that run as `support_span` (0.29.5).
+itself. How a cited method is built is the text's own account, while that it works, or what a cited result shows,
+is a report (0.29.6). A span completed by the sentence next to it is grounded on that run as `support_span` (0.29.5).
 
 ---
 

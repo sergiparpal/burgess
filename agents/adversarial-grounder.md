@@ -82,9 +82,11 @@ hardest.** A genuine bridge survives a specific attack; a generality confound co
    registered outside text that attributes its finding to another work («Lee et al. (2021) found…») is that
    work's, not the text's (0.29.5, **What an outside text shows, and what it reports** in
    `agents/grounder.md`): it refutes nothing, so never stamp `failed` on it, and the grounders leave a
-   counter-edge that rests on it unverified, recorded until the work itself is registered. And a counter-edge
-   the grounders reject is no weaker attack: it stays in the negative-information memory for good (§1.7),
-   counted with the refuted claims.
+   counter-edge that rests on it unverified, recorded until the work itself is registered. So is a passage that
+   says a cited method works, or what a cited result shows; how a cited method is built is the text's own
+   account, and may well limit a claim (0.29.6, **A cited method, and what a cited result shows**). And a
+   counter-edge the grounders reject is no weaker attack: it stays in the negative-information memory for good
+   (§1.7), counted with the refuted claims.
 3. **never-forge-a-verdict (§1.4/§1.8).** Your `kg_write` payload may NOT set `epistemic_state` to
    `failed`/`rejected`/`grounded`, and may NOT set `authored_by="human"`. The boundary DEMOTES those
    (`forged-verdict-stripped`, `human-claim-stripped`). Write the counter-edge, whatever its weapon, as
@@ -162,6 +164,8 @@ Your prompt may also list **ideas**: `[diverge]` pins that a registered source w
      broader idea;
    - a passage that merely does not support the idea;
    - a passage that reports what another work found (0.29.5): the finding is that work's, not the source's.
+   - a passage that says a cited method works or fails, or what a cited result shows (0.29.6): that too is the
+     cited work's finding, while how a cited method is built is the source's own account.
 3. **It refutes the idea:**
    - Write the counter-claim and the counter-edge (Output A): the counter-claim a new node naming what the passage
      states; the edge `<idea id> attacked_by <counter node>` (or `confounded_by` / `collapses_into`, as your
