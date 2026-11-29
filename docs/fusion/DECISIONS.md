@@ -3946,3 +3946,57 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
     error message.
 - **Pinned in:** `tests/test_fix_eval_contract_without_shell.py`, 5 tests. Against main 3 fail. The other 2 guard
   what stays (no shell command written out in the command, the annotators' tools), and pass by design.
+
+## `/kg-eval` keeps the reasons out of the log's `iterations` (2026-11-29)
+
+- **What it answers:** the first live test of 0.29.3 saw the session write 545 characters into the entry's
+  `iterations`, and the 0.29.3 entry recorded it as seen, not changed. After the 0.29.3 release the user asked for
+  the fix («Prepara el arreglo de iterations en kg-eval»).
+- **What happened:** `iterations` is the one thing in the entry that only the session knows: the refinements made
+  in a development checkout, or recommended in an installed copy, or `none` (0.28.0, Decision 4). Since 0.28.1
+  the engine records a text that begins with the word `none` as that word alone.
+  - The session (a development checkout, one pass, precision 0.88 above target) passed "No refinement made:
+    precision 0.88 is above target, so no pass ran. Noted for later: …". The rule for `none` does not catch the
+    same meaning in other words, so the line kept all 545 characters.
+  - The text held three things: the precision and the passes, which the entry states; a refinement the session
+    found but no pass made (it said the extractor's own worked example emits the edge labeled `vague`); and an
+    error whose rule the contract already states.
+  - The last came from the command. Of such an error, step 4.4 said "Record that its rule is already stated,
+    instead of the refinement", and "record" in this command means the log. The Windows field text that 0.28.1
+    cut down to `none` carried such a note too ("breaks a rule the current extractor.md Leads mode already
+    states").
+  - The field run of 0.28.1, the live test of 0.29.2 and the second live test of 0.29.3 passed `none` alone.
+- **Decision: say where each thing goes, and bound the line.**
+  - 4.4 now says to tell the user that the rule is already stated, in the summary after the log, and that this
+    never goes into `iterations`, which holds refinements alone.
+  - The Record step says to name each refinement in a few words (its file, its rule, the writer it is for). The
+    errors whose rule is already stated and, in a development checkout, a refinement found but not made go to the
+    user. The summary names such a refinement.
+  - The engine refuses an `iterations` text longer than 300 characters (`measure.ITERATIONS_LIMIT`), counted after
+    the whitespace collapses and the rule for `none` applies: `ok: false` with `problems`, `limit` and `length`,
+    and nothing appended. The session then passes a shorter text. Three refinements that name their file, rule
+    and writer fit in about 225 characters; the two long texts seen so far ran to 496 and 545.
+- **Live test** (on «Sí, pruébala», 2026-11-29; WSL, Claude Code 2.1.316, Opus 5.5, `--plugin-dir` on this branch,
+  the read block on; a fresh copy of the end-to-end project, as for 0.29.3; $1.19, 90 s).
+  - The case of the 0.29.3 text: a development checkout, one pass, precision 0.88 above target (15 of 17: the
+    Stage-4 pass also labeled `falsification grounds trust` `wrong_type`), α 1.000.
+  - The session passed `iterations="none"`, and the entry reads `1 (none)`. Its summary said that the rule both
+    errors break is already stated, in `pack.yaml` and in `extractor.md`, so the contract needs no change for
+    them, and that the numbers "are recorded in `.kg/PROGRESS.md`, with no refinements listed".
+  - It read `pack.yaml` and `extractor.md` from the run's copy of the contract with `Read`, and this time did not
+    ask for `Grep` first. No tool error, 0 permission denials.
+  - The bound did not come up, since the text was one word. One run says little on its own: of the two live tests
+    of 0.29.3, one wrote the long text and one passed `none`. The bound holds for the run that writes one, and
+    `tests/test_fix_eval_iterations_bound.py` takes the 0.29.3 text through the refusal end to end.
+- **Rejected alternatives:**
+  - (a) *Record a text that begins "No refinement" as `none` too:* the same meaning comes in many words
+    ("Nothing to refine", "No changes"), and a text that begins so may still recommend a refinement.
+  - (b) *Cut the text at the bound:* the cut falls where it falls, and words the session wrote would be dropped
+    without its seeing which.
+  - (c) *Take the refinements as a list, or record `none` whenever a development checkout ran one pass:* the first
+    changes the tool's surface for one line, and under the second a development checkout whose rebuild failed
+    after a refinement would log `none` for a contract it changed.
+  - (d) *Change only the text:* in a field run of 0.28.0 a session asked for just `none` still wrote its reasons
+    after the word; the bound holds whatever the session reads.
+- **Pinned in:** `tests/test_fix_eval_iterations_bound.py`, 9 tests, all of which fail against main.
+  `tests/test_fix_eval_rule_already_stated.py` follows 4.4's new sentence.

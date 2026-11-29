@@ -176,7 +176,8 @@ Read from `score`:
   before a shell command whose path it cannot check. On a Claude Code with no `Grep` tool, two live tests
   grepped through the shell, and the second was refused.
 - When the contract already states the rule an error breaks, the contract needs no refinement for it.
-  Record that its rule is already stated, instead of the refinement.
+  Tell the user that its rule is already stated, in the summary after the log, instead of a refinement.
+  It never goes into the log's `iterations`, which holds refinements alone (0.29.4).
 - Do not say that such an edge was written before its rule (0.29.2). It may have been, or its writer missed
   a rule it had, and the canon cannot tell which. Through 0.29.1 this step said it was, and on 2026-11-28 a
   report said so of an edge written on 0.25.1 that broke a rule the extractor has carried since 0.8.0.
@@ -265,15 +266,22 @@ the best Stage-4 pass with the number of passes, Stage 7's α and the gate. `ite
 you know: the refinements made in a development checkout, or recommended in an installed copy (checked as 4.4
 says), or just `none` when there were none (the entry already says the precision and how many passes ran).
 The engine records a text that begins with `none` as that word alone: your reasons go to the user, as the
-next paragraph says. `entry` is the text appended.
+next paragraph says. Name each refinement in a few words: its file, its rule and the writer it is for. The
+errors whose rule is already stated (4.4) and, in a development checkout, a refinement you found but did not
+make go to the user too, never into `iterations` (0.29.4). The engine refuses a text longer than 300
+characters (`ok: false` with `problems`) and appends nothing until you pass a shorter one. On 2026-11-28 a
+live test's session wrote 545 characters there, beginning "No refinement made: precision 0.88 is above
+target, so no pass ran. Noted for later: …", which the rule for `none` does not catch. `entry` is the text
+appended.
 
 Then print a one-line summary to the user:
 `precision <p> (best/<K>) · α <alpha> (<reliable?>) · specificity gate <on|off>` — and remind them the
 numbers are recorded in `.kg/PROGRESS.md`, nothing was gated, the flow proceeds. In an installed copy, list
-the refinements you recommended and say that acting on them is a change to the plugin itself. Name the errors
-whose rule the current contract already states, and say that the contract needs no change for them: each
-edge is either older than its rule or its writer missed the rule, and the canon cannot tell which (4.4). If
-Step 0's `legacy_log` held a note, repeat it.
+the refinements you recommended and say that acting on them is a change to the plugin itself. In a development
+checkout, name any refinement you found but did not make (0.29.4). Name the errors whose rule the current
+contract already states, and say that the contract needs no change for them: each edge is either older than
+its rule or its writer missed the rule, and the canon cannot tell which (4.4). If Step 0's `legacy_log` held
+a note, repeat it.
 
 ## Invariants this command upholds
 

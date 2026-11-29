@@ -50,8 +50,11 @@ def test_the_eval_no_longer_dates_an_error_by_the_rule_it_breaks():
 
 def test_step_4_4_says_a_stated_rule_needs_no_refinement():
     step = _step_4_4()
+    # 0.29.4: the note that its rule is already stated goes to the user, never into the log's `iterations`
+    # (tests/test_fix_eval_iterations_bound.py); through 0.29.3 this step said to "Record" it.
     assert ("When the contract already states the rule an error breaks, the contract needs no refinement for it. "
-            "Record that its rule is already stated, instead of the refinement.") in step
+            "Tell the user that its rule is already stated, in the summary after the log, instead of a "
+            "refinement.") in step
     assert "A refinement is only for an error the current contract allows. Name the writer it is for." in step
 
 
