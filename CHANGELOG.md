@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.29.8 — 2026-11-29
+
+One more bot check that the engine refuses, found in a field search on 0.29.7: OpenReview's. No verdict rule
+changes.
+
+### Fixed
+
+- **OpenReview's bot check is refused like the others.**
+  - Since 0.23.1 the engine refuses a page that is a site's bot check rather than the document (`fetch-blocked`),
+    both when you add a source and when a scout reads a candidate. It knows one by its whole title or, on a page
+    under 2000 characters, by its words.
+  - On 2026-11-29, while looking for a reviewed copy of a paper that the reviewed-papers field project was waiting
+    for, the paper's OpenReview page answered the engine with OpenReview's check, from WSL and from Windows alike:
+    "Verifying your browser | OpenReview", in 179 characters. The title ends in the site's name, so it is not a
+    whole title the engine knows, and none of its words were among the ones the engine looks for. A preview showed
+    the check as the page, ready to be registered as a source.
+  - Now "verifying your browser" is one of those words. The preview refuses the page and gives the way around:
+    open it in your browser, save it as an `.html` file and add that file. A scout's read of the page fails the
+    same way and is logged. A longer page that only mentions those words is still read.
+- **Checked live** against OpenReview itself, on that paper's page, by calling the engine's preview and a scout's
+  read on a throwaway project, in WSL and with the Python of the Windows install. With the installed 0.29.7, on
+  Windows, the preview answered `ok: true` for the 179-character check, and the read returned the page with no
+  passage. With 0.29.8, in both places, both refused it as a bot check, with the hint, and nothing was written to
+  the evidence.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.29.7 — 2026-11-29
 
 One rule for the relation table, from a field pass on 0.29.6: the reason a text gives for its own hypothesis
