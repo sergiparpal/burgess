@@ -283,6 +283,9 @@ mcp__plugin_burgess_burgess__kg_ground(target_id, verdict, kind, note, lead), pe
     it cites, its own argument) still counts. So does its account of how a cited method is built and what
     its design lets it do (0.29.6); that the method works, or what a cited result shows («these results
     suggest…»), is a report.
+  - the reason a text gives for its own hypothesis («…so we expect…») grounds that hypothesis (0.29.7). An
+    expectation states no effect, so no increases or decreases edge rests on it, but the reason is the
+    text's own argument, and a hedge such as «might» or «we expect» marks a hypothesis, not a missing reason.
 Do NOT write verdicts into any kg_write payload (§1.4: forged verdicts are stripped/DEMOTED); kg_ground is the
 only verdict channel. Report a per-item table: id, kind, verdict, reason.
 """
@@ -422,7 +425,12 @@ work's. Tell the user that `/burgess:kg-sources find` can look for those works, 
 a level the project accepts, the next `/burgess:kg-ground` judges the item on the work itself. Name too every edge
 grounded on its span together with the sentence next to it, with that sentence. Name too every item grounded on a
 passage that describes a cited method (0.29.6), with the method: where a method's design ends and its results
-begin is the grounder's reading, and the user may read it otherwise.
+begin is the grounder's reading, and the user may read it otherwise. Name too every edge grounded as the reason a
+text gives for its own hypothesis (0.29.7), with the hypothesis: it records the text's argument for a claim it
+puts forward to be tested, not that the effect holds. Never offer `--reexamine` to have a grounded edge judged
+again (0.29.7): it queues nodes only, the rejected hypothesized nodes and, with a focus, the grounded nodes a
+promotion grounded. A grounded edge is judged again only when its passage leaves its file (0.27.0), so of any
+grounding you list for the user to check, say that its verdict stands.
 
 List apart every item a grounder asked passages for with its own words (0.24.6), with those words: each
 one held, then confirmed or declined by a second grounder, and why. A grounding that only such a search

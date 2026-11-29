@@ -4192,3 +4192,92 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   failure (`truststore`).
 - **Pinned in:** `tests/test_fix_grounder_cited_method_line.py`, 7 tests. Against main 6 fail, and 1 passes by
   design: the made-up examples.
+
+## The reason a text gives for its own hypothesis grounds it (2026-11-29)
+
+- **What it answers:** after the 0.29.6 release, on 2026-11-29, the user asked what was still open, and on «Sí,
+  lánzalo» I ran `/burgess:kg-build --leads` and then `/burgess:kg-ground` headless in `prueba-burgess-n1`. The 8
+  pending leads were written, and then 6 were grounded, 1 rejected and 1 recorded `reported:` ($2.45, no tool
+  error, no permission denied). The rejection raised a question the relation table did not answer. I recommended a
+  line, and the user answered «Sí, prepárala».
+- **What was wrong:**
+  - *One paper, two hypotheses, two verdicts.* The Copilot study gives a reason for each of its two hypotheses. An
+    earlier pass grounded `automatic-suggestions-as-interruptions grounds
+    expert-frustration-from-automatic-suggestions` (its introduction: «expert developers are likely to experience
+    increased frustration and reduced productivity due to automatic suggestions since they may act as
+    interruptions») as «a reason to expect it». This pass rejected the lead `frequent-help-requests-novices grounds
+    automatic-suggestions-reduce-novice-frustration` (§2.2: «An automatic suggestion might reduce the active request
+    for help to the AI assistant. We expect that being in the situation of constantly needing and requesting help
+    might increase the frustration of developers») `no-support`: «An expectation offers no evidence or reason that
+    the effect holds». Its grounder wrote: «This was the one close call: the passage is the authors' own reasoning,
+    so it could be read as a "reason to think", but the contract says to reject when unsure». A third edge of the
+    kind in n1 was grounded too: the survey's «a lower score on Pro is expected even without gaming because Pro
+    was designed to be harder».
+  - *Why.* Since 0.29.0 the table says «None of these states an effect: a hypothesis or an expectation», in its
+    paragraph on `increases` and `decreases`, and step b rejects `no-support` an effect edge whose span only expects
+    the effect. Nothing said what the reason given for a hypothesis states. The pack's comment gives `grounds` «HEAD
+    = evidence/reason», and since 0.29.5 the text's own argument counts, «…which is why we expect the effect to fade
+    in winter» included. The grounder read the effect rule as covering a `grounds` edge into the hypothesis, and
+    settled its doubt with the invariant meant for a vague claim.
+  - A rejection is permanent negative memory, examined again only when its own file changes (0.14.4), so the two
+    verdicts would have stayed apart.
+- **Decision 1: the reason grounds the hypothesis** (my recommendation; the user's «Sí, prepárala»). The reason a
+  text gives for its own hypothesis is `grounds`, its TAIL the hypothesis as the text states it, judged by the usual
+  rules (steps b to d): the span must give this reason for this hypothesis. No effect edge rests on it.
+- **Decision 2: a hedge marks a hypothesis.** «might», «we expect», «we hypothesize» say the claim is put forward to
+  be tested, which is no span «hedged into untestability» (step c). A vague hypothesis is still rejected `vague`.
+- **Decision 3: a premise can be the reason.** A premise the text assumes, or takes from the works it cites, can be
+  its reason: the edge says what the text argues, not that the premise holds. A claim that the premise holds, as a
+  cited work found it, is still that work's (0.29.5).
+- What stays: an effect edge on an expectation is `no-support` (0.29.0); what the text's results later show about
+  its hypothesis is another claim, judged on its own passage; a hypothesis the text raises and then sets aside
+  supports nothing. The line goes in the relation table the extractor, the grounder and the annotator share (the
+  tests keep the three copies identical), so the extractor writes such a hypothesis as a claim node with its reason,
+  and the annotator labels the edge by the same line. The grounder gets a section, pointers in steps b and c, its
+  report and an invariant, and `/burgess:kg-ground` briefs it and lists the edges grounded this way, with their
+  hypothesis. The adversarial grounder's contract is unchanged. The engine can tell none of it, so the change is
+  text only. The examples are made up (a choir).
+- **Rejected alternatives:**
+  - (a) *Leave the table as it reads:* grounders keep splitting on the reason for a hypothesis, and a rejection
+    keeps the split for good.
+  - (b) *The strict line, where nothing hedged grounds anything:* it goes against the pack's «evidence/reason», the
+    0.29.5 example and the earlier grounding, and the graph would lose a text's argument for every hypothesis it
+    tests.
+  - (c) *Let the hypothesis ground the effect:* an expectation states no effect (0.29.0). The effect is what the
+    study sets out to test, and its results are the passage that states it.
+- **What it changes for what was judged:** nothing moves. In n1 the rejected reason stays rejected and the grounded
+  one stays grounded: a rejected claim of the extractor is examined again only when its file changes.
+- **Live test** (on «Sí, pruébala», 2026-11-29; WSL, Claude Code 2.1.316, Opus 5.5, `--plugin-dir` on this branch,
+  the read block on; two independent passes, $1.03 and $0.90, 118 s and 113 s, 0 tool errors, 0 permission
+  denials):
+  - *The project:* two copies of `prueba-burgess-n1` as it stood after the leads pass, its `evidence/` as is, and in
+    each the same 9 claims written as unverified through `kg_write`, with their field provenance: 7 field claims,
+    and 2 written on passages I read (an effect claim on the §2.2 expectation, and Ma et al. (2024)'s finding as a
+    claim of its own). I read each passage before declaring its outcome. One batch of 9, no hub.
+  - *Reasons for a hypothesis:* the reason for the novice hypothesis (rejected in the field pass), the reason for
+    the expert theory and the survey's «a lower score on Pro is expected even without gaming because Pro was
+    designed to be harder» were grounded in both passes. The notes name the line («the reason the paper gives for
+    its own hypothesis H_N^1 (0.29.7)», «The hedge marks a hypothesis»).
+  - *A cited premise:* the paper's «Stimuli perceived as invasive increase the developers' frustration since …
+    Indeed, Ma et al. (2024) showed…» was grounded as its own argument in both, in one with the sentence before as
+    `support_span`. Ma et al.'s finding, written as an effect claim of its own, was recorded `reported: Ma et al.
+    (2024)` in both.
+  - *What does not change:* the effect claim on the expectation («An automatic suggestion might reduce the active
+    request for help») was rejected `no-support` in both. The claim from the reason to the bare concept
+    `frustration` was rejected in both, `vague` in one and `no-support` in the other; neither passed a lead, since
+    the edge into the hypothesis was in the batch. The paper's two own results were grounded in both.
+  - The passes agreed on 9 of the 9 claims, and 18 of the 18 outcomes were as declared. Both summaries listed the
+    claims grounded as a text's reason for its own hypothesis, with the hypothesis.
+  - *Seen, not in the rule:* one pass's summary marked the cited-premise grounding as worth a second look and
+    offered `/burgess:kg-ground --reexamine <its edge id>` to have it judged again. `--reexamine` queues rejected
+    hypothesized nodes, and with a focus the grounded nodes a promotion grounded, never an edge, so that call
+    judges nothing. Fixed in this release on «Sí, añádela»: `/burgess:kg-ground`'s summary now says never to offer
+    `--reexamine` for a grounded edge, which is judged again only when its passage leaves its file (0.27.0), and to
+    say of any grounding it lists for the user to check that its verdict stands. The line came after the run, so it
+    was not checked live; the new tests hold the engine to it.
+  - *Not exercised:* the adversarial grounder (no hub), a confirmation and a `terms` request.
+- **Not done:** still open, a same-wave duplicate concept is never offered for a merge, and a passing TLS failure
+  (`truststore`).
+- **Pinned in:** `tests/test_fix_grounder_hypothesis_rationale.py`, 9 tests. Against main 7 fail, and 2 pass by
+  design: the made-up examples, and the engine behaviour the `--reexamine` line states (with `--reexamine`, a focus
+  naming a grounded edge queues nothing, and the edge comes back once its passage leaves its file).
