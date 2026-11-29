@@ -239,7 +239,9 @@ contract, since the engine cannot tell them (0.29.5): a passage of a registered 
 to another work supports and refutes nothing, because the finding and its level are the cited work's, so its claim
 is recorded unsupported (`reported: <work>`) for `/burgess:kg-sources find` to look for that work, a record
 `kg_record_unsupported` takes for an edge whose span lies in a registered copy (`KGEngine._recordable`); and a span
-that states one end, completed by the sentence next to it, is grounded on that run as `support_span`. The
+that states one end, completed by the sentence next to it, is grounded on that run as `support_span`. Since 0.29.6
+the contract also says where the first rule's line runs in a passage about a cited method: how it is built is the
+text's own account, and that it works, or what a cited result shows, is a report. The
 copies are verification-only: `SourceSet(extra=…)`
 appends them for span checks, the R3 staleness scan, `kg_ground_item`'s evidence and the source digests (so a
 registered source the policy accepts wakes the pins waiting for one), while `concat`, which feeds extraction planning, coverage and

@@ -280,7 +280,9 @@ mcp__plugin_burgess_burgess__kg_ground(target_id, verdict, kind, note, lead), pe
     unverified and record it with kg_record_unsupported, the note "reported: <the cited work>", never
     rejected for that (an ordinary proposal, without the [diverge] mark, is rejected no-support instead,
     the note naming the work). What the text asserts itself (its results, a trend it finds across the works
-    it cites, its own argument) still counts.
+    it cites, its own argument) still counts. So does its account of how a cited method is built and what
+    its design lets it do (0.29.6); that the method works, or what a cited result shows («these results
+    suggest…»), is a report.
 Do NOT write verdicts into any kg_write payload (§1.4: forged verdicts are stripped/DEMOTED); kg_ground is the
 only verdict channel. Report a per-item table: id, kind, verdict, reason.
 """
@@ -418,7 +420,9 @@ List apart every item a grounder recorded as a report (0.29.5), with the work it
 outside text that reports what another work found supports nothing, since the finding and its level are that
 work's. Tell the user that `/burgess:kg-sources find` can look for those works, and that once one is registered at
 a level the project accepts, the next `/burgess:kg-ground` judges the item on the work itself. Name too every edge
-grounded on its span together with the sentence next to it, with that sentence.
+grounded on its span together with the sentence next to it, with that sentence. Name too every item grounded on a
+passage that describes a cited method (0.29.6), with the method: where a method's design ends and its results
+begin is the grounder's reading, and the user may read it otherwise.
 
 List apart every item a grounder asked passages for with its own words (0.24.6), with those words: each
 one held, then confirmed or declined by a second grounder, and why. A grounding that only such a search

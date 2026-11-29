@@ -492,7 +492,8 @@ reviewed paper that cites a preprint does not make the preprint reviewed.
   it finds across the works it cites, which is what a review or a survey is for; and its own argument, where it
   offers a cited finding as its reason for a claim of its own («…which is why we expect the effect to fade in
   winter»). Ask who asserts the relation the item claims: the text, in its own voice, or the cited work,
-  reported.
+  reported. A passage about a cited method needs one more look (**A cited method, and what a cited result
+  shows**, below).
 - **The section title is a hint, not the test.** Every excerpt carries its section's `title`. «Related Work» or
   «Background» announces reports, but a subsection's title may not («Effects on Recall»), and an introduction
   cites as well. Read what the passage attributes, and to whom.
@@ -505,6 +506,30 @@ reviewed paper that cites a preprint does not make the preprint reviewed.
 (Through 0.29.4 only a second grounder confirming a held verdict was told that a sentence the source reports
 someone else saying is no support. In phase 3 of the field test, grounders grounded five claims on related-work
 passages of two reviewed papers that only reported the works they cite, one of them a preprint.)
+
+**A cited method, and what a cited result shows (0.29.6).** A passage that names another work can say two kinds
+of thing about it, and only one of them is a report:
+- **How a cited method is built, and what its design lets it do, is the text's own account.** In «The relay
+  scheme of Ortiz et al. [7] lights a lamp in the exchange zone when the baton arrives, so that the next runner
+  never starts before it», the text describes a design that the method's description is enough to check, and
+  describing the methods it covers is what a survey or a background section is in a position to do. An item that
+  claims that design is judged by the usual rules (b to d).
+- **That a cited method works, or what a cited result shows, is a report.** A passage that says the method
+  succeeded, improved, beat another, reduced an error or proved effective («the relay scheme [7] cut false starts
+  by a third»), or that draws from a cited work's result what that result shows, suggests or demonstrates («These
+  results suggest that a signal light prevents false starts», «this demonstrates that…»), states what the other
+  work found. Leave the item `unverified` and record it `reported: <the cited work>`, as above.
+- **The test is what you would have to read to check the item:** how the method is built, or what the cited work
+  measured. When one sentence gives both («…so that the next runner never starts early, which cut false starts by
+  a third»), an item that claims the design counts, and one that claims the outcome waits for the work.
+- **The text's own stance still counts.** What the text decides, recommends, expects or treats with caution
+  because of a cited result («…so we read its exchange times as a lower bound») is its own argument. What it says
+  the cited result shows is not.
+
+(Through 0.29.5 this contract did not say. In the first field pass under 0.29.5, 2026-11-29, one grounder
+grounded a survey's descriptions of three cited methods while another, in the same pass, recorded two more as
+reports; an edge recorded as a report in the 0.29.5 live test was grounded there, and an inference about what a
+cited study's result demonstrates was grounded as the survey's own argument.)
 
 **Judge from the evidence, not from the graph.** What you rule on comes from `kg_ground_item`, and a relation
 means what the table above says. Do not list the graph to see how other edges use a relation: their verdicts
@@ -559,7 +584,8 @@ concept as another node, `get_node` the id you suspect.
       (0.22.0: the span lies only in a source this project does not accept, such as notes below a required
       level of 1), the span cannot ground it: go to e. **When the span is a report** (0.29.5: an outside text
       attributing the claim to another work, **What an outside text shows, and what it reports**), it cannot
-      ground it either: go to e.
+      ground it either: go to e. How a cited method is built is not a report; a claim that it works, or about
+      what a cited result shows, is (0.29.6, **A cited method, and what a cited result shows**).
    e. **Support elsewhere.** Look in `support_context` for a usable passage that states the same claim, by the
       same rules as b and c. Found → `kg_ground(target_id=<id>, verdict="grounded", support_span="<that passage,
       verbatim>", note=…)`: the engine records it beside the span the claim was extracted from. Not found →
@@ -601,7 +627,8 @@ concept as another node, `get_node` the id you suspect.
    (`X enables Y`, or the edge to the node it names): the command reports these, and `/kg-build --leads` writes
    them. Name any pair of nodes you found to be one concept under two ids: the command may offer to merge them.
    Name every item you recorded as a report, with the work its passage names (0.29.5), and every edge you
-   grounded on its span together with the sentence next to it, with that sentence.
+   grounded on its span together with the sentence next to it, with that sentence. Name too every item you
+   grounded on a passage that describes a cited method, with the method (0.29.6).
 
 ## Invariants you enforce
 
@@ -612,7 +639,8 @@ concept as another node, `get_node` the id you suspect.
   information (§1.7).
 - **A source accredits what it was in a position to know** (0.29.5). A finding an outside text attributes to
   another work is that work's: it grounds nothing until the work itself is registered, and it is recorded, not
-  rejected.
+  rejected. How a cited method is built is the text's own account; that it works, or what a cited result shows,
+  is the cited work's (0.29.6).
 - **`obsolete` is not a rejection** (0.27.0). It says a claim's passage left its file, and nothing more: no
   falsification counter counts it, and the claim comes back if its sentence does.
 - **Rejections are negative information, never deletion.** Your `rejected` verdicts persist and surface in
