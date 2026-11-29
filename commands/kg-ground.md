@@ -253,7 +253,9 @@ mcp__plugin_burgess_burgess__kg_ground(target_id, verdict, kind, note, lead), pe
   - grounded: span_in_source is true, the excerpt shows the span stating THIS relation in this direction,
     between what the two nodes name, as your contract's relation table defines it, and the relation is
     specific and falsifiable. A table row states a relation when the table's header says what its cells are.
-    For an item whose passage is gone, the passage you cite as support_span is the one that does this.
+    For an item whose passage is gone, the passage you cite as support_span is the one that does this. When
+    the span states one end and the sentence right next to it in the excerpt states the rest, the two together
+    do: ground it with that run, copied verbatim, as support_span, unless that sentence states another claim.
   - rejected: the span does not state the relation (a bare label, a cell its
     header relates to nothing, or its opposite); it states another relation, such as a precondition
     (`enables`) filed as `grounds` (note reason `wrong-relation`); it states the relation for a concept
@@ -272,6 +274,13 @@ mcp__plugin_burgess_burgess__kg_ground(target_id, verdict, kind, note, lead), pe
     a source with usable: false supports nothing. An edge whose span asserts the claim but lies only in
     such a source is grounded on a usable passage from support_context (as support_span), or left
     unverified and recorded with kg_record_unsupported: never rejected for its level.
+  - a passage of a registered outside text (source class external) that attributes its finding to another
+    work («X et al. found…»), as related-work sections do, supports and refutes nothing, whatever its level:
+    the finding is the cited work's. When it is the only passage that states an item, leave the item
+    unverified and record it with kg_record_unsupported, the note "reported: <the cited work>", never
+    rejected for that (an ordinary proposal, without the [diverge] mark, is rejected no-support instead,
+    the note naming the work). What the text asserts itself (its results, a trend it finds across the works
+    it cites, its own argument) still counts.
 Do NOT write verdicts into any kg_write payload (§1.4: forged verdicts are stripped/DEMOTED); kg_ground is the
 only verdict channel. Report a per-item table: id, kind, verdict, reason.
 """
@@ -287,7 +296,8 @@ those. A re-examined item drops out once a grounder has given it a new verdict, 
 item marked span gone once its span has moved or it is obsolete (0.27.0). A
 `[diverge]` pin a grounder left `unverified` for want of support drops out of the plan once the
 grounder records it with `kg_record_unsupported`, and is counted in `queue.unsupported_waiting`; since 0.22.0
-so does a claim whose only support lies below the project's required level. With a focus, the probe lists such an
+so does a claim whose only support lies below the project's required level, and since 0.29.5 one whose only
+statement is an outside text's report of another work. With a focus, the probe lists such an
 item again: a focus offers recorded items again, as a fresh look, so the pin or claim a grounder of this pass has
 just recorded, or whose grounding it has just withdrawn on `--reexamine`, is back in its `batches`. It has had its
 look in this pass: do not re-launch it (0.29.1). One it did not record stays in the plan: do not re-launch it,
@@ -403,6 +413,12 @@ refutation, and it comes back if its sentence does. Name the files `files_missin
 List every grounding judged again with `--reexamine` (0.24.7), each re-confirmed or withdrawn, with the reason the
 grounder gave: a withdrawn pin is back among the waiting pins, recorded unsupported, and its old support stays in
 its body as withdrawn.
+
+List apart every item a grounder recorded as a report (0.29.5), with the work its passage names: a passage of an
+outside text that reports what another work found supports nothing, since the finding and its level are that
+work's. Tell the user that `/burgess:kg-sources find` can look for those works, and that once one is registered at
+a level the project accepts, the next `/burgess:kg-ground` judges the item on the work itself. Name too every edge
+grounded on its span together with the sentence next to it, with that sentence.
 
 List apart every item a grounder asked passages for with its own words (0.24.6), with those words: each
 one held, then confirmed or declined by a second grounder, and why. A grounding that only such a search

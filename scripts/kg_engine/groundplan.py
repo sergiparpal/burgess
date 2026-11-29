@@ -194,6 +194,22 @@ MAX_UNSUPPORTED_NOTE_CHARS = 2000
 # again, once.
 UNSUPPORTED_EVIDENCE = 2
 
+# The note a grounder records a claim with when the only passage that states it is an outside text's report of
+# another work (0.29.5): `reported: <the cited work>`. Such a passage supports nothing, since the finding and its
+# level are the cited work's, so the claim waits for that work instead of being rejected (a rejection says that
+# no source states it). `/burgess:kg-sources find` shows the note to its scouts as `looked_for`.
+REPORTED_MARK = "reported:"
+
+
+def reported_work(note: "str | None") -> str:
+    """The work a `reported:` record names (whitespace collapsed), or "" when `note` is no such record or names
+    nothing after the mark. The mark is read case-blind, so `Reported:` counts."""
+    text = " ".join((note or "").split())
+    if text[:len(REPORTED_MARK)].lower() != REPORTED_MARK:
+        return ""
+    return text[len(REPORTED_MARK):].strip()
+
+
 # The source sections a node's grounder reads (0.20.2). Through 0.20.1 `kg_ground_item` gave a node only itself
 # and its incident edges. A pin or a cliché has no edge, so its grounder had no source text at all: it could
 # only search the spans other edges already cited (with `kg_context`), and the field pass of 2026-11-21 said

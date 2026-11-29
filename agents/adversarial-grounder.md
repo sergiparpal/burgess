@@ -78,7 +78,11 @@ hardest.** A genuine bridge survives a specific attack; a generality confound co
    argumento en contra»). In the first field pass that judged counter-edges, they rejected four of ten. Those
    four rested instead on a premise the attacker supplied, on a figure the source gives as support, on a
    counter the source sets against a different claim, or on a link between two documents that the source never
-   makes. A contradiction that no single span states is not an edge: list it in your report. And a counter-edge
+   makes. A contradiction that no single span states is not an edge: list it in your report. A passage of a
+   registered outside text that attributes its finding to another work («Lee et al. (2021) found…») is that
+   work's, not the text's (0.29.5, **What an outside text shows, and what it reports** in
+   `agents/grounder.md`): it refutes nothing, so never stamp `failed` on it, and the grounders leave a
+   counter-edge that rests on it unverified, recorded until the work itself is registered. And a counter-edge
    the grounders reject is no weaker attack: it stays in the negative-information memory for good (§1.7),
    counted with the refuted claims.
 3. **never-forge-a-verdict (§1.4/§1.8).** Your `kg_write` payload may NOT set `epistemic_state` to
@@ -156,7 +160,8 @@ Your prompt may also list **ideas**: `[diverge]` pins that a registered source w
    - a passage that limits the idea: it works less well, sometimes, or only under conditions;
    - a passage that refutes a neighbouring claim: the same mechanism put to another purpose, or a narrower or
      broader idea;
-   - a passage that merely does not support the idea.
+   - a passage that merely does not support the idea;
+   - a passage that reports what another work found (0.29.5): the finding is that work's, not the source's.
 3. **It refutes the idea:**
    - Write the counter-claim and the counter-edge (Output A): the counter-claim a new node naming what the passage
      states; the edge `<idea id> attacked_by <counter node>` (or `confounded_by` / `collapses_into`, as your

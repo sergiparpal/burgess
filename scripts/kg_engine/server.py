@@ -3949,13 +3949,15 @@ class KGEngine:
 
         Only an `unverified`, hypothesized item whose body (a node) or notes (an edge) carry the
         `[diverge] pinned` marker can be recorded: any other item gets a verdict from `kg_ground`, so this
-        can never hide an ordinary proposal from the queue. `note` says what the grounder looked for and
-        did not find. The record goes to the ledger beside the canon (`canon.UNSUPPORTED_PINS`), one
+        can never hide an ordinary proposal from the queue (the other kinds `_recordable` names came with
+        0.22.0 and 0.29.5). `note` says what the grounder looked for and did not find; a note that begins
+        `reported:` names the work an outside text reported the claim from, and the answer echoes what
+        follows the mark as `reported`. The record goes to the ledger beside the canon (`canon.UNSUPPORTED_PINS`), one
         fsync'd JSON line under the writer lease, with the signatures of the current sources and of the
         pin. It sets no state: no node, edge or verdict changes. Through 0.20.0 nothing recorded such a
         judgment, and every pass judged every pin again (field pass of 2026-11-21: 120 pins, about $2.50,
         all left unverified)."""
-        from .groundplan import DIVERGE_MARK, MAX_UNSUPPORTED_NOTE_CHARS
+        from .groundplan import DIVERGE_MARK, MAX_UNSUPPORTED_NOTE_CHARS, reported_work
         kind = (kind or "").strip().lower()
         if kind not in ("node", "edge"):
             return {"ok": False, "error": f"invalid kind {kind!r}; expected node|edge"}
@@ -3982,12 +3984,14 @@ class KGEngine:
                 marked = item is not None and DIVERGE_MARK in (item.notes or "")
             if item is None:
                 return {"ok": False, "error": f"{kind} not found", "item": item_id}
-            if item.epistemic_state != EpistemicState.UNVERIFIED or not self._recordable(kind, item, marked):
+            if item.epistemic_state != EpistemicState.UNVERIFIED or not self._recordable(kind, item, marked, note):
                 return {"ok": False, "item": item_id,
                         "error": "only an unverified [diverge]-pinned hypothesis, an unverified edge whose span "
-                                 "lies only in sources this project does not accept, or a hypothesis while the "
-                                 "notes are below the required level can be recorded as unsupported; give any "
-                                 "other item its verdict with kg_ground"}
+                                 "lies only in sources this project does not accept, an unverified edge whose "
+                                 "span is a registered outside text's report of another work (a note that "
+                                 "begins 'reported: <the cited work>'), or a hypothesis while the notes are below "
+                                 "the required level can be recorded as unsupported; give any other item its "
+                                 "verdict with kg_ground"}
             missing = self._terms_not_asked(kind, item)
             if missing is not None:
                 return {"ok": False, "item": item_id, "error": "terms-not-asked", **missing}
@@ -3996,7 +4000,11 @@ class KGEngine:
                 return {"ok": False, "error": problem, "item": item_id}
         finally:
             self.canon.release_lock()
-        return {"ok": True, "item": item_id, "kind": kind, "at": at}
+        out = {"ok": True, "item": item_id, "kind": kind, "at": at}
+        work = reported_work(note)
+        if work:
+            out["reported"] = work
+        return out
 
     def _terms_not_asked(self, kind: str, item) -> "dict | None":
         """Why `kg_record_unsupported` may not record `item` yet (0.28.2), or None. An item a usable registered
@@ -4027,21 +4035,41 @@ class KGEngine:
                          "a passage states it (the verdict is held for a second grounder), or record it "
                          "unsupported again")}
 
-    def _recordable(self, kind: str, item, marked: bool) -> bool:
+    def _recordable(self, kind: str, item, marked: bool, note: str = "") -> bool:
         """Whether an unverified item may wait for new sources (`kg_record_unsupported`): a `[diverge]` pin
         (0.20.1), or, since 0.22.0, an item the policy itself leaves without usable support, which a grounder
         must leave unverified rather than reject: an edge whose own span lies only in sources the project
         does not accept, or a hypothesis while the notes, at their default level, are below the required
-        level. A rejection is permanent negative memory, and "not at this level" is not "not supported"."""
+        level. A rejection is permanent negative memory, and "not at this level" is not "not supported".
+
+        Since 0.29.5 also an edge whose span lies in a registered outside text, recorded with a note that
+        names the work that text reports the claim from (`reported: <work>`, `groundplan.reported_work`). A
+        passage that attributes its finding to another work supports nothing, since the finding and its level
+        are the cited work's (agents/grounder.md), and a rejection would say that no source states the claim.
+        The engine cannot tell a report from the text's own result, which is the grounder's judgment; it holds
+        the lane to where the rule applies. A span in the notes never qualifies, since the notes are the text
+        the graph is built from, and a proposal has no span: it keeps its own fate. In phase 3 of the field
+        test (2026-11-22) five claims were grounded on related-work passages of two reviewed papers that only
+        reported the works they cite, one of them a preprint."""
+        from .groundplan import reported_work
         if item.provenance == Provenance.HYPOTHESIZED and marked:
             return True
         if kind == "edge" and item.span and item.span.strip():
             held = self._edge_support(item)
-            return held is not None and not self._usable_file(held)
+            if held is not None and not self._usable_file(held):
+                return True
+            return bool(reported_work(note)) and self._span_in_registered_copy(item)
         if item.provenance == Provenance.HYPOTHESIZED:
             pol = self.evidence_policy()
             return bool(level_unusable(pol.notes_level, [], pol.required_level))
         return False
+
+    def _span_in_registered_copy(self, edge, vs: "SourceSet | None" = None) -> bool:
+        """True iff the file that holds `edge`'s own span is a registered external copy, built or not
+        (`SourceSet.is_extra`), rather than one of the configured sources (0.29.5)."""
+        vs = vs if vs is not None else self.verify_set()
+        holder = self._span_holder(edge.span, edge.source_file, vs)
+        return bool(holder) and vs.is_extra(holder)
 
     # ---- external sources (0.21.0, evidence.py) ----------------------------------------------------------
 
@@ -7404,8 +7432,10 @@ def _register(mcp, engine: KGEngine) -> None:
     def kg_record_unsupported(target_id: str, kind: str = "node", note: str = "") -> dict:
         """Record that you judged an item and left it `unverified` because no usable source supports it yet:
         a `[diverge]`-pinned hypothesis, an edge whose own span lies only in sources this project does not
-        accept (below its required level), or a hypothesis while the notes are below the required level.
-        Call it for each such item, with a `note` on what you looked for and did not find. `kg_ground_plan`
+        accept (below its required level), an edge whose span is a registered outside text's report of what
+        another work found, with a note that begins `reported: <the cited work>` (such a passage supports
+        nothing; the claim waits for the work itself), or a hypothesis while the notes are below the required
+        level. Call it for each such item, with a `note` on what you looked for and did not find. `kg_ground_plan`
         then leaves it out (counted in `queue.unsupported_waiting`) until the sources, the policy or the item
         change, so the next pass does not judge it again for the same answer. Refused for any other item: it
         gets its verdict from kg_ground. For an item a registered source was found for, refused with

@@ -1529,6 +1529,13 @@ the field pass of 2026-11-21 ran ten grounders over 120 pins, about 2.50 USD, an
   a grounder leaves `unverified` rather than rejects: an edge whose span lies only in sources the project does
   not accept, and a hypothesis while the notes, at their default level, are below the required level. The plan
   leaves out any item whose latest record still matches, pin or not.
+- Since 0.29.5 a third: an unverified edge whose span lies in a registered outside text (built or not), recorded
+  with a note that begins `reported: <the cited work>` (`groundplan.reported_work`, case-blind). A passage that
+  attributes its finding to another work supports nothing, by the grounder's contract, and a rejection would say
+  that no source states the claim, so the claim waits for that work: `/burgess:kg-sources find` (§1.31) shows the
+  note to its scouts as `looked_for`. The answer echoes what follows the mark as `reported`. A span in the
+  configured sources never qualifies, and the engine cannot tell a report from the text's own result: that is the
+  grounder's call.
 - Since 0.22.1 a record also keeps `usable`, the sha256 of each file usable when it was made, and an item waits
   while every file usable now was usable then (`groundplan.waits_for_sources`). So a new or edited usable file,
   or a looser policy, offers it again, while registering a source the policy does not accept, removing one, or

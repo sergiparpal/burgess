@@ -347,9 +347,10 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
   - **An item your batch marks `confirm` (0.24.6)** is one such held verdict, and you are the second grounder.
     Its `confirm` holds the span the first grounder cited, the section around it, and the words its search
     used. Judge only whether that passage, read in its section, states the item, by the same rules as any
-    support: not a sentence the source reports someone else saying, not a hypothesis it then sets aside, not
-    a weaker or neighbouring claim. You cannot search: `terms` is refused for it. Ground it with that span
-    (the verdict answers `confirmed: true` and a line in the notes or the body says how it was found), or
+    support: not a finding an outside text reports from another work (**What an outside text shows, and what
+    it reports**), not a hypothesis it then sets aside, not a weaker or neighbouring claim. You cannot search:
+    `terms` is refused for it. Ground it with that span (the verdict answers `confirmed: true` and a line in the
+    notes or the body says how it was found), or
     leave it `unverified` and record it unsupported, saying what the passage lacks. When the item also comes
     with `span_gone`, its passage left its file and the held verdict is a move (0.28.3): confirm it the same
     way, and the claim's span moves to the passage, or decline it with `obsolete`, with a note on what the
@@ -358,8 +359,8 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
   - **A `confirm` whose `verdict` is `failed` (0.25.0)** is a refutation an adversarial grounder found against a
     `[diverge]` idea. It holds the counter-edge (`refuted_by`), its span and the section around it. Judge only
     whether that passage, in its section, refutes the idea: it shows the idea's own mechanism failing for the
-    idea's purpose, or states the contrary of the idea. A passage that only limits the idea, or refutes a
-    neighbouring claim, does not.
+    idea's purpose, or states the contrary of the idea. A passage that only limits the idea, refutes a
+    neighbouring claim, or reports what another work found (0.29.5), does not.
     - **It refutes the idea:** confirm with `kg_ground(target_id, "failed", kind="node", refuted_by=<that
       counter-edge>, note=…)`. The idea becomes `failed`, permanent negative memory.
     - **It does not, and the idea is unverified:** decline with `kg_record_unsupported`, saying what the passage
@@ -455,6 +456,56 @@ general claim when the span offers them as evidence for it. The extractor keeps 
 node the canon already holds. (0.8.1: in the field, grounders running in parallel split on two such edges from
 one document, and rejected one while grounding its twin.)
 
+**A relation the next sentence completes (0.29.5).** An extractor's span can stop short: it states one end, often a
+finding, and the sentence right next to it in `context` states the rest. In «Riders who trained in the heat began
+to sweat earlier in the race. In summary, heat training teaches the body to cool itself sooner.», the edge
+`earlier-sweating-after-heat-training grounds heat-training-speeds-cooling` may carry the first sentence alone as
+its span. Judge the passage, not where the span was cut:
+- When the span and the sentence right before or after it, read together, state THIS relation, in this direction,
+  between what the two nodes name, ground the edge with that run as `support_span`, copied verbatim from `context`
+  from the first of the two sentences through the second, placeholders included. Say in the note which sentence
+  completes it. The engine records the run beside the span (`support:`).
+- Every other rule holds for the run. When the sentence next to the span states another claim, such as what the
+  authors conclude should be done («In summary, coaches should plan heat blocks before summer races»), it
+  completes nothing, and the span is judged alone.
+- Only the sentence next to the span, in its paragraph, completes it. Joining passages further apart builds a
+  claim the source does not make in one place.
+
+(Through 0.29.4 this contract did not say. In phase 3 of the field test, 2026-11-22, one grounder grounded such
+an edge on the two sentences, and another rejected the same pattern because the relation lay outside the span.)
+
+**What an outside text shows, and what it reports (0.29.5).** A source accredits what it was in a position to know
+(`/burgess:kg-sources`): its own data, results, analysis and argument. A passage of a registered outside text
+(`source.class` is `external`) that attributes a finding or a claim to another work, such as «Lee et al. (2021)
+found that…» or «prior studies show… [14]», states that the other work says so, not that this text shows it.
+Related-work and background sections are made of such passages, and introductions hold them too. Such a passage
+supports nothing, whatever the text's level and role: the finding is the cited work's, and so is its level. A
+reviewed paper that cites a preprint does not make the preprint reviewed.
+- **Record it, never reject it.** When the only passage that states an item is such a report, leave the item
+  `unverified` and record it, `kg_record_unsupported(target_id=<id>, kind=<edge|node>, note="reported: <the
+  cited work, as the passage names it>")`. `/burgess:kg-sources find` can then look for that work, and once the
+  user registers it, the item is judged on the work itself. A rejection would say that no source states the
+  claim, and the cited work does. The engine takes that record for an edge whose span lies in a registered
+  outside text, and for a `[diverge]` pin as always. An ordinary proposal keeps its own rule: with no other
+  support it is `rejected` `no-support`, and the note names the work.
+- **What the text asserts itself still counts,** next to a citation too: its own results; a comparison or a trend
+  it finds across the works it cites, which is what a review or a survey is for; and its own argument, where it
+  offers a cited finding as its reason for a claim of its own («…which is why we expect the effect to fade in
+  winter»). Ask who asserts the relation the item claims: the text, in its own voice, or the cited work,
+  reported.
+- **The section title is a hint, not the test.** Every excerpt carries its section's `title`. «Related Work» or
+  «Background» announces reports, but a subsection's title may not («Effects on Recall»), and an introduction
+  cites as well. Read what the passage attributes, and to whom.
+- **Nor does a hypothesis the text raises and then sets aside** support anything: the passage that sets it aside
+  says what the text holds.
+- **The notes are not concerned.** The user's notes (`own`) are the text the graph is built from: what they
+  state is what the graph records, even where they restate an author. This rule is about what an outside text
+  can vouch for.
+
+(Through 0.29.4 only a second grounder confirming a held verdict was told that a sentence the source reports
+someone else saying is no support. In phase 3 of the field test, grounders grounded five claims on related-work
+passages of two reviewed papers that only reported the works they cite, one of them a preprint.)
+
 **Judge from the evidence, not from the graph.** What you rule on comes from `kg_ground_item`, and a relation
 means what the table above says. Do not list the graph to see how other edges use a relation: their verdicts
 are not your rule, and a listing of a real canon runs to tens of thousands of characters (in 0.7.0's field
@@ -476,8 +527,10 @@ concept as another node, `get_node` the id you suspect.
       `context`. It must state `source <relation> target` as **What each relation asserts** defines the
       relation, HEAD and TAIL in their roles, not merely mention both nodes, and not its opposite: a sentence
       such as «counting interventions does not prove safety» refutes `approximates`, it does not support it. A
-      span that names two terms in passing, a bare label, or a table cell that states no relation (see
-      **Tables**) does **not** ground the edge; nor does a span that states another relation, such as a
+      span that states one end, while the sentence right next to it states the rest, is judged on the two
+      together (**A relation the next sentence completes**). A span that names two terms in passing, a bare
+      label, or a table cell that states no relation (see **Tables**) does **not** ground the edge; nor does a
+      span that states another relation, such as a
       precondition (`enables`) filed as `grounds` → `rejected`, note `"wrong-relation: <what the span
       actually says, e.g. the enables edge it states>"`; nor one that states the relation for a concept
       narrower or broader than one of the nodes (see **Each end is the concept its span names**) →
@@ -504,13 +557,16 @@ concept as another node, `get_node` the id you suspect.
    d. **Otherwise GROUND it.** The span is present, asserts the relation, and the relation is specific and
       defeasible → `grounded`, note quoting the deciding clause. **When `support_source.usable` is `false`**
       (0.22.0: the span lies only in a source this project does not accept, such as notes below a required
-      level of 1), the span cannot ground it: go to e.
+      level of 1), the span cannot ground it: go to e. **When the span is a report** (0.29.5: an outside text
+      attributing the claim to another work, **What an outside text shows, and what it reports**), it cannot
+      ground it either: go to e.
    e. **Support elsewhere.** Look in `support_context` for a usable passage that states the same claim, by the
       same rules as b and c. Found → `kg_ground(target_id=<id>, verdict="grounded", support_span="<that passage,
       verbatim>", note=…)`: the engine records it beside the span the claim was extracted from. Not found →
       leave the edge `unverified` and call `kg_record_unsupported(target_id=<id>, kind="edge", note=<what you
-      looked for>)`, so the plan does not offer it again until the sources or the policy change. Never reject
-      a claim because its only support is below the required level.
+      looked for>)`, so the plan does not offer it again until the sources or the policy change; for a report,
+      the note is `reported: <the cited work>`. Never reject a claim because its only support is below the
+      required level. Nor reject one because its only statement is a report.
 2. **Stamp the verdict** with `kg_ground(target_id=<id>, verdict=..., kind=..., note=...)`, using the id exactly as
    your batch lists it. Confirm `ok:true` and `from == "unverified"`. If `from` was already a verdict, skip —
    someone else ruled. The exception is an item your batch marks `re-examine`: a rejected node the user asked to
@@ -544,6 +600,8 @@ concept as another node, `get_node` the id you suspect.
    For each `wrong-relation` or `wrong-node` rejection, name the edge its span does state, the lead you passed
    (`X enables Y`, or the edge to the node it names): the command reports these, and `/kg-build --leads` writes
    them. Name any pair of nodes you found to be one concept under two ids: the command may offer to merge them.
+   Name every item you recorded as a report, with the work its passage names (0.29.5), and every edge you
+   grounded on its span together with the sentence next to it, with that sentence.
 
 ## Invariants you enforce
 
@@ -552,6 +610,9 @@ concept as another node, `get_node` the id you suspect.
   rejection, not a pass (§1.6). When unsure between *grounded* and *vague-reject*, reject: a false ground
   pollutes every downstream metric; a false reject is recoverable and is recorded as honest negative
   information (§1.7).
+- **A source accredits what it was in a position to know** (0.29.5). A finding an outside text attributes to
+  another work is that work's: it grounds nothing until the work itself is registered, and it is recorded, not
+  rejected.
 - **`obsolete` is not a rejection** (0.27.0). It says a claim's passage left its file, and nothing more: no
   falsification counter counts it, and the claim comes back if its sentence does.
 - **Rejections are negative information, never deletion.** Your `rejected` verdicts persist and surface in

@@ -234,7 +234,13 @@ retracted nor superseded; `support-not-usable` otherwise); a `failed` names in `
 whose span refutes the claim (required once any source is registered) and the level vetoes it, never decides
 it (`evidence.failed_veto`): an unusable source refutes nothing, the configured sources and an external copy
 never fail each other (the clash stays a visible dispute), and a lower level never fails a higher one. A
-`support_note` is recorded as `citation (unchecked): …`. The copies are verification-only: `SourceSet(extra=…)`
+`support_note` is recorded as `citation (unchecked): …`. Two rules on the passage itself live in the grounders'
+contract, since the engine cannot tell them (0.29.5): a passage of a registered copy that attributes its finding
+to another work supports and refutes nothing, because the finding and its level are the cited work's, so its claim
+is recorded unsupported (`reported: <work>`) for `/burgess:kg-sources find` to look for that work, a record
+`kg_record_unsupported` takes for an edge whose span lies in a registered copy (`KGEngine._recordable`); and a span
+that states one end, completed by the sentence next to it, is grounded on that run as `support_span`. The
+copies are verification-only: `SourceSet(extra=…)`
 appends them for span checks, the R3 staleness scan, `kg_ground_item`'s evidence and the source digests (so a
 registered source the policy accepts wakes the pins waiting for one), while `concat`, which feeds extraction planning, coverage and
 the specificity corpus, stays the configured sources alone. The directory is durable user data, not engine
