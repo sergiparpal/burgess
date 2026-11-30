@@ -968,7 +968,11 @@ and re-extracts (0.11.4).
   - the control draft is written before any graph call, and the graph draft before any rag file is read;
   - each draft predates the next file, and the final outputs carry both drafts' answers unchanged.
 
-  The command logs a failure as a caveat; it gates nothing.
+  The command logs a failure as a caveat; it gates nothing. The check cannot see a read, so since 0.29.9 the
+  run's start (`measure._set_aside_outputs`) clears the three fixed paths first: the evaluator's Write overwrites
+  a file only after reading it, and an earlier run's answers left there would reach the next evaluator. A file
+  equal to the copy `score` kept under its run's name is removed, any other renamed after the new run; the start
+  returns them as `set_aside`, and a file it cannot move stops the run.
 - `python -m kg_engine.harness judge-packets` and `judge-aggregate` (0.13.0, `scripts/kg_engine/judge.py`) — the
   deterministic half of the blind judge, run by `/burgess:kg-experiment --judge`:
   - one packet per prompt, holding every arm's idea, a decoy and a positive control, each with its own BM25

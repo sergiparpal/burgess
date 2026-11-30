@@ -4317,3 +4317,50 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   fixture reads as the field page did, a long page that only mentions the words is still read, and every title and
   phrase is in lower case (the page's title and text are lowered before they are compared, so an entry with a
   capital would never match).
+
+## A second experiment run starts blind, and the graph arm keeps to its prompt (2026-11-30)
+
+- **What it answers:** asked what to do next, the user approved the experiment's "another corpus" option on the
+  level-1 field project (`/burgess:kg-experiment --judge`, on 0.29.8), then a replication on the same prompts, then
+  this fix («Sí, prepárala»). Both runs are recorded in `EXPERIMENT.md` ("Another corpus"); two gaps came out of
+  them.
+- **What happened:**
+  - Before the replication, `.kg/experiment/` still held run 1's `ideation_outputs.json` and its two drafts, the
+    paths the evaluator writes on every run (`measure.outputs_path`). Claude Code's Write refuses to overwrite a
+    file the agent has not read, so run 2's evaluator would have read run 1's answers, all five arms, before
+    writing its own. `harness.evaluator_order` compares the files' times and contents, and a read changes neither.
+    `experiment_start` did not clear the paths, and the command has had no shell since 0.28.0; the replication of
+    2026-11-11 (run 8) escaped because its session deleted the files with Bash. I moved the three files, byte for
+    byte equal to the `-<run>` copies `score` keeps, to a scratch folder before run 2, and its evaluator's first
+    write created the control draft fresh.
+  - In run 2 the evaluator reported that "a few graph-arm answers use grounded items that came back for a
+    different prompt's query" (prompts 6 and 7). `agents/evaluator.md` told the rag pass "no other passage of the
+    source" and gave the graph pass no matching rule, though both arms are sized to the same 2000-token budget per
+    prompt. Its worked example showed three graph answers after a single `kg_context` call.
+- **Decision:**
+  - `experiment_start` clears the three paths first (`_set_aside_outputs`). A file byte for byte equal to an
+    `ideation_outputs<suffix>-*.json` copy is removed; any other is renamed
+    `ideation_outputs<suffix>.set-aside-<run>.json`; an `OSError` stops the run (`MeasureError`), since starting
+    the evaluator beside the file would bring the leak back. The result and the run record carry `set_aside`
+    (`file`, `removed`, `kept_as`), and the command's Step 0 says what it means and that the session must not
+    touch those files.
+  - `agents/evaluator.md`: each graph answer draws only on its own prompt's calls, that prompt's `kg_context`
+    result and the `query_graph` calls made for it, never another prompt's items nor the probe's; looking up the
+    failed edges to keep clear of them is not drawing on them. Stated in the table of conditions, the GRAPH pass,
+    the worked example and the self-check.
+- **Rejected alternatives:**
+  - (a) *A per-run output path* (`ideation_outputs-<run>.json` written directly): no leftover could collide, but
+    the score, the judge packets, the order check, the command, the evaluator's contract and their tests all name
+    the fixed path, and clearing it at the start closes the leak in one function.
+  - (b) *Delete the files at the start:* a run that never reached `score` has no other copy of its answers.
+  - (c) *Have the order check look for a read:* the engine sees the evaluator's files, never its tool calls.
+  - (d) *Have the engine check that each graph answer uses only its prompt's items:* an answer restates its items
+    in the source's words, so the check would be a fuzzy text match of the kind the blind judge exists to avoid.
+    The contract is where the evaluator learns the rule, as it learned the rag arm's.
+- **Not done:** still open, a same-wave duplicate concept is never offered for a merge, and a passing TLS failure
+  (`truststore`). The rag arm's BM25 can rank a bibliography entry first (prompt 12 of these runs); unchanged, since
+  every run's rag passages come from the same rule and changing it would end the comparison with earlier runs.
+- **Pinned in:** `tests/test_fix_experiment_repeat_run.py`, 7 tests, all failing against main: a scored run's files
+  removed with their copies intact, an unscored run's renamed after the new run, a file changed after its score
+  kept, a first run setting nothing aside and the run record keeping what a second one did, a file that cannot be
+  moved stopping the run, the evaluator's rule in its four places, and the command's and the tool's `set_aside`.

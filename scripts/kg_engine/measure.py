@@ -500,6 +500,48 @@ def outputs_path(project) -> Path:
     return _exp_dir(project) / "ideation_outputs.json"
 
 
+# The evaluator's three files, at the same paths on every run: its output and the two drafts the order check
+# reads (0.13.1). `score` keeps a copy of each under its run's name.
+_LIVE_OUTPUTS = ("", ".control", ".graph")
+
+
+def _set_aside_outputs(project, run: str) -> list:
+    """Clear the evaluator's fixed paths before a new run (0.29.9), and say what moved.
+
+    The evaluator writes `ideation_outputs.json` and its two drafts with Claude Code's Write tool, which refuses
+    to overwrite a file the agent has not read. So an earlier run's files left on those paths make the next
+    evaluator read that run's answers before it writes its own: a leak between runs that the order check cannot
+    see, since it compares when the files were written and a read leaves nothing on disk. Found before the
+    second judged run on the level-1 field project (2026-11-30); the replication of 2026-11-11 escaped it only
+    because that session deleted the files with the shell, which the command has not used since 0.28.0.
+
+    A file byte for byte equal to a copy `score` kept under a run's name is removed: nothing is lost. Any other
+    file, from a run that never reached `score`, is renamed `ideation_outputs<suffix>.set-aside-<run>.json`
+    after the run that set it aside. Each entry names the file and `kept_as`, where its content now is. A file
+    that cannot be moved stops the run: starting the evaluator beside it would bring the leak back."""
+    base = _exp_dir(project)
+    moved = []
+    for suffix in _LIVE_OUTPUTS:
+        live = base / f"ideation_outputs{suffix}.json"
+        if not live.is_file():
+            continue
+        data = live.read_bytes()
+        copy = next((p for p in sorted(base.glob(f"ideation_outputs{suffix}-*.json"))
+                     if p.is_file() and p.stat().st_size == len(data) and p.read_bytes() == data), None)
+        try:
+            if copy is not None:
+                live.unlink()
+                moved.append({"file": live.name, "removed": True, "kept_as": copy.name})
+            else:
+                dst = base / f"ideation_outputs{suffix}.set-aside-{run}.json"
+                live.replace(dst)
+                moved.append({"file": live.name, "removed": False, "kept_as": dst.name})
+        except OSError as e:
+            raise MeasureError(f"could not move an earlier run's {live.name} off the evaluator's path ({e}); "
+                               "close whatever holds it open and start again") from None
+    return moved
+
+
 def _is_demo(documents: "dict[str, str]") -> bool:
     """Whether the source is the demo that ships with the plugin, whose default prompts the command holds."""
     if len(documents) != 1 or not DEMO_SOURCE.is_file():
@@ -526,7 +568,8 @@ def experiment_start(project, *, source_path: str, notes_path=None, prompts: str
     """Step `start`: open a run, and say what it can do: the legacy-log note (the command stops on it),
     whether the optional LightRAG arm can run and the blind judge's controls fit the source, and whether the
     source is the demo. A prompt file given as `prompts` is read here and saved as the run's prompt set, so
-    no agent reads a file outside the project."""
+    no agent reads a file outside the project. An earlier run's evaluator files are cleared from the paths this
+    run's evaluator writes (`set_aside`, 0.29.9: `_set_aside_outputs`)."""
     if not source_path or not SourceSet.resolve(source_path):
         raise MeasureError("the graph has no source: run /burgess:kg-build first")
     base = _exp_dir(project)
@@ -552,10 +595,11 @@ def experiment_start(project, *, source_path: str, notes_path=None, prompts: str
         from .lightrag_arm import availability as lightrag
     available, reason = lightrag()
     capacity = judge.control_capacity(judge.Evidence(documents))
+    set_aside = _set_aside_outputs(project, run)
     record = {"run": run, "created_at": utc_iso(now), "source": source_path, "documents": sorted(documents),
               "prompts_given": str(prompts) if prompts else None, "lightrag": {"available": available,
                                                                                "reason": reason},
-              "judge_possible": capacity["judge_possible"]}
+              "judge_possible": capacity["judge_possible"], "set_aside": set_aside}
     _write_json(_exp_record_path(project, run), record)
     return {
         "ok": True, "step": "start", "run": run, "folder": str(base),
@@ -565,6 +609,7 @@ def experiment_start(project, *, source_path: str, notes_path=None, prompts: str
         "lightrag": {"available": available, "reason": reason},
         "judge": capacity,
         "outputs_path": str(outputs_path(project)),
+        "set_aside": set_aside,
         "rag_dir": str(base / f"rag-{run}"),
         "judge_dir": str(base / f"judge-{run}"),
     }

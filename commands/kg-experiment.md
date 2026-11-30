@@ -110,6 +110,11 @@ source, or no such prompt file): tell the user what `error` says, and stop. Note
   the user and stop: the `rag` arm and the harness read every source document, so this run would take an
   earlier run's results for source, both to answer and to score. Don't move or delete the file; the user
   moves it out of the source folder and runs the command again.
+- `set_aside` (0.29.9) lists what the engine cleared, before this run, from the paths the evaluator writes: its
+  output file and its two drafts. The evaluator can overwrite a file only after reading it, so an earlier run's
+  answers left there would reach it. Each entry names the file and `kept_as`, where its content is now. Nothing
+  to do. When an entry has `removed: false`, an earlier run stopped before its score step: say in your final
+  report that its answers were kept under that name. Don't read, move or delete those files yourself.
 
 Confirm the graph is queryable before spending tokens generating ideas:
 
