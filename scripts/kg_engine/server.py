@@ -7712,8 +7712,10 @@ def _register(mcp, engine: KGEngine) -> None:
         every later step), `prompts_path` (where the run's prompt set lives: write it there, unless you passed
         the user's file as `prompts`, which the engine reads and saves there and returns as `prompts`),
         `demo_source` (whether the source is the demo the default prompts are written for), `legacy_log` (a
-        note: stop on it), `lightrag` {available, reason} and `judge` {judge_possible, problems}. `rag` writes
-        the rag arm's passages into `.kg/experiment/rag-<run>/`. `score` scores the evaluator's
+        note: stop on it), `lightrag` {available, reason}, `judge` {judge_possible, problems} and `set_aside`
+        (an earlier run's evaluator files cleared from the paths this run's evaluator writes, each with
+        `kept_as`, where it now is, and `removed`, true when a copy kept under its run's name already held it).
+        `rag` writes the rag arm's passages into `.kg/experiment/rag-<run>/`. `score` scores the evaluator's
         `ideation_outputs.json` against the source and checks the evaluator's order (`ideation`,
         `evaluator_order`). With --judge: `judge_packets` checks the controls in
         `judge-<run>/private/controls.json` and writes one packet per prompt (`ok: false` with `failures` when

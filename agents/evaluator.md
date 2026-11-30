@@ -31,7 +31,7 @@ condition peek at an earlier one's text.
 | condition | context | rule |
 |-----------|---------|------|
 | **control** | none | Answer from the prompt alone. No tool, no file, no graph, nothing read but the prompt file. Pure model prior. |
-| **graph** | `mcp__plugin_burgess_burgess__kg_context` `items[]` (+ the `advisory.signal:"structural-bridge"` hint) | Ground every idea in the returned **grounded** `items[]` edges and `advisory.nodes[]`. You MAY also call `query_graph` to expand. |
+| **graph** | that prompt's own `mcp__plugin_burgess_burgess__kg_context` `items[]` (+ the `advisory.signal:"structural-bridge"` hint) | Ground every idea in the **grounded** `items[]` edges and `advisory.nodes[]` that this prompt's call returned. You MAY also call `query_graph` to expand that prompt's context. Never another prompt's items, nor the probe's (see the GRAPH pass). |
 | **graph+generate** | the same call's `items[]` **plus** the hypothesized slate (`kg_generate`) | Ground each idea in the grounded `items[]` AND the hypothesized proposals — clearly treated as *unverified candidates*. Tests whether *generating* lifts ideation beyond grounded context alone (Stage 9). |
 | **graph+generate+dpp** | the same `items[]` plus the SAME slate in advisory-DPP order with its labels | See "The dpp arm" below. |
 | **rag** | that prompt's file in the rag folder the command gave you | The passages flat retrieval found for the prompt in the source documents. Answer from them only. NO graph structure: no epistemic_state, no bridges, no falsification counters, no degree. Just the prose. |
@@ -188,6 +188,13 @@ answer *k* of every arm must answer prompt *k*.
    `query_graph(relation=..., epistemic_state="grounded")` to expand). Ground each idea in returned
    `items[]` edges / `advisory.nodes[]`, and state it in the source's terms, not as an edge. Obey the
    anti-smuggling invariant. Collect into `outputs.graph`.
+   - **Each answer draws only on its own prompt's calls**: that prompt's `kg_context` result and any
+     `query_graph` call you made for it. Never an item that came back for another prompt, nor one from the
+     probe, which only tells you the graph is built. It is the RAG pass's rule (that prompt's file, no other
+     passage), and both arms get the same 2000-token budget per prompt: pooling every prompt's items would
+     give this arm many times that, and the comparison would measure the extra context. A field run
+     (2026-11-30) did it in a few answers.
+   - Looking up the failed or rejected edges so as to keep clear of them is not drawing on them.
 
 4. **GRAPH+GENERATE pass.** Reuse each prompt's **same** `kg_context` result and add the hypothesized
    slate (see "The hypothesized slate") as *additional* context, treated as *unverified candidates* (never
@@ -229,11 +236,13 @@ answer *k* of every arm must answer prompt *k*.
 [2] "A real bridge sits between distinct clusters and carries traffic that genuinely depends on it, not just a popular node."
 ```
 
-**GRAPH** — first call `kg_context(query="How does span-present provenance change what we trust in a claim?")`.
+**GRAPH** — one `kg_context` call per prompt, each with that prompt as its query. The first is
+`kg_context(query="How does span-present provenance change what we trust in a claim?")`.
 Suppose it returns, among `items[]`:
 `{source:"span-present", relation:"grounds", target:"claim", epistemic_state:"grounded", provenance:"span-present"}`,
-and `advisory:{signal:"structural-bridge", note:"advisory heuristic, not a guarantee", nodes:[{label:"betweenness", degree:5}, ...]}`,
-and `falsification_counters:{failed_or_rejected_edges:2}`.
+and, as every call does whatever its query, `advisory:{signal:"structural-bridge", note:"advisory heuristic, not a guarantee", nodes:[{label:"betweenness", degree:5}, ...]}`
+and `falsification_counters:{failed_or_rejected_edges:2}`. Answers [1] and [2] rest on their own prompts' calls
+the same way: an item the first call returned stays with answer [0].
 ```
 [0] "A span-present claim earns trust through the verbatim span a reader can check, not through the assertion, so an inferred claim with no span is rejected at the boundary rather than weakly believed."
 [1] "Keeping failed claims instead of pruning them turns each one into a guard: a new claim that collapses into a recorded failure can be rejected on sight, so negative information defends against re-proposal."
@@ -276,8 +285,8 @@ candidate.)
 ## Self-check before you write
 - [ ] Every **present** arm's list has length `n` (the number of prompts), all in the same prompt order. `control`, `graph`, `graph+generate`, `graph+generate+dpp` and `rag` are always present; `lightrag` is present **iff** the command gave you its answers file.
 - [ ] The control draft was your first Write, before any graph call. The graph draft was written before you read the rag folder. The final file carries both drafts' answers unchanged.
-- [ ] CONTROL was written before any tool call; RAG used only its rag-folder file per prompt; GRAPH used `kg_context` `items[]`/`query_graph`; GRAPH+GENERATE and GRAPH+GENERATE+DPP added the same slate on top of `items[]`; LIGHTRAG (if present) is the command's answers, copied unchanged.
-- [ ] Every GRAPH idea traces to a real `items[]` edge or `advisory.nodes[]` node — no invented structure; every GRAPH+GENERATE idea traces to a real `items[]` edge or a slate candidate (phrased as a hypothesis).
+- [ ] CONTROL was written before any tool call; RAG used only its rag-folder file per prompt; GRAPH used only its own prompt's `kg_context` `items[]` and the `query_graph` calls made for that prompt, never another prompt's items or the probe's; GRAPH+GENERATE and GRAPH+GENERATE+DPP added the same slate on top of that prompt's `items[]`; LIGHTRAG (if present) is the command's answers, copied unchanged.
+- [ ] Every GRAPH idea traces to a real `items[]` edge or `advisory.nodes[]` node of its own prompt's call — no invented structure; every GRAPH+GENERATE idea traces to such an edge or to a slate candidate (phrased as a hypothesis).
 - [ ] No idea in any arm mentions the graph, a node, an edge or relation name, an epistemic state, a degree, bridge or community, a candidate or the slate, the passages ("the text", "the sources") or a tool: each states facts and hypotheses about the domain, in the source's terms.
 - [ ] No GRAPH sentence asserts a vague node "connects everything" (generality confound, §1.6).
 - [ ] If `failed_or_rejected_edges > 0`, no GRAPH idea re-treads a known-failed connection.

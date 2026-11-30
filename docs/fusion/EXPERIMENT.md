@@ -790,3 +790,101 @@ none of the blinding caveats recorded above for run 6.
 judge's context at its last call, as Claude Code reports it. Run 6's judges used 827,891. The third pilot's
 judges, general-purpose agents started from the development session, used 1.51 million. The cost the command
 and the README state, about 1.5 million for 12 prompts, comes from them.
+
+---
+
+# Another corpus: the level-1 field project (2026-11-30, two judged runs)
+
+The question left open on 2026-11-11 had three answers: a judge that searches the whole source before it scores
+novelty, another corpus, or stop. Runs 6 and 8 used the first field project, eight notes in Spanish that the user
+wrote. These two runs use the second, a project built from reviewed (level 1) sources only: three papers in English
+on AI help for programmers (an evaluation of LLMs that repair static-analysis warnings, a survey from code
+completion to agentic development, and a controlled study of code suggestions and developer frustration). Its
+graph held 97 grounded edges, 17 rejected and 2 unverified, after a week of grounding on 0.29.x.
+
+**The method is run 8's.** Since 0.13.2 `judge.py` has only gained the 0.25.2 capacity check, so the evidence rule,
+seed, checks, pairs and thresholds are run 8's, and so is the rag arm's retrieval. What differs:
+- The prompts. The command drafted twelve from this graph (Step 1), in English, each naming grounded concepts,
+  and the user approved them before any arm ran. The second run reused the saved file unchanged.
+- The controls were written afresh on each run. Positive controls that drew on one document were rewritten once,
+  two in run 1 and one in run 2, and `judge-packets` then passed them.
+- Both ran on 0.29.8, headless on Windows with Claude Code 2.1.332 in auto mode and the user's settings: runs
+  `20261130T202932Z` and `20261130T204951Z`.
+
+**Clean, by the declared test.** None of the 26 measurement transcripts, an evaluator and twelve judges per run,
+carries an `instructions` attachment, hook context or a memory file; their one MCP attachment holds two connectors'
+generic instructions, nothing about the study. The note the session was started with reached the main session only.
+From each session's stream: the evaluator's first write was the control draft and its second the graph draft,
+before any rag file was read, and the final file carries both drafts unchanged. Every judge read its whole packet.
+One judge of run 1 handed back without a verdict, and the session asked it once to finish, naming only the packet
+and the verdict file. The canon and the evidence were byte for byte the same before and after.
+
+**A leak found, and avoided.** Before run 2, the evaluator's paths still held run 1's answers, and Claude Code's
+Write refuses to overwrite a file the agent has not read, so run 2's evaluator would have read them first. The three
+files, identical to the copies `score` had kept, were moved off those paths before run 2 started, and its
+evaluator read no file of run 1. Through 0.29.8 nothing cleared them; run 8 escaped only because its session
+deleted them with the shell. Fixed in 0.29.9 (`DECISIONS.md`).
+
+**Validity: passed in both runs.**
+
+| check | run 1 | run 2 |
+|---|---|---|
+| V1: the decoy has the lowest grounded score | 12 of 12 | 12 of 12 |
+| V2: the arms' mean grounded score over the decoys' | 3.43 | 3.65 |
+| V3: the positive control scores 4 or 5 on grounded | 12 of 12 | 11 of 12 |
+
+**Verdicts by the declared rule** (wins–losses out of 12, 10 needed), beside the notes' runs:
+
+| pair | run 1 | run 2 | run 6 (notes) | run 8 (notes) |
+|---|---|---|---|---|
+| graph vs rag | 9–3 | 8–4 | 3 of 12 | 3–9 |
+| graph vs control | 11–1 | 10–2 | 11 of 12 | 12–0 |
+| graph+generate vs graph | 5–7 | 7–5 | 9 of 12 | 4–8 |
+| graph+generate+dpp vs graph+generate | 2–10 | 6–6 | 2 of 12 | 2–10 |
+
+- **Decided:** graph beat control, in 11 and 10 of 12.
+- **Graph vs rag:** 9 and 8 of 12, one and two short of a verdict; on the notes it was 3 and 3. Graph ranked above
+  rag in both runs on prompts 3, 5, 6, 9, 10, 11 and 12, rag above graph in both on 1 and 7, and the runs split on
+  2, 4 and 8.
+- **The generate and dpp pairs** move between runs, on both corpora.
+
+| item (run 1 / run 2) | grounded | useful | mean rank of 7 | words |
+|---|---|---|---|---|
+| control | 3.58 / 4.00 | 3.25 / 3.42 | 4.83 / 4.67 | 56.5 / 61.8 |
+| graph | 5.00 / 4.67 | 4.17 / 4.00 | 2.17 / 2.83 | 91.1 / 90.1 |
+| graph+generate | 4.75 / 4.92 | 4.08 / 4.00 | 2.58 / 2.58 | 104.7 / 99.2 |
+| graph+generate+dpp | 4.25 / 4.75 | 3.83 / 3.92 | 3.75 / 2.92 | 94.2 / 90.2 |
+| rag | 4.58 / 4.92 | 3.83 / 3.42 | 3.17 / 3.83 | 91.4 / 83.7 |
+| positive control | 4.75 / 4.42 | 3.08 / 3.83 | 4.50 / 4.17 | |
+| decoy | 1.00 / 1.00 | 2.67 / 2.83 | 7.00 / 7.00 | |
+
+First place by position, A–G: run 1 0, 2, 4, 3, 3, 0, 0; run 2 2, 1, 2, 4, 2, 0, 1.
+
+**Lexical reading: measured**, unlike on every run on the notes: here support separates rag from control (gaps
+of 0.129 and 0.108, where 0.10 is needed). Graph vs rag 6–6 and 7–5, graph vs control 6–6 and 4–8, graph+generate vs
+graph 9 and 9 of 12, the dpp arm vs graph+generate 5 and 3 of 12. No verdict.
+
+**Two caveats the evaluator reported.**
+- **The graph arm pooled the prompts' items.** In run 2 it said a few graph answers drew on items that another
+  prompt's call had returned (prompts 6 and 7). The rag arm answers each prompt from its own file, within the same
+  2000-token budget, so pooling gives the graph arm more context than the comparison means it to have. Graph ranked
+  above rag on 6 and below it on 7 in both runs. 0.29.9 gives the graph arm the rule the rag arm had: each answer
+  draws only on its own prompt's calls.
+- **The rag passages can miss.** Prompt 12's file held no passage on BaxBench, the benchmark the source cites for
+  the disagreement that prompt asks about: BM25 ranked a bibliography entry first, while the graph arms drew on a
+  grounded edge about it. Graph ranked above rag on that prompt in both runs.
+
+**What these runs show.**
+- Each corpus repeats its own reading, and the two readings point opposite ways: on the notes, rag ranked above
+  graph in 9 of 12 prompts twice; here graph ranked above rag in 9 and 8 of 12. Neither reaches the declared 10, so
+  there is no verdict either way on graph vs rag.
+- Graph beats no context in all four judged runs, on both corpora (11, 12, 11 and 10 of 12).
+- Length does not explain graph vs rag here: about 90 words for both arms in both runs, against 57 and 62 for
+  control.
+- Everything differs between the corpora at once: the language, the kind of text (a user's notes against reviewed
+  papers), the graph and the prompts. These runs cannot say which of them turns the reading.
+
+**Standing.** No verdict on graph vs rag on either corpus. A run on 0.29.9, whose graph arm answers each prompt from
+its own call only, would show whether the lead here survives the rule the rag arm always had.
+
+**Cost.** $8.83 for run 1, the prompt draft included, and $7.45 for run 2, as Claude Code reported them.

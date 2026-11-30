@@ -1284,6 +1284,12 @@ Since 0.13.2 the evaluator and the judges start without your CLAUDE.md files and
 index, which a subagent gets by default. A session that saves each run's results in its memory would otherwise
 tell the next run's blind agents what the last one found.
 
+Since 0.29.9 two more things keep runs apart. A run's start clears the paths the evaluator writes: the evaluator
+can overwrite a file only after reading it, so the answers an earlier run left there would have reached it. A copy
+of each stays under its run's name. And each graph answer draws only on what its own prompt's call returned, the
+rule the rag arm always had: in a field run (2026-11-30) the evaluator reused another prompt's items in a few
+answers, which gave the graph arm more context than the 2000 tokens each arm gets per prompt.
+
 ### The blind judge (`--judge`, 0.13.0)
 
 The lexical score cannot tell a good idea from a bad one, only how it uses the source's words. With `--judge`,

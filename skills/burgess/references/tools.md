@@ -1930,7 +1930,11 @@ approval it asks for is kept.
   user's file, when `prompts` named one: read by the engine, saved at `prompts_path`), `demo_source` (whether
   the source is the plugin's demo), `legacy_log`, `lightrag` {available, reason} (read from the engine's
   environment), `judge` (`judge.control_capacity`: `judge_possible`, `problems`, …), `rag_dir`,
-  `outputs_path` and `judge_dir`.
+  `outputs_path`, `judge_dir` and `set_aside` (0.29.9): an earlier run's evaluator files cleared from the paths
+  this run's evaluator writes, each with `kept_as` (where its content is now) and `removed` (true when the copy
+  `score` kept under its run's name already held it; otherwise the file was renamed
+  `ideation_outputs*.set-aside-<run>.json`). The evaluator can overwrite a file only after reading it, so an
+  earlier run's answers left there would reach it. A file that cannot be moved stops the run.
 - `rag` writes the rag arm's passages into `rag-<run>/` (`harness rag-slices`).
 - `score` runs `harness ideation` on `ideation_outputs.json` against the source and `harness evaluator-order`,
   saves both as `score-<run>.json`, keeps the outputs and their two drafts as `ideation_outputs*-<run>.json`,

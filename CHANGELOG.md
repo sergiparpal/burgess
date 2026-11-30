@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.29.9 — 2026-11-30
+
+Two fixes to `/burgess:kg-experiment`, found while running it twice on the reviewed-papers field project: a second
+run in one project starts blind again, and the graph arm answers each prompt from that prompt's context only. No
+verdict rule changes.
+
+### Fixed
+
+- **A second run no longer sees the first run's answers.**
+  - The subagent that writes the ideas saves them, and two drafts on the way, at the same three paths on every run.
+    Claude Code lets an agent overwrite a file only after reading it, so in a project where the experiment had run
+    before, the next run's writer would first read the previous run's answers, every arm included. The check of its
+    writing order compares when and what the files were written, so it could not see that read.
+  - Found on 2026-11-30, before repeating a judged run on the reviewed-papers field project: the paths still held
+    the first run's answers, and they were moved away by hand before the second run started. Through 0.29.8 nothing
+    cleared them. A repeat on 2026-11-11 escaped only because that session deleted them with the shell, which the
+    command has not used since 0.28.0. No result recorded so far was affected.
+  - Now the run's start clears those paths. A file identical to the copy kept under its run's name is removed, since
+    nothing is lost. Any other, from a run that never reached its score, is renamed after the new run. The start
+    says what it did, and a file it cannot move stops the run.
+- **The graph arm answers each prompt from that prompt's context only.**
+  - The rag arm has always answered each prompt from that prompt's own passages, and the graph arm gets the same
+    2000 tokens of context per prompt. The writer's instructions never said the same for the graph arm, and in the
+    second run it reported a few graph answers built on what the graph had returned for another prompt: more
+    context than the comparison means that arm to have.
+  - Now its instructions say so in the graph pass, the table of conditions, the worked example and the final
+    self-check. Looking up the rejected claims to keep clear of them is still allowed.
+
+### Experiment record
+
+- `docs/fusion/EXPERIMENT.md` records both judged runs on the reviewed-papers project. The blind judges ranked the
+  graph arm above flat retrieval in 9 and then 8 of 12 prompts, where the notes project gave 3 and 3, and above no
+  context in 11 and 10. Neither run reaches the declared 10 of 12 against retrieval, so there is still no verdict
+  either way. The record lists the caveats, the graph arm's extra context among them.
+
+### Upgrading
+
+- The engine's venv is rebuilt once, in the first session after the update. Since 0.29.8 `pyproject.toml` has
+  raised the minimum versions of two dependencies: PyYAML to 6.0.4, and anthropic, used only by the backend extra,
+  to 2.14.0. That first session takes a little longer to connect.
+- In a project where `/burgess:kg-experiment` already ran, the next run's start moves that run's answers off the
+  writer's paths and says where they went. Nothing to do.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.29.8 — 2026-11-29
 
 One more bot check that the engine refuses, found in a field search on 0.29.7: OpenReview's. No verdict rule
