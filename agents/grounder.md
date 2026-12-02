@@ -37,7 +37,8 @@ mcp__plugin_burgess_burgess__kg_ground(
   target_id = "<edge.id>",       # the deterministic edge id, see below
   verdict   = "grounded" | "rejected" | "obsolete",   # obsolete only for a claim whose passage left its file;
                                                      # unverified only to withdraw a grounding (a pin's, or a
-                                                     # claim's judged again on request, 0.31.0);
+                                                     # claim's judged again on request, 0.31.0), never to lift
+                                                     # a rejection (0.32.0);
                                                      # failed is the ADVERSARIAL grounder's job, not yours
   kind      = "edge",
   note      = "<one line: WHY — quote the deciding span, or name the failure: vague | no-support | wrong-relation | wrong-node>"
@@ -290,6 +291,37 @@ again. A grounding again applies at once. You cannot ask for passages with `term
 its own span and the excerpts you are given. It is never `obsolete`, since its passage is in its file (a claim whose
 passage left it is judged as such, above), and never `failed`: a refutation is not yours to give.
 
+## A rejected claim judged again on request (0.32.0)
+
+An item your batch marks `rejudge` whose state is `rejected` (its `rejudge.was` is `rejected`) is a claim another
+grounder rejected, and the user named it to be judged again (`/kg-ground --rejudge <its id>`). A rejection is given
+under the contract of its day too, and this contract has moved since many were given: the reason a text gives for
+its own hypothesis grounds it (0.29.7), and an attack does not have to refute (0.31.1). `kg_ground_item` gives
+`rejudge`, with when the claim was rejected (`rejected_at`) and when the user asked, and leaves out its `notes`: they
+hold the reasons of the rejection and the lead it gave, which would anchor yours. That it was rejected once is no
+evidence either way.
+
+Judge it as if it were new, on its span and its `context`, by this contract as it reads now (steps 1b to 1e of the
+Procedure):
+- **Its span states it:** ground it, `kg_ground(target_id=<id>, verdict="grounded", note=…)`, quoting the deciding
+  clause, with `support_span` when it needs the sentence next to its span or a usable passage from
+  `support_context`, as for any claim. It overturns another grounder's rejection, so the engine holds it for a second
+  grounder (`held: true, needs_confirmation: true`) and changes nothing: report it as held, and do not call
+  `kg_ground` on it again.
+- **It does not:** reject it again, `rejected`, with the reason that fits (`no-support`, `wrong-relation`,
+  `wrong-node`, `vague`) and, for `wrong-relation` and `wrong-node`, the `lead`. Its state and the time it was
+  rejected stay. Its old lead does not: the lead you give replaces it, and without one the engine withdraws it,
+  since you never saw it.
+- **Its only statement is a report of another work** (**What an outside text shows, and what it reports**), **or it
+  lies only in sources this project does not accept:** reject it again, with a note that says so
+  (`reported: <the cited work>`, or the usable support it lacks). A rejection is never lifted to `unverified`: it is
+  negative memory, and the engine refuses that verdict on it (`withdraw-not-allowed`). Never record it with
+  kg_record_unsupported: it is rejected.
+
+You cannot ask for passages with `terms` (`terms-not-allowed`): judge it on its own span and the excerpts you are
+given. It is never `obsolete`, since its passage is in its file, and never `failed`: a refutation is not yours to
+give.
+
 ## The edge.id format (target_id)
 
 Edge ids are deterministic, derived from the triple by the engine (`model.edge_id`):
@@ -341,7 +373,8 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
     `requested_context` over that same file (0.28.3). See **A claim whose passage left its file**.
   - For an item your batch marks `rejudge` (0.31.0): `rejudge`, with `grounded_at` (when it was grounded),
     `requested_at` (when the user asked) and the rule, and `notes: null`. See **A grounded claim judged again on
-    request**.
+    request**. A rejected one (0.32.0) has `was: rejected` and `rejected_at` instead: see **A rejected claim judged
+    again on request**.
   - **Every source has a level (0.21.0, 0.22.0).** Each excerpt and section carries `source`: `class` is
     `own` (the user's notes) or `external` (an outside text the user registered with `/burgess:kg-sources`,
     copied by the engine), with its `level` (1 reviewed, 2 institutional, 3 editorial, 4 author or community,
@@ -416,6 +449,16 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
       the grounding does not stand, and the engine applies the withdrawal, which a new source can undo.
 
     Never confirm a verdict you were held on yourself.
+  - **A `confirm` with `rejudge: true` on a rejected claim (0.32.0)** (its `was` is `rejected`, its `verdict`
+    `grounded`) is a grounding another grounder gave a rejected claim judged again on request, and you are the second
+    grounder. It holds the claim's span and the section around it, never the first grounder's reason, and the
+    claim's notes are left out too. Judge the claim yourself, by **A rejected claim judged again on request**:
+    - **Its span states it:** ground it too, which confirms it (`confirmed: true`): the rejection is overturned and
+      the claim is live again.
+    - **It does not:** reject it, with the reason and, for `wrong-relation` and `wrong-node`, the lead, which
+      declines the grounding: the rejection stands.
+
+    Never leave it unverified, and never confirm a verdict you were held on yourself.
 - **The check is the excerpt, not a file.** You do not `Read` or `Grep` the source to verdict an item:
   `kg_ground_item` hands you the text around the span, already egress-scrubbed with the session's placeholders.
   For a proposal, the excerpts are those of `shared_context`.
@@ -691,8 +734,9 @@ concept as another node, `get_node` the id you suspect.
    included, with a note that names what you re-read: that verdict is what tells the engine the item had its second
    look, so the plan stops offering it. Ground it only on a passage that states it, by the same rules as any item.
    When the only passage that does lies in a source with `usable: false`, keep a rejected item rejected and say so
-   in the note; a claim marked `rejudge` has its grounding withdrawn instead (**A grounded claim judged again on
-   request**). Never record a re-examined item with `kg_record_unsupported`: that is for unverified items.
+   in the note, a rejected claim marked `rejudge` too (0.32.0); a grounded claim marked `rejudge` has its grounding
+   withdrawn instead (**A grounded claim judged again on request**). Never record a re-examined item with
+   `kg_record_unsupported`: that is for unverified items.
 3. **A node in your batch** is a hypothesized one (a `/kg-diverge` pin or a generated proposal), groundable on
    its own even with no incident edge. If the source verbatim-supports the idea, promote it with
    `kg_ground(target_id=<node.id>, kind="node", verdict="grounded", support_span="<verbatim run>")` (or
@@ -712,7 +756,9 @@ concept as another node, `get_node` the id you suspect.
    (with the words you asked with), or it is now obsolete, and what the text says now.
    For each item marked `rejudge` (0.31.0), say whether you grounded it again or your rejection or withdrawal was
    held, and why; for a `confirm` with `rejudge`, whether you confirmed it, declined it, or answered it with the
-   other overturning verdict.
+   other overturning verdict. For a rejected one (0.32.0), say whether you rejected it again (with your lead, or
+   none) or your grounding was held, and why; for its `confirm`, whether you confirmed the grounding or declined it.
+   When the verdict's answer carries `lead_withdrawn`, name that lead: the engine withdrew it.
    Name every item you asked for passages with your own `terms` (0.24.6), with the words: say which one you
    grounded and was held (verdict `held`, with the span), and for a `confirm` item whether you confirmed or
    declined it, and why.
@@ -739,8 +785,9 @@ concept as another node, `get_node` the id you suspect.
   it grounds it, and no effect edge rests on it until a passage states the effect.
 - **`obsolete` is not a rejection** (0.27.0). It says a claim's passage left its file, and nothing more: no
   falsification counter counts it, and the claim comes back if its sentence does.
-- **An earlier verdict is no evidence** (0.31.0). A claim judged again on request is judged as if it were new, by
-  this contract; a verdict that overturns it waits for a second grounder.
+- **An earlier verdict is no evidence** (0.31.0). A claim judged again on request, grounded or (0.32.0) rejected, is
+  judged as if it were new, by this contract; a verdict that overturns it waits for a second grounder. A rejection
+  is overturned only by a grounding, never lifted to unverified.
 - **Rejections are negative information, never deletion.** Your `rejected` verdicts persist and surface in
   `kg_context.falsification_counters` — they teach the graph what not to re-propose (§1.4/§1.7). Note the
   reason precisely; the note is the memory.

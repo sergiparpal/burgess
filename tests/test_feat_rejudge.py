@@ -140,8 +140,10 @@ def test_what_is_not_judged_again(rig, tmp_path):
     assert _edge(rig, ORACLE).verdict_by == "human"
     out = rig.kg_rejudge([ARROW, "e_none__grounds__nothing", ORACLE])
     assert out["requested"] == []
+    # an unverified claim has no verdict to judge again: `no-verdict` since 0.32.0, which judges a rejected claim too
+    # and so no longer calls every other state `not-grounded`
     assert {(s["id"], s["reason"]) for s in out["skipped"]} == {
-        (ARROW, "not-grounded"), ("e_none__grounds__nothing", "not-found"), (ORACLE, "human-verdict")}
+        (ARROW, "no-verdict"), ("e_none__grounds__nothing", "not-found"), (ORACLE, "human-verdict")}
 
 
 def test_a_claim_whose_passage_left_its_file_is_judged_as_such(rig, tmp_path):

@@ -337,6 +337,23 @@ check above runs first.
   `/burgess:kg-sources find` lists it. The answer is `{ok, key, from: "grounded", to: "unverified", by, withdrawn:
   true, confirmed: true, rejudge: "withdrawn", recorded_unsupported, reported?}`.
 
+**A rejected claim judged again on request (0.32.0, `KGEngine._rejudge_rejected_gate`).** A rejected edge the user
+named (`kg_rejudge`, §1.38) takes the verdict the contract gives it now, every check above first.
+- `rejected` re-confirms it: its state and its `verdict_at` stay, and the notes gain `judged again on request
+  (0.32.0): rejected again`. Its lead is the re-judge's own: a `lead` given replaces the old one, and none
+  withdraws it (`lead: none`, `lead_withdrawn`), since its grounder never saw the old one. `rejudge:
+  "rejected-again"`.
+- `grounded` is held for a second grounder: a `hold` record with `rejudge: true`, `state: "rejected"`, `verdict:
+  "grounded"`, the claim's span and file, and the first grounder's note (kept, never shown); the answer is `{ok,
+  held: true, needs_confirmation: true, kind, target_id, verdict, rejudge: "held", hint}`.
+- The second grounder's `grounded` applies it: a new `verdict_by`/`verdict_at`, the old lead withdrawn as on any
+  change of state, the audit records `rejected` → `grounded` (the reconciler keeps an audited verdict), and the
+  notes gain `judged again on request (0.32.0): grounded, confirmed by a second grounder: the rejection is
+  overturned` (`rejudge: "grounded"`, `confirmed: true`). Its `rejected` declines it: the rejection stands, with
+  that grounder's lead or none (`rejudge: "declined"`).
+- `verdict="unverified"` is refused on it (`withdraw-not-allowed`, with a hint): a rejection is never lifted to
+  unverified, since that erases negative memory (§1.7), and the reconciler restores a rejection it finds reset.
+
 Through 0.30.0 a grounded claim was judged again only when its passage left its file (0.27.0): `--reexamine` queued
 nodes only, and for a claim today's rules leave waiting the only verdict on offer was `rejected`, permanent
 negative memory for a claim no source contradicts.
@@ -1228,7 +1245,9 @@ was saved to a file, and was read with scripts that auto mode stopped on permiss
   open until a verdict on the claim is recorded after it (a re-confirmation included), the claim changes or leaves
   `grounded`, or it is recorded unsupported; so a pass that did not finish leaves it for the next one. While a
   rejection or a withdrawal its grounder gave is held, the claim comes marked `confirm` instead (§1.4). A claim
-  whose passage left its file comes marked `span_gone`, which answers the request too.
+  whose passage left its file comes marked `span_gone`, which answers the request too. A rejected claim named by id
+  (0.32.0) is queued the same way while it stays `rejected`, and comes marked `confirm` while a grounding its
+  grounder gave is held; with no usable source both are left out and counted in `blocked`.
 - **`files_missing` (0.27.0):** `null`, or `{grounded, unverified, files: [{file, claims}], hint}`: the live claims no
   source holds whose file is not among the sources (a file moved or renamed, another notes folder; `file: null` for
   claims that name no file when the graph is built from several). They are not queued, because a configuration
@@ -1249,7 +1268,7 @@ was saved to a file, and was read with scripts that auto mode stopped on permiss
 - **An item is `{id, kind}`:** an edge id already names its endpoints and relation
   (`e_<source>__<relation>__<target>`); the grounder fetches the rest with `kg_ground_item`. An item judged
   again carries `reexamine: true` as well, a claim whose passage left its file `span_gone: true` (0.27.0), and a
-  grounded claim judged again on request `rejudge: true` (0.31.0).
+  grounded claim judged again on request `rejudge: true` (0.31.0), as does a rejected one (0.32.0).
 - `focus` — the command's typed `$ARGUMENTS`: keeps the items that touch a node it names (every content word
   of the focus among the node's id or label words, singular or plural, accents ignored). Empty = everything.
 - `configured_wave_size` — the `extract_wave_size` option as the command text carries it, the same channel as
@@ -1427,7 +1446,10 @@ a `terms` request is recorded (0.24.6).
   `notes` come back `null` for it, and for a verdict held on it: they hold the reasons of its earlier verdict,
   which would anchor its grounder. `terms` is refused for it (`terms-not-allowed`): it is judged on its own span and
   the excerpts given. A verdict held on it comes as `confirm` with `rejudge: true` and `verdict` `rejected` or
-  `unverified`: `{verdict, rejudge, span, context, held_at, rule}`, never the first grounder's reason.
+  `unverified`: `{verdict, rejudge, was, span, context, held_at, rule}`, never the first grounder's reason. For a
+  rejected claim named by id (0.32.0) it is `{was: "rejected", requested_at, rejected_at, basis, notes_hidden: true,
+  rule}` (the grounded one carries `was: "grounded"`), its hidden notes holding the lead too, and a grounding held on
+  it comes as `confirm` with `was: "rejected"` and `verdict` `grounded`.
 - **Across languages (0.24.6), for either kind.** Every excerpt above is chosen by the item's own words, so a
   source in another language matches it only through words both languages spell alike. Through 0.24.5 that was
   all a grounder had, and an English source found for a Spanish pin could keep its key paragraph out of view.
@@ -2038,10 +2060,11 @@ never pass for "no second source". It reads only.
 
 ### 1.38 `mcp__plugin_burgess_burgess__kg_rejudge(edges="", before="", limit="")`
 
-`kg_rejudge(edges, before, limit)` (0.31.0) asks for grounded claims to be judged again under the grounders' rules
-as they read now, by `/burgess:kg-ground --rejudge`. A verdict is given under the contract of its day, and the
-contract changes: since 0.29.5 a passage that reports another work's finding supports nothing, since 0.29.6 what a
-cited result shows is a report.
+`kg_rejudge(edges, before, limit)` (0.31.0) asks for grounded claims, and a rejected claim named by id (0.32.0), to
+be judged again under the grounders' rules as they read now, by `/burgess:kg-ground --rejudge`. A verdict is given
+under the contract of its day, and the contract changes: since 0.29.5 a passage that reports another work's finding
+supports nothing, since 0.29.6 what a cited result shows is a report, since 0.29.7 the reason a text gives for its
+own hypothesis grounds it, and since 0.31.1 an attack does not have to refute.
 
 - `edges` — the claims, by edge id: a list, or a string split on spaces and commas.
 - `before` — instead, a date (`YYYY-MM-DD`, or an ISO time, UTC): every claim whose `verdict_at` is earlier.
@@ -2051,13 +2074,23 @@ cited result shows is a report.
   (`limit-not-a-count`).
 - A claim qualifies when it is `grounded`, has a span of its own, its `verdict_by` is not `human`, its passage is
   still in its file (`_span_gone` is none: a claim whose passage left is judged as such, §1.4), and no verdict on it
-  is held. A named one that does not is in `skipped` as `{id, reason, state?}`: `not-found`, `not-grounded`,
-  `no-span`, `human-verdict`, `span-gone`, `file-not-among-sources`, `held`; for a date, `not_eligible` counts
-  them by reason. One asked for and not yet answered is in `already_open`.
+  is held. So does a rejected claim named by id (0.32.0), never one by a date, on the same terms and two more: both
+  ends live (a node rejected, failed or obsolete keeps its star, `end-not-live`) and its span in a usable source
+  (`support-not-usable`), since only a grounding overturns a rejection. A named one that does not qualify is in
+  `skipped` as `{id, reason, state?}`: `not-found`, `no-verdict` (unverified), `refuted` (failed), `obsolete`,
+  `no-span`, `human-verdict`, `span-gone`, `file-not-among-sources`, `end-not-live`, `support-not-usable`, `held`;
+  for a date, `not_eligible` counts them by reason. Through 0.31.0 every claim not grounded was `not-grounded`. One
+  asked for and not yet answered is in `already_open`.
 - Each requested claim is one `rejudge` record in the grounder-request ledger (`.kg-ground-requests.jsonl`): the
-  claim, its signature, the `verdict_at` and `verdict_by` it had, the `basis` (`named`, or `before <date>`), and
-  the grounding audit log's and the unsupported ledger's sizes. `kg_ground_plan` queues it marked `rejudge` until
-  a verdict answers it (§1.21).
+  claim, its signature, the state it was asked in (`state`, 0.32.0; a record without one was made for a grounded
+  claim), the `verdict_at` and `verdict_by` it had, the `basis` (`named`, or `before <date>`), and the grounding
+  audit log's and the unsupported ledger's sizes. `kg_ground_plan` queues it marked `rejudge` until a verdict
+  answers it, or until the claim leaves that state (§1.21).
+- For a rejected claim named by id (0.32.0), `kg_ground` takes `rejected`, which re-confirms it (its state and
+  time stay, and its lead is the re-judge's own: a lead given replaces the old one, none withdraws it), or
+  `grounded`, held for a second grounder whose `grounded` applies it and whose `rejected` declines it. It refuses
+  `unverified` on it (`withdraw-not-allowed`): a rejection is never lifted (§1.7). The notes get a `judged again
+  on request (0.32.0)` segment.
 - The answer: `{ok, requested, already_open, skipped, hint}`, plus `{before, candidates, sampled, not_eligible}` for
   a date. It writes only the ledger: no node, edge or verdict changes.
 

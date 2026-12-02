@@ -33,23 +33,28 @@ without a focus. A focus keeps the items whose id or label holds every word of i
 id to judge that one alone.
 
 If the line starts with the word `--rejudge` (0.31.0), the rest is not a focus: it names **grounded claims** (edges)
-the user wants judged again under the grounders' rules as they read now. A verdict is given under the rules of its
-day, and the rules change; through 0.30.0 a grounded claim was judged again only when its passage left its file.
-Split the rest of the line on spaces, and before Stage 0 call:
+or, since 0.32.0, rejected claims named by their ids, that the user wants judged again under the grounders' rules as
+they read now. A verdict is given under the rules of its day, and the rules change; through 0.30.0 a grounded claim
+was judged again only when its passage left its file, and through 0.31.0 a rejected one only when its file changed
+or a new source bore on it. Split the rest of the line on spaces, and before Stage 0 call:
 - for edge ids (each begins `e_`): `mcp__plugin_burgess_burgess__kg_rejudge(edges: [<the ids>])`;
 - for `before=<date>` (YYYY-MM-DD), every claim grounded before that day:
   `mcp__plugin_burgess_burgess__kg_rejudge(before: "<the date>", limit: "all")` when the word `all` follows it,
   else `mcp__plugin_burgess_burgess__kg_rejudge(before: "<the date>")`. Without `all`, more than 20 such claims
-  are sampled: 20 of them, the same 20 for the same date.
+  are sampled: 20 of them, the same 20 for the same date. A date never takes a rejected claim: a rejection is
+  negative memory, judged again only when the user names it.
 
 Tell the user in a few lines what it answered: how many claims this pass judges again (`requested`, plus
 `already_open`, asked for before and not judged yet), and each claim in `skipped` with what its reason means:
-`not-grounded` (only a grounded claim is judged again; a rejected one is negative memory), `human-verdict` (a
-person's verdict is not for a grounder to overturn), `span-gone` (its passage left its file, and this pass judges it
-for that anyway), `file-not-among-sources`, `no-span`, `held` (a verdict on it waits for a second grounder),
-`not-found`. For a date, say how many claims it found (`candidates`), whether they were sampled, and how many did not
-qualify (`not_eligible`). If nothing was requested and nothing is open, stop there. Otherwise run the pass with an
-empty focus: the plan queues each claim marked `rejudge`, together with anything else that waits.
+`no-verdict` (it is unverified: the pass judges it anyway), `refuted` (a `failed` claim: the counter-edge that refutes
+it still stands), `obsolete` (it comes back when its sentence does), `human-verdict` (a person's verdict is not for a
+grounder to overturn), `span-gone` (its passage left its file, and this pass judges it for that anyway),
+`file-not-among-sources`, `no-span`, `end-not-live` (a rejected claim into a node judged not to stand stays with that
+node), `support-not-usable` (a rejected claim whose passage lies only in sources the project does not accept: nothing
+there could ground it), `held` (a verdict on it waits for a second grounder), `not-found`. For a date, say how many
+claims it found (`candidates`), whether they were sampled, and how many did not qualify (`not_eligible`). If nothing
+was requested and nothing is open, stop there. Otherwise run the pass with an empty focus: the plan queues each claim
+marked `rejudge`, together with anything else that waits.
 
 <!-- plain-words:begin (every command holds this block; tests/test_fix_annotators_and_plain_words.py keeps the ten identical) -->
 **Talk to the user in plain words (0.29.1).** This text cites the plan's sections (§1.7) and names the engine's
@@ -109,7 +114,8 @@ Find what is actually pending before spending any subagent budget.
      left their file (Stage 0b), each marked `"span_gone": true`: list it as `<id> (edge, span gone)`.
      `obsolete_returned` counts the obsolete claims that come back, marked `"reexamine": true` like the others.
      `rejudge` (0.31.0) counts the grounded claims the user asked to have judged again (`--rejudge`, in this pass or
-     an earlier one that did not finish), each marked `"rejudge": true`: list it as `<id> (edge, rejudge)`.
+     an earlier one that did not finish), and since 0.32.0 the rejected ones, each marked `"rejudge": true`: list it
+     as `<id> (edge, rejudge)`.
    - `wave_size` and `wave_size_from`: how many grounders run at once (the `extract_wave_size` option, else 6),
      and `waves`.
    - `hubs[]`: the candidates for Stage 2, the nodes with the most live claims (refuted edges and counter-edges
@@ -280,9 +286,13 @@ Judge it as if it were new, by the rules below: grounded again if its span state
 its only statement is a report of another work, or lies only in sources the project does not accept, withdraw its
 grounding with kg_ground(verdict "unverified", note "reported: <the cited work>" or the usable support it lacks),
 never with kg_record_unsupported. A rejection or a withdrawal answers needs_confirmation: report it as held. An item
-marked confirm whose confirm.rejudge is true is such a held verdict, and you are its second grounder: judge the claim
-on its span and context, give the same verdict to confirm it, or ground it again to decline it. Then apply ONE
-verdict with
+marked rejudge whose rejudge.was is rejected is a rejected claim the user named (0.32.0), its notes and its old lead
+left out: ground it if its span states it, which answers needs_confirmation (report it as held), or reject it again
+with the reason and, for wrong-relation or wrong-node, the lead. Never unverified: a rejection is not lifted, so one
+whose only statement is a report of another work is rejected again with a note that says so. An item marked confirm
+whose confirm.rejudge is true is such a held verdict, and you are its second grounder: judge the claim on its span
+and context, give the same verdict to confirm it, or ground it again to decline it; when confirm.was is rejected the
+held verdict is a grounding, and you decline it by rejecting the claim. Then apply ONE verdict with
 mcp__plugin_burgess_burgess__kg_ground(target_id, verdict, kind, note, lead), per your contract:
   - grounded: span_in_source is true, the excerpt shows the span stating THIS relation in this direction,
     between what the two nodes name, as your contract's relation table defines it, and the relation is
@@ -333,7 +343,8 @@ full reproject because the reconciler re-attaches them (§1.8).
 an item drops out of it once it has a verdict, so its `batches` are exactly the work left. Re-launch only
 those. A re-examined item drops out once a grounder has given it a new verdict, whatever it is (0.22.4), and an
 item marked span gone once its span has moved or it is obsolete (0.27.0). A claim judged again on request drops out
-once its grounder has grounded it again, or comes back marked confirm when its verdict is held (0.31.0). A
+once its grounder has grounded it again, or comes back marked confirm when its verdict is held (0.31.0); a rejected
+one drops out once it is rejected again, or comes back marked confirm when its grounding is held (0.32.0). A
 `[diverge]` pin a grounder left `unverified` for want of support drops out of the plan once the
 grounder records it with `kg_record_unsupported`, and is counted in `queue.unsupported_waiting`; since 0.22.0
 so does a claim whose only support lies below the project's required level, and since 0.29.5 one whose only
@@ -351,7 +362,8 @@ is a new grounder, and that is the point. The engine cannot tell grounders apart
 this includes a claim whose passage left its file, moved to a passage its grounder found with words of its own: the
 second grounder confirms the move or marks the claim obsolete. Since 0.31.0 it includes the rejection or the
 withdrawal of a claim judged again on request (`--rejudge`): a grounding overturned by one grounder's reading would
-undo another's, so a second grounder confirms it or grounds the claim again.
+undo another's, so a second grounder confirms it or grounds the claim again. Since 0.32.0 it includes the grounding
+of a rejected claim judged again on request: a second grounder confirms it or rejects the claim again.
 
 ## Stage 2 — Attack the hubs (kg-adversarial-grounder)
 
@@ -426,7 +438,7 @@ Both subagents have applied verdicts. Re-read the engine and present the delta �
 
 1. `mcp__plugin_burgess_burgess__kg_metrics()` → show the new `edges_by_epistemic_state`. Print a before/after diff
    against the Stage 0 baseline for `unverified` (should drop, unless `--rejudge` withdrew groundings), `grounded`,
-   `rejected`, `failed` and `obsolete`.
+   `rejected` (it drops only when `--rejudge` overturned a rejection, 0.32.0), `failed` and `obsolete`.
 2. `mcp__plugin_burgess_burgess__kg_context(query="$ARGUMENTS")` (an empty `query` after `--rejudge`) → read
    `falsification_counters` and report `falsification_counters.failed_or_rejected_edges` as the size of the
    negative-information memory. Also note
@@ -465,6 +477,14 @@ look for the work a report names); declined (the second grounder grounded it aga
 still held, waiting for its second grounder when the pass ended (say so). Its earlier reasons stay in its notes, as
 history.
 
+List every rejected claim judged again on request (0.32.0) apart the same way: rejected again (its rejection stands);
+grounded, confirmed by a second grounder (the rejection is overturned: the claim is live again); declined (the second
+grounder rejected it again, so the rejection stands); or still held, waiting for its second grounder when the pass
+ended (say so). The lead of a rejection judged again is the one its grounder gave, if any: name it. Say that an old
+lead was withdrawn only when a grounder reports the `lead_withdrawn` its verdict answered, which names it; a claim
+whose rejection had no lead has none to withdraw. `leads_pending` counts only the leads no edge has taken yet, so a lead given again that an edge
+already takes does not raise it.
+
 List apart every item a grounder recorded as a report (0.29.5), with the work its passage names: a passage of an
 outside text that reports what another work found supports nothing, since the finding and its level are that
 work's. Tell the user that `/burgess:kg-sources find` can look for those works, and that once one is registered at
@@ -477,7 +497,10 @@ puts forward to be tested, not that the effect holds. Never offer `--reexamine` 
 again (0.29.7): it queues nodes only, the rejected hypothesized nodes and, with a focus, the grounded nodes a
 promotion grounded. A grounded edge is judged again when its passage leaves its file (0.27.0), or when the user asks
 for it (0.31.0): of any grounding you list for the user to check, say that its verdict stands, and that
-`/burgess:kg-ground --rejudge <its id>` has it judged again.
+`/burgess:kg-ground --rejudge <its id>` has it judged again. A rejected edge is judged again when its own file changes
+or a new source bears on it (0.22.4), or when the user names it (0.32.0): of any rejection you list for the user to
+check, say that it stands, and that `/burgess:kg-ground --rejudge <its id>` has it judged again (never `--reexamine`,
+which takes no edge).
 
 List apart every item a grounder asked passages for with its own words (0.24.6), with those words: each
 one held, then confirmed or declined by a second grounder, and why. A grounding that only such a search
