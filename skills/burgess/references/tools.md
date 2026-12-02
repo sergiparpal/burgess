@@ -918,7 +918,7 @@ Unlike `kg_metrics` (§1.6) this NEVER opens the derived db. Granted to `/burges
 the grounding queue; the build's own resume probe is `kg_build_plan` (§1.19), whose coverage is per planned
 section.
 
-### 1.19 `mcp__plugin_burgess_burgess__kg_build_plan(arguments="", configured_wave_size="")`
+### 1.19 `mcp__plugin_burgess_burgess__kg_build_plan(arguments="", configured_wave_size="", since="")`
 
 The `/burgess:kg-build` plan (0.5.0): which files and sections to build, which are already covered, and the wave
 size. It is the build's Step 0, which through 0.4.6 ran as a Bash block; in auto mode Claude Code ignores a
@@ -1016,6 +1016,29 @@ ledger.
   unfilled placeholder, not a whole number, below 1). Validation and clamping (1–10, default 6) are
   `waves.explain_wave_size`'s.
 - `skipped` (+ `note`) — files of the configured folder that could not be read as UTF-8 text.
+- `planned_at` (0.30.0) — the time of this plan, on every plan that comes out `ok` (the leads plan too). The
+  build keeps its first plan's and passes it as `since` on every later call.
+- `since` (0.30.0) — the build's first `planned_at`. A plan given one lists `possible_duplicates`, the pairs
+  found since then; without it, none, so a later build never offers again a pair the user already answered. A
+  `since` that is not a time lists none either, and the plan says so in `since_unread`.
+- `possible_duplicates` (0.30.0, only when there is one) — pairs of nodes two extractors of one wave wrote for
+  one concept under two ids, as both end-to-end runs did (`span-present` and `span-present-provenance`):
+  `[{"first": {id, label, node_type, body, edges}, "second": {…}}]`. `first` was written first. `body` is the
+  start of the node's body (240 characters at most) and `edges` its number of edges. How a pair is found:
+  - `kg_section` keeps the canon's node ids as it serves a section (leads reads too): the nodes its extractor
+    could see, as `known_nodes`. The last read of a section counts.
+  - A text-claim `kg_write` that quotes a section served this way pairs each node it creates with each node
+    another write added after that read, when their names are near-identical (`buildplan.twin_names`: a name
+    of each, the id's words or the label's, holds the same content words, singular or plural, but for at most
+    one more word in the longer, and a one-word name matches only a one-word name) and a merge could join
+    their types (the same type, or an untyped placeholder on either side, as `kg_merge`'s rule). A node the
+    write itself names is never paired: one extractor that writes both names means two concepts.
+  - A pair whose nodes are no longer both in the canon (merged, say), or whose types a merge would now
+    refuse, leaves the list.
+
+  The pairs live in the engine's memory, as the sections it served do (§1.24): after a restart a pair found
+  before it is not listed, and the two nodes stay as they are. `/burgess:kg-build` asks the user which pairs to
+  merge and calls `kg_merge` (§1.5b) only on that answer.
 - Titles and notes leave through the egress scrub (§1.9); the plan never carries section text.
 
 `ok: false` means **do not build**, with `error` (and `problems[]` for a subset) saying why: no
@@ -1090,7 +1113,9 @@ extractors asking at once keeps one placeholder per value.
 
 A read without `leads` is what lets its extractor record the section as edgeless (§1.24, 0.14.1): the engine
 keeps the digest of the text it served, in memory, until it stops. The same read is what the extraction's
-`kg_write` records in the read-section ledger (0.26.0, §1.19).
+`kg_write` records in the read-section ledger (0.26.0, §1.19). Every read, leads or not, also keeps the canon's
+node ids of that moment (0.30.0): the nodes its extractor could see. A node another extractor writes after it
+is one it could not, and the extraction's `kg_write` compares the two for `possible_duplicates` (§1.19).
 
 `construction` + `source` (0.19.0, both or neither, never with `leads`) serve a section of `/burgess:kg-perturb`'s
 second construction instead: the same two values the extractor passes on every `kg_write` of that construction,

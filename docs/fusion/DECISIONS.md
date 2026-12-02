@@ -4456,3 +4456,71 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Not done:** the control rule and the rag arm's retrieval are unchanged. Still open elsewhere: a same-wave
   duplicate concept is never offered for a merge, and a passing TLS failure (`truststore`).
 - **Pinned in:** nothing. No code, test or default changes.
+
+## One concept two extractors of a wave wrote under two ids is offered for a merge (2026-12-02)
+
+- **What it answers:** the open item «a same-wave duplicate concept is never offered for a merge», a minor finding of
+  the end-to-end run of 2026-11-25 (*Three findings of an end-to-end run*, above), seen again on 2026-11-26 and listed
+  under «Not done» from 2026-11-28 on. The user asked for it on 2026-12-02 («Sí, prepáralo»).
+- **What happened:**
+  - Under `/burgess:kg-build` the extractors of a wave each read their section with `kg_section` before any of them
+    writes, so `known_nodes` (0.6.0) never shows an extractor what another of its wave wrote. kg-build.md said so,
+    adding that «a later `kg_merge` joins what slips through», but nothing offered that merge: not the build's
+    report, and not `/burgess:kg-ground`, whose merge checkpoint waits for a grounder to name a pair.
+  - Both end-to-end runs wrote the demo's span-present concept twice, as `span-present` («Span-present», from §2)
+    and `span-present-provenance` («Span-present provenance», from §6), both `primitive`, two and three seconds
+    apart. On 2026-11-26 the second reading of `/burgess:kg-perturb` then wrote a duplicate of `span-present grounds
+    claim` under the second id.
+  - The rule below, run over copies of the four field canons (861 nodes), finds 24 pairs. 15 were written by one
+    write (the cliché nodes of one materialization, same second), which the engine never pairs. Two writes a few
+    seconds apart wrote three: the span-present pair in both end-to-end canons, and `recuperacion` («Recuperación
+    (híbrida + reranking)») and `recuperacion-hibrida` («Recuperación híbrida»), both `operation`, two seconds apart
+    in the build of 2026-11-07. The other six were written hours or days apart, by builds whose later extractor
+    could see the earlier node.
+- **Decision:**
+  - `kg_section` keeps the canon's node ids as it serves a section, leads reads included: in memory, per file and
+    section digest, the last read of a section winning (`_seen_at_read`, `_note_seen`).
+  - A text-claim `kg_write` that quotes a section served that way pairs each node it creates with each node another
+    write added after the read (`_note_twins`), when `buildplan.twin_names` holds and a merge could join their types
+    (`_types_mergeable`, now `kg_merge`'s own check too: the same type, or an untyped placeholder on either side).
+    `twin_names`: a name of each node, its id's words or its label's, holds the same content words, singular or
+    plural and accents ignored, but for at most one more word in the longer name, and a one-word name matches only
+    a one-word name. A node the write itself names is never paired: one extractor that writes both names means two
+    concepts. The comparison never fails a write.
+  - Every plan that comes out `ok` carries `planned_at`. A plan given the build's first as `since` lists
+    `possible_duplicates`: the pairs found since then whose nodes are still in the canon, apart, of types a merge
+    accepts, each node with its label, type, the start of its body and its edge count. Without `since` it lists
+    none, so a pair the user kept apart is never offered again by a later build.
+  - `/burgess:kg-build` keeps the first `planned_at`, passes it on every probe and on one after the last wave, shows
+    the pairs in its report, asks which to merge with the reply to type («Fusiona 1 y 3», «Ninguna»), stops until
+    the user answers, and calls `kg_merge(second, first)` for the pairs named only. `kg_merge` joins its allowed
+    tools. Leads mode does the same. The extractor's contract is unchanged.
+- **Live check** (2026-12-02, WSL, Claude Code 2.1.316, Opus 5.5, this branch as `--plugin-dir`, a throwaway project
+  holding a copy of the end-to-end notes, 7 sections): a headless `/burgess:kg-build` ran two waves, 6 and 1. Its
+  first wave's §2 and §6 extractors wrote `span-present` and `span-present-provenance` once more, as both earlier
+  runs had. The orchestrator kept the first `planned_at` and passed it as `since` on the plan after the last wave,
+  which listed that pair alone. Its report showed both nodes (labels, types, bodies, one edge each), said the engine
+  had matched names only, and ended with the replies to type. Resumed with «Fusiona 1», it called
+  `kg_merge(span-present-provenance, span-present)`: one edge rewritten, 26 nodes and 15 edges left. $1.33 for the
+  build and $0.07 for the merge, no permission denial. It skipped the optional probe between the two waves.
+- **Rejected alternatives:**
+  - (a) *Tell the extractor at its `kg_write` and let it act:* it cannot merge (it has no such tool, and a merge is
+    the user's), a re-send under the other id leaves its own node and edges behind, and a pair would reach the user
+    only if every extractor carried a new field into its report.
+  - (b) *Compare all the nodes a build created, by name alone:* that re-asks pairs a later extractor saw in
+    `known_nodes` and kept apart on purpose («when in doubt, create a new node»), and creation times cannot tell
+    one write from two in the same second (the 15 cliché pairs above).
+  - (c) *The looser rule `related_nodes` uses, half a name's words:* it matches 3,660 pairs of one type in the notes
+    project's 597 nodes and 24 in the reviewed-papers project's 194, mostly claims that differ in the one word that
+    matters there (expert and novice, higher and lower).
+  - (d) *Run a wave's extractors one after another, or a second extraction pass after the last wave:* the first
+    gives up the parallel waves, the second pays an extractor per section for a pair the engine can match.
+  - (e) *A ledger of the pairs beside the canon:* a pair would outlive a restart of the engine, but a pair the user
+    answered would need its answer recorded too. In memory, a restart loses only the offer, and the two nodes stay
+    as they were before 0.30.0.
+- **Not done:** still open, a passing TLS failure (`truststore`). The rule finds neither one concept under two
+  unrelated names nor a pair from two builds; `/burgess:kg-ground`'s merge checkpoint still covers what a grounder
+  notices.
+- **Pinned in:** `tests/test_fix_same_wave_twins.py`, 33 tests (against main 31 fail, and 2 pass by design: a plan
+  without `since` lists nothing, and the extractor's contract is unchanged), and `tests/test_kg_build_plan.py` (the
+  command's allowed tools).

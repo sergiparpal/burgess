@@ -348,6 +348,43 @@ def related_nodes(text: str, nodes: "Iterable", *, degree: "Mapping[str, int] | 
     return [row[4] for row in scored[:limit]], len(scored)
 
 
+# ---- two extractors of one wave, one concept (0.30.0) ---------------------------------------------------
+#
+# `related_nodes` is how an extractor reuses an id another section wrote: `kg_section` lists the canon nodes the
+# section names. Extractors of one wave read their sections before any of them writes, so none sees the others'
+# nodes, and two of them can write one concept under two ids. Both end-to-end runs did (2026-11-25 and -26):
+# `span-present` and `span-present-provenance`, written two seconds apart from two sections of the demo; and the
+# field build of 2026-11-07 wrote `recuperacion` («Recuperación (híbrida + reranking)») and
+# `recuperacion-hibrida` («Recuperación híbrida») the same way. Nothing offered to merge them. `kg_write` now
+# compares each node it creates with the nodes written since its section was read (`KGEngine._note_twins`), and
+# this is the comparison: near-identical names, which a merge then puts to the user, never decides.
+
+def _name_sets(node) -> "list[frozenset[str]]":
+    """The content words of a node's id and of its label: the two names `related_nodes` reads."""
+    return [frozenset(ws) for ws in (_words(node.id.replace("-", " ")), _words(node.label or "")) if ws]
+
+
+def twin_names(a, b) -> bool:
+    """True when two nodes' names are near-identical: a name of one (its id's words, or its label's) and a name of
+    the other hold the same content words, singular or plural and accents ignored, but for at most one more word
+    in the longer name. A one-word name matches only a one-word name, since one added word is most often what
+    makes another concept of it: `bridge` and `bridge-intuition`, `trust` and `trust-boundary`. Two added words
+    always do: `specificity` and `specificity-weighted-betweenness`.
+
+    On the field canons this marks the two pairs above and nothing else two extractors of one wave wrote. It is a
+    reason to ask, not a verdict: `span-present` and `span-present-provenance` are one concept, but a longer name
+    can also be a narrower one, which is why only the user merges."""
+    for x in _name_sets(a):
+        for y in _name_sets(b):
+            small, large = (x, y) if len(x) <= len(y) else (y, x)
+            if len(large) - len(small) > 1 or (len(small) == 1 and len(large) > 1):
+                continue
+            forms = set().union(*(_forms(w) for w in large))
+            if all(_forms(w) & forms for w in small):
+                return True
+    return False
+
+
 # ---- the sections an extraction wrote no edge from (0.14.0) ---------------------------------------------
 #
 # A section is covered once a span-present edge quotes it, and /kg-build launches an extractor for every section

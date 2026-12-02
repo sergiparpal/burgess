@@ -54,7 +54,7 @@ verdict path.
 | `advisory_geometry.py` | Advisory hybrid-descriptor DPP ordering over `kg_generate` candidates (behind `divergence.dpp`, default off) |
 | `pathing.py` | The grounded-only path algorithm behind `kg_explain_path` |
 | `waves.py` | Deterministic resolver for `/burgess:kg-build`'s extraction wave size |
-| `buildplan.py` | `/burgess:kg-build`'s typed arguments and subset, resolved for `kg_build_plan` (no shell step), the canon nodes a section names, for `kg_section`, the digests and ledger lines of the sections an extraction wrote no edge from, and the units of a section and the ledger lines of the text an extraction read (0.26.0) |
+| `buildplan.py` | `/burgess:kg-build`'s typed arguments and subset, resolved for `kg_build_plan` (no shell step), the canon nodes a section names, for `kg_section`, the digests and ledger lines of the sections an extraction wrote no edge from, the units of a section and the ledger lines of the text an extraction read (0.26.0), and the near-identical names of two nodes two extractors of one wave wrote (`twin_names`, 0.30.0) |
 | `export.py` (+ `templates/graph_html.py`) | Render `graph.html` + `GRAPH_REPORT.md` from the derived layer |
 | `harness.py` | Deterministic measurement: agreement, specificity, ideation, convergence |
 | `evalsheet.py` | `/burgess:kg-eval`'s labeling sheet as data (0.28.0): the seeded sample, the fill from an annotator's JSON, the score; `scripts/f4_probe.py` prints it |
@@ -504,11 +504,15 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   of the file; a file built before the ledger gets a `baseline`, its current text taken as the text its
   extraction read), the claims whose span the source no longer holds (`spans_gone`), the wave size; it
   reads the typed arguments and the option text it is handed, so the command needs no shell; with
-  `--leads`, the sections holding the leads rejected claims carry), `kg_section`
+  `--leads`, the sections holding the leads rejected claims carry; 0.30.0: every plan carries
+  `planned_at`, and one given the build's first as `since` lists `possible_duplicates`, the pairs of
+  nodes two extractors of one wave wrote under near-identical names, neither able to see the other's,
+  for the user to merge or keep apart), `kg_section`
   (one planned section, cut and egress-scrubbed for the extractor that asks for it, with the canon
   nodes the section names, so the extractor can reuse their ids, on request its pending leads
   with their spans, and for a changed section the units no extraction read and the claims already written
-  from it; the extraction's `kg_write` then records the read), `kg_ground_plan` (the `/burgess:kg-ground`
+  from it; the extraction's `kg_write` then records the read, and, 0.30.0, compares each node it creates
+  with the nodes other writes added since the read, against the canon's ids the read kept), `kg_ground_plan` (the `/burgess:kg-ground`
   queue, every unverified edge and hypothesized node, as `{id, kind}` items in batches for parallel
   grounders, a queued node in one batch with the queued edges that touch it (0.17.1), plus the wave size and the hubs no adversarial pass has attacked since their last grounded
   claim, read from the `counter-edge (adversarial pass, hub <id>)` mark on each counter-edge and from the
