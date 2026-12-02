@@ -127,7 +127,8 @@ def test_the_queue_is_the_unverified_edges_in_source_order(eng):
                              "reexaminable": 0, "reexaminable_held": 0,            # 0.22.4
                              "confirm": 0,                                         # 0.24.6
                              "pin_attacks": 0,                                     # 0.25.0
-                             "spans_gone": 0, "obsolete_returned": 0}              # 0.27.0
+                             "spans_gone": 0, "obsolete_returned": 0,              # 0.27.0
+                             "rejudge": 0}                                         # 0.31.0
     assert plan["source"]["files"] == ["doc.md"]
 
 
@@ -262,8 +263,8 @@ def test_kg_ground_declares_no_shell_and_plans_through_the_engine():
     assert "```bash" not in CMD
     flat = " ".join(CMD.split())
     assert "This command needs no shell and no file access." in flat
-    assert ('focus: "<the arguments line above, verbatim, less a leading --reexamine; empty if nothing was '
-            'typed>"') in CMD                                                     # 0.20.2
+    assert ('focus: "<the arguments line above, verbatim, less a leading --reexamine; empty if nothing was typed or '
+            'the line starts with --rejudge>"') in flat                           # 0.20.2; --rejudge, 0.31.0
     assert "reexamine: <true only when the line started with --reexamine>" in CMD
     assert 'configured_wave_size: "${user_config.extract_wave_size}"' in CMD
     assert "mcp__plugin_burgess_burgess__kg_ground_item(target_id:" in CMD

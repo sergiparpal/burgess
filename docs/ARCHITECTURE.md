@@ -16,7 +16,7 @@ One sentence resolves every design dispute: **embeddings measure dispersion, nev
 ## 1. Two layers, one boundary
 
 1. **Deterministic Python engine** — `scripts/kg_engine/`, exposed as the `burgess` MCP server
-   (47 tools, namespaced `mcp__plugin_burgess_burgess__*`). `server.py` (the `KGEngine` facade +
+   (48 tools, namespaced `mcp__plugin_burgess_burgess__*`). `server.py` (the `KGEngine` facade +
    FastMCP tool surface) is the trust boundary. The engine is **never installed**: it resolves via
    `PYTHONPATH=<plugin>/scripts` (see `.mcp.json`), so engine edits need no rebuild; the
    provisioned venv holds only dependencies.
@@ -300,7 +300,9 @@ waiting item was not judged against wakes it only when the file was found for it
 
 The adversarial contract says what refutes an idea: its own mechanism failing for its purpose, or the contrary of it. A limit or a refuted neighbour is recorded with `kg_record_attack`. A refutation writes the counter-edge and `kg_ground(failed, refuted_by)` on the pin, which the engine always holds (`_hold_refutation`). A second grounder confirms it from the plan's `confirm` batch: a `failed` is permanent, so the attacker alone never decides it. A pin is never a hub, so through 0.24.7 no idea was ever attacked.
 
-**A grounding judged again (0.24.7).** A node a promotion grounded (`KGEngine._promoted`: a `grounding span:` paragraph or an unchecked citation in its body) can be judged again on request: `/burgess:kg-ground --reexamine <its id>` queues it (only with a focus), and its grounder gets `grounded_on`, the passage it rests on. The grounder contract says what grounds a node: its mechanism and what makes it this claim, never a neighbouring one (the mechanism for another purpose, a narrower version, one ingredient). A `[diverge]` pin found to rest on a neighbouring claim has its support withdrawn (`kg_ground(verdict="unverified")`, `_withdraw_support`): it goes back to unverified and hypothesized, audited, recorded unsupported, with its old support kept in the body as a `verdict (unverified): support withdrawn` paragraph. It is the one tool path that writes `unverified`, and only from `grounded`, so the reconciler's guard against erasing a failure (`_restore_erased_negative`) is untouched.
+**A grounding judged again (0.24.7).** A node a promotion grounded (`KGEngine._promoted`: a `grounding span:` paragraph or an unchecked citation in its body) can be judged again on request: `/burgess:kg-ground --reexamine <its id>` queues it (only with a focus), and its grounder gets `grounded_on`, the passage it rests on. The grounder contract says what grounds a node: its mechanism and what makes it this claim, never a neighbouring one (the mechanism for another purpose, a narrower version, one ingredient). A `[diverge]` pin found to rest on a neighbouring claim has its support withdrawn (`kg_ground(verdict="unverified")`, `_withdraw_support`): it goes back to unverified and hypothesized, audited, recorded unsupported, with its old support kept in the body as a `verdict (unverified): support withdrawn` paragraph. It and the withdrawal of a claim judged again on request (0.31.0, below) are the only tool paths that write `unverified`, both only from `grounded`, so the reconciler's guard against erasing a failure (`_restore_erased_negative`) is untouched.
+
+**A grounded claim judged again on request (0.31.0).** A verdict is given under the contract of its day, and the contract changes (0.29.5: a report of another work supports nothing; 0.29.6: what a cited result shows is a report). `kg_rejudge` records a request for grounded claims named by id, or grounded before a date (`before`, against `verdict_at`; more than `limit`, 20 by default, are sampled by a hash of the date and the id), in the grounder-request ledger (`type: "rejudge"`), each with the audit log's and the unsupported ledger's sizes. A claim qualifies when it is grounded, has a span of its own, was grounded by an agent and not by a person, its passage is still in its file, and nothing on it is held. `kg_ground_plan` queues each open request marked `rejudge`, after everything new, until a verdict answers it (`_open_rejudges`); `kg_ground_item` gives `rejudge` and leaves out the claim's notes, the reasons of its earlier verdict, and refuses `terms` for it. In `kg_ground` (`_rejudge_gate`), `grounded` re-confirms it (state, time and lead stay, 0.10.2); `rejected`, and `unverified` on an edge (`_withdraw_edge`: the withdrawal of its grounding, accepted only where `_recordable` says today's rules leave it waiting, a report of another work in a registered outside text or support only in sources the project does not accept), are held for a second grounder, as a pin's refutation is (0.25.0). The second grounder's same verdict applies it, its `grounded` declines it, and a rejection and a withdrawal together apply the withdrawal, the one of the two a new source undoes. A withdrawn claim is unverified with no verdict on it, keeps its provenance and its notes as history, is audited, and is recorded unsupported, so it waits for a source. A rejected or refuted claim is never judged again this way: negative memory is judged again only when its own file changes (0.14.4) or a new source bears on it (0.22.4).
 
 **Passages across languages (0.24.6).** Every excerpt `kg_ground_item` hands a grounder is chosen by the item's own
 words, so a source in another language matches it only through words both languages spell alike. Two views bridge
@@ -488,7 +490,7 @@ live compression node was already proposed over (at least half of the other memb
 already a node, in any state; `kg_generate` lists both in `compression_skipped`. On the field graph of
 2026-11-15 all four compression candidates were of these kinds.
 
-## 5. The MCP tool surface (47 tools)
+## 5. The MCP tool surface (48 tools)
 
 Full signatures and return shapes: `skills/burgess/references/tools.md`.
 
@@ -520,7 +522,7 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   `verdict_at`, when it entered its state, which a re-verdict that keeps the state keeps, 0.10.2; it leaves
   out a `[diverge]` pin recorded unsupported against the current sources and pin, 0.20.1, unless the record
   predates node evidence, 0.20.2; with `reexamine`, it also queues the rejected hypothesized nodes the focus
-  names, 0.20.2),
+  names, 0.20.2; and the grounded claims `kg_rejudge` asked to have judged again, marked `rejudge`, 0.31.0),
   `kg_ground_item` (one queued item's evidence: the edge, whether its span still verifies, its nodes
   and the excerpt of the source around the span, a long table's rows under its header, so a grounder
   reads no file; for an edge with no span, a proposal, the source sections where both its ends are
@@ -542,7 +544,7 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   view stays current (0.15.0): every projecting read re-renders each view that exists and is older than
   `graph.json` or was rendered by an older engine (0.15.1), unless the projection is degraded. A read never
   creates a view. An `inferred` edge is drawn lighter in any state (0.15.1).
-- **Write/ground (10):** `kg_write`, `kg_propose`, `kg_ground` (the verdict monopoly),
+- **Write/ground (11):** `kg_write`, `kg_propose`, `kg_ground` (the verdict monopoly),
   `kg_rename` (strict), `kg_merge` (deliberate merge; negative information sticky), `kg_operate`,
   `kg_record_attack` (0.10.0: an adversarial attack that wrote no counter-edge, with its falsifying
   question, so the plan stops offering that hub; it writes only the attack ledger and sets no state),
@@ -557,7 +559,10 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   state), `kg_record_unsupported` (0.20.1: a `[diverge]` pin a grounder judged and left `unverified` for want
   of support, with its note, keyed by the signatures of the sources and of the pin, so the ground plan leaves
   it out until either changes or a focus names it; it refuses anything but an unverified `[diverge]`-pinned
-  hypothesis, writes only the unsupported-pin ledger and sets no state).
+  hypothesis, writes only the unsupported-pin ledger and sets no state), `kg_rejudge` (0.31.0: a request to have
+  grounded claims judged again under the grounders' rules as they read now, named by id or grounded before a
+  date, sampled past `limit`; it writes only the grounder-request ledger and sets no state, and the plan queues
+  each claim marked `rejudge` until a verdict answers it, §3.4).
 - **Sources (4, 0.21.0 / 0.22.0):** `kg_source_add` (register an outside text: the engine fetches or reads it,
   copies it into `evidence/` with its level, role and marks, and `preview=true` shows what to propose a level
   from without writing; `build` also extracts it), `kg_source_list` (the registry, the notes with their levels,

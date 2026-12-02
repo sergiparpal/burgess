@@ -4524,3 +4524,102 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_same_wave_twins.py`, 33 tests (against main 31 fail, and 2 pass by design: a plan
   without `since` lists nothing, and the extractor's contract is unchanged), and `tests/test_kg_build_plan.py` (the
   command's allowed tools).
+
+
+## A grounded claim is judged again on request (2026-12-02)
+
+- **What it answers:** the design question «no command judges a grounded claim of the extractor again», under «Not
+  done» since 0.29.5 (the five phase-3 groundings) and 0.29.6 (its alternative (d), and the reviewed-papers
+  project's `confounded_by` edge). The user asked for it on 2026-12-02 («Sí, prepárala»), after it was recommended as
+  the first of the open items: the only one that bears on whether what the graph calls grounded is.
+- **What happened:**
+  - A verdict is given under the contract of its day, and the contract keeps changing: 0.29.0 added relations for an
+    effect, since 0.29.5 a passage that reports another work's finding supports nothing, and since 0.29.6 what a
+    cited result shows is a report. Each of those entries said its rules apply to new verdicts only, because nothing
+    judged a grounded claim again: `--reexamine` queues nodes (0.20.2, 0.24.7), and a grounded claim came back only
+    when its passage left its file (0.27.0).
+  - In the reviewed-papers field project seven groundings were known to rest on rules since replaced. Six would wait
+    for a source today: five claims grounded on related-work passages that only report the works they cite, and one
+    inference about what a cited result shows. The seventh is a `confounded_by` edge whose relation, by the pack's
+    definition, is wrong; its sibling, on the same node and relation, was rejected `wrong-relation` on 2026-11-30,
+    so one node carries opposite verdicts for one relation.
+  - Six of the seven could not be put right even by hand. Today's rules leave such a claim waiting for a source, and
+    the one verdict on offer for a grounded edge that no longer stands was `rejected`, permanent negative memory for
+    a claim no source contradicts. The withdrawal of a grounding (0.24.7) took nodes only.
+  - On 2026-11-09 the user had the notes project's 142 oldest groundings judged again by hand, under 0.10.2: a sample
+    of 20 changed 5, and 20 of the 142 changed in all.
+- **Decision:**
+  - `kg_rejudge`, a new tool (the 48th), records a request for each claim named by edge id, or for every claim
+    grounded before a date (`before`, against `verdict_at`). More than `limit` of those (20, the size of the user's
+    sample of 2026-11-09, unless given; `all` for every one) are sampled by a hash of the date and the id, so the same
+    date draws the same sample, and `candidates` counts them all. A claim qualifies when it is grounded, has a span
+    of its own, was grounded by an agent and not by a person, its passage is still in its file (one whose passage
+    left is judged as such already), and no verdict on it is held. Each request is a `rejudge` record in the
+    grounder-request ledger, with the grounding audit log's and the unsupported ledger's sizes, so any verdict after
+    it answers it (`_open_rejudges`), and a pass that did not finish leaves it for the next one.
+  - `kg_ground_plan` queues each open request after everything new, marked `rejudge` (`queue.rejudge`).
+    `kg_ground_item` gives `rejudge` (when the claim was grounded and when it was asked for, and the rule) and leaves
+    out the claim's notes, which hold the reasons of its earlier verdict and would anchor its grounder; it refuses
+    `terms` for it, since the claim is judged on its own span.
+  - `kg_ground` (`_rejudge_gate`): `grounded` re-confirms it, keeping its state, its time and its lead (0.10.2).
+    `rejected`, and `unverified` on an edge (the withdrawal of its grounding, `_withdraw_edge`), are held for a
+    second grounder, as a refutation of a pin is (0.25.0): each overturns a verdict another grounder gave. The
+    withdrawal is accepted only where today's rules leave the claim waiting, the lanes `kg_record_unsupported`
+    records (`_recordable`: a report of another work in a registered outside text, a note `reported: <the work>`, or
+    support only in sources the project does not accept), else `withdraw-not-waiting`; on an edge under no request,
+    `withdraw-not-allowed`. The second grounder's same verdict applies it, and its `grounded` declines it. When one
+    rejects and the other withdraws, the withdrawal applies: both found that the grounding does not stand, and of
+    the two only a withdrawal is undone by a new source. A withdrawn claim is unverified with no verdict on it, keeps
+    its provenance and its earlier notes as history, is audited (`grounded` → `unverified`, which the reconciler
+    accepts as it does the 0.24.7 path), and is recorded unsupported, so it waits for a source and
+    `/burgess:kg-sources find` lists it. Every outcome adds a `judged again on request (0.31.0)` segment to the notes.
+  - `/burgess:kg-ground --rejudge <edge ids>`, or `--rejudge before=<YYYY-MM-DD> [all]`, calls `kg_rejudge`, tells
+    the user what it took and why it skipped the rest, and runs the pass; the report lists every claim judged again
+    with what became of it. The report's line on groundings to check (0.29.7) now adds that `--rejudge <its id>` has
+    one judged again. The grounder's contract has a section for the claim and one for the second grounder's
+    `confirm` with `rejudge: true`.
+- **Rejected alternatives:**
+  - (a) *Judge again by hand, as on 2026-11-09:* a grounder given the ids can re-confirm or reject, but six of the
+    seven known cases need the claim to wait, which no verdict gave an edge, and the reasons of the earlier verdict,
+    in the notes its view showed, would anchor the grounder.
+  - (b) *Judge every grounding again after each contract release:* a grounder per twelve grounded claims on every
+    release, most of them re-confirmed. The user decides when the rules moved enough to look, and a sample says how
+    far to go.
+  - (c) *Reject instead of withdrawing:* a rejection says no source states the claim and bars it unless its own file
+    changes (0.14.4). A claim that waits for the work it reports is not that.
+  - (d) *Apply the first grounder's verdict at once:* one grounder's reading would undo another's. Grounders split on
+    the same passage in the field (0.29.5, 0.29.6), and a rejection is permanent. The second grounder costs one
+    launch per overturned verdict.
+  - (e) *Show the earlier verdict's notes:* the anchoring 0.24.6 keeps from a confirming grounder.
+  - (f) *Judge rejected claims again too:* a rejection is negative memory, judged again only when its own file
+    changes (0.14.4) or a new source bears on it (0.22.4). Making it revisable on request is a separate decision; a
+    rejected claim is skipped (`not-grounded`).
+  - (g) *Let `--reexamine` take edges:* its focus keeps items by node words, so it would queue every grounded claim
+    of a node. A re-judge names claims, or a date.
+- **Live check** (2026-12-02, WSL, Claude Code 2.1.316, Opus 5.5, this branch as `--plugin-dir`, a throwaway copy of
+  the reviewed-papers project, auto mode, Write and Edit refused): a headless `/burgess:kg-ground --rejudge` over
+  nine grounded claims, with what each should become declared before the run: the six known to rest on replaced
+  rules, the `confounded_by` edge, and two of the survey's own arguments as controls. `kg_rejudge` took all nine.
+  One grounder judged them: four grounded again at once, five held. The next probe listed the five marked
+  `confirm`, and a new grounder confirmed all five.
+  - Four groundings withdrawn as reports (Peng et al., Sun et al., BEACon-TD, METR), each recorded `reported:` and
+    listed by `kg_source_find`, as declared.
+  - One rejected `wrong-relation`: a passage giving acceptance rate as «a significant predictor» of perceived
+    productivity states no proxy (`approximates`). It was declared a withdrawal: the passage does report a cited
+    work, but it states no `approximates` edge whoever wrote it.
+  - CORE grounded again, as the paper's account of how a cited method is built, and the `confounded_by` edge
+    grounded again on the survey's own sentence (service updates and undisclosed settings among the causes it
+    names), both declared gray. By my reading the second is still a wrong relation; it stands, and its sibling on
+    the same node stays rejected.
+  - Both controls grounded again. Re-confirmations kept their `verdict_at`; no request or hold was left open.
+  - $1.64, 155 s, 12 turns, no permission denial. Two lines of the command were fixed after it: Stage 0 passed the
+    `--rejudge` line to `kg_context` as its query, and the report called the waiting count «pinned ideas» though it
+    counts claims too.
+- **Not done:** still open, a passing TLS failure (`truststore`). Not judged again this way: a rejected or refuted
+  claim (alternative (f)), a person's verdict, a promotion grounded on an unchecked citation (it has no span), and
+  nodes, whose promotions `--reexamine` already covers (0.24.7).
+- **Pinned in:** `tests/test_feat_rejudge.py`, 23 tests (against main all 23 fail); updated pins in
+  `tests/test_feat_withdraw_support.py` (an edge's withdrawal), `tests/test_fix_grounder_hypothesis_rationale.py` (the
+  report's line), `tests/test_kg_ground_plan.py` (the queue's counts, the focus after `--rejudge`),
+  `tests/test_fix_ground_unsupported_pins.py` (what waits), `tests/fusion/test_diverge_surface.py` and
+  `tests/test_fix_eval_iterations_and_tool_count.py` (48 tools).

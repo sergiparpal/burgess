@@ -145,10 +145,12 @@ def test_the_references_say_it():
 
 
 def test_kg_ground_never_offers_reexamine_for_a_grounded_edge():
+    # 0.31.0: a grounded edge is judged again on request too (`--rejudge`), and the report says how
     assert ("Never offer `--reexamine` to have a grounded edge judged again (0.29.7): it queues nodes only, the "
             "rejected hypothesized nodes and, with a focus, the grounded nodes a promotion grounded. A grounded edge "
-            "is judged again only when its passage leaves its file (0.27.0), so of any grounding you list for the "
-            "user to check, say that its verdict stands.") in GROUND_CMD
+            "is judged again when its passage leaves its file (0.27.0), or when the user asks for it (0.31.0): of any "
+            "grounding you list for the user to check, say that its verdict stands, and that "
+            "`/burgess:kg-ground --rejudge <its id>` has it judged again.") in GROUND_CMD
 
 
 NOTES = ("## Choir\n\nSingers who cannot hear the others drift off pitch, so we expect a ring arrangement to keep the "

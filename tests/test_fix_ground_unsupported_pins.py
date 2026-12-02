@@ -213,7 +213,9 @@ def test_the_command_tells_the_grounder_and_reports_what_waits():
     assert ("[diverge]-pinned item without support stays unverified, and you record it with "
             "mcp__plugin_burgess_burgess__kg_record_unsupported(target_id, kind, note)") in text
     assert "drops out of the plan once the grounder records it with `kg_record_unsupported`" in text
-    assert "When `queue.unsupported_waiting` is not 0, say in either case that that many pinned ideas wait" in text
+    # 0.31.0: the count holds claims too (a report, a level below the required one, a grounding withdrawn)
+    assert "When `queue.unsupported_waiting` is not 0, say in either case that that many items wait" in text
+    assert "(pinned ideas, and claims whose only statement is a report of another work" in text
 
 
 def test_the_tool_reference_documents_it():

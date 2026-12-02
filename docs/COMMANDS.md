@@ -49,7 +49,7 @@ that path, so a path with spaces works with or without quotes. `/burgess:kg-view
 
 *Whole-string.* `/burgess:kg-query`, `/burgess:kg-ground` and `/burgess:kg-diverge` consume everything you type as one
 string. For `/burgess:kg-query` that string is your question; for `/burgess:kg-ground` it is a focus
-filter; for `/burgess:kg-diverge` it is your brief, and the optional `domain-template` and `reach` are
+filter, unless it starts with `--rejudge` and names the claims to judge again; for `/burgess:kg-diverge` it is your brief, and the optional `domain-template` and `reach` are
 *recognized within* that string rather than parsed out of fixed slots — so `wild` at the end of the
 brief and "go wild with this" both work.
 
@@ -419,6 +419,8 @@ retryable; `truncated-payload` or `schema-invalid` is a *transport* error and is
 
 ```
 /burgess:kg-ground [--reexamine] [query-or-node-filter]
+/burgess:kg-ground --rejudge <edge-ids>
+/burgess:kg-ground --rejudge before=<YYYY-MM-DD> [all]
 ```
 
 **What it does.** Drains the grounding queue — and this is the **only command in Burgess that can
@@ -460,6 +462,18 @@ rejected proposed nodes the focus names, all of them with no focus, and judges t
 your sources (0.20.2). A node rejected before 0.20.2 was judged without them. For example,
 `/burgess:kg-ground --reexamine cliche` judges the rejected clichés again.
 
+**`--rejudge` judges grounded claims again** (0.31.0). Every verdict is given under the rules of its day, and
+the rules change: since 0.29.5 a passage that only reports another work's finding supports nothing, and since
+0.29.6 what a cited result shows waits for that work. Through 0.30.0 a grounded claim was judged again only when its
+sentence left its file. `/burgess:kg-ground --rejudge` followed by edge ids has those claims judged again;
+`--rejudge before=2026-11-29` has the claims grounded before that day judged again, 20 of them (the same 20 for the
+same day) unless you add `all`. A claim a person grounded, or whose sentence left its file, is skipped, and the
+command says why. Its grounder sees it without the reasons given for its earlier verdict, and grounds it again,
+rejects it, or, when today's rules leave it waiting for a source, takes its grounding back, so that it waits like a
+new claim instead of being rejected for good. A rejection or a taken-back grounding waits for a second grounder in
+the same pass, which confirms it or grounds the claim again. Rejected and refuted claims are not judged again this
+way.
+
 A proposed node comes in one batch with the proposals that touch it, such as a compression with its star,
 so one grounder judges them together. Once a proposed node is rejected, no proposal into it is grounded.
 On 2026-11-15 two grounders running in parallel rejected a compression and grounded an edge into it in the
@@ -492,6 +506,7 @@ Run it after every `/burgess:kg-build`, `/burgess:kg-generate` and `/burgess:kg-
 | Argument | Required | Accepted values | Default |
 | --- | --- | --- | --- |
 | `query-or-node-filter` | No | Free text — a topic or node name | the whole backlog |
+| `--rejudge` | No | Edge ids, or `before=<YYYY-MM-DD>` with an optional `all` (0.31.0) | nothing is judged again |
 
 ### `query-or-node-filter` — what it does
 
@@ -528,6 +543,19 @@ Ground the fresh output of a generation pass:
 ```text
 /burgess:kg-generate
 /burgess:kg-ground
+```
+
+Judge two grounded claims again under today's rules:
+
+```text
+/burgess:kg-ground --rejudge e_cold-water__decreases__resting-heart-rate e_quiet-room__grounds__careful-verdicts
+```
+
+Judge again a sample of the claims grounded before a release, then all of them if several changed:
+
+```text
+/burgess:kg-ground --rejudge before=2026-11-29
+/burgess:kg-ground --rejudge before=2026-11-29 all
 ```
 
 ### What the verdicts mean
@@ -1341,7 +1369,7 @@ measured on two field runs. That cost is why the judge is opt-in.
 
 ## Behind the commands
 
-The ten slash commands are a thin language layer over **47 MCP tools** exposed by the `burgess`
+The ten slash commands are a thin language layer over **48 MCP tools** exposed by the `burgess`
 server — the trust boundary where LLM work stops and the deterministic engine begins. Those tools
 have **no slash**. Just ask for them in plain words:
 

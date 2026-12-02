@@ -120,7 +120,9 @@ def test_a_withdrawn_pin_can_be_grounded_again_later(eng):
 
 def test_what_cannot_be_withdrawn(eng):
     assert eng.kg_ground(PIN, "unverified", kind="node")["error"] == "withdraw-needs-note"
-    assert eng.kg_ground(PIN, "unverified", kind="edge", note=LACKS)["error"] == "withdraw-node-only"
+    # since 0.31.0 an edge's grounding is withdrawn only on a re-judge (tests/test_feat_rejudge.py); this id is a
+    # node's, so no edge answers it
+    assert eng.kg_ground(PIN, "unverified", kind="edge", note=LACKS)["error"] == "edge not found"
     eng.canon.write_nodes([Node(id="cliche-b-o1", label="An obvious answer", node_type="claim",
                                 provenance=Provenance.HYPOTHESIZED, body="An obvious answer.\n\n[cliche] b o1")],
                           message="cliche")
