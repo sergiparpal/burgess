@@ -745,7 +745,10 @@ plans every section recorded with no edge again: a section that held nothing wri
 new type. 0.8.0 added `enables` this way, and 0.29.0 the two signed effect relations `increases` and
 `decreases`, whose sign is in the name, so the canon format did not change. An expectation states no effect, and
 the reason a text gives for its own hypothesis is `grounds` to that hypothesis (0.29.7): the line is drawn in the
-relation table the extractor, the grounder and the annotator share.
+relation table the extractor, the grounder and the annotator share. An attack does not have to refute: a limit
+the source sets against a claim is `attacked_by`, the case its TAIL, even where the claim still holds elsewhere.
+The annotators have read an attack this way since 0.29.1 and the grounders since 0.31.1, in one rule each of
+their contracts holds after the shared table, so the extractor's reading is unchanged.
 `python -m kg_engine.pack validate pack/pack.yaml [source]` checks the contract and, with a
 source, coverage in both directions (did the pack capture the source's defined terms; is the
 glossary grounded in the source). Schema detail: `skills/burgess/references/pack-schema.md`;

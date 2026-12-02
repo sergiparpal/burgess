@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.31.1 — 2026-12-02
+
+One rule for the grounders, from the first field use of `/burgess:kg-ground --rejudge before=`: an attack does not
+have to refute. The annotators have read an attack this way since 0.29.1.
+
+### Fixed
+
+- **A limit the source sets against a claim is an attack, for the grounders too.**
+  - Since 0.29.1 the annotators who measure the extractor read `attacked_by` this way: it holds when the passage
+    sets a more specific case, condition or claim against the claim, a caveat that limits it among them, even
+    though the claim still holds elsewhere. The grounders had grounded such counter-edges, and the adversarial
+    grounder's instructions let a counter-edge challenge a claim without refuting it. But the rule went into the
+    annotators' instructions only. The grounders kept the relation table alone, whose worked example says that a
+    more specific claim «defeats» a vaguer one.
+  - In the first sampled `--rejudge` in the field (2026-12-02, on the notes project: 20 of its 198 grounded claims),
+    19 stood and one counter-edge drawn from a caveat was rejected. The first grounder held that its passage names
+    something narrower than the claim's node; the second confirmed the rejection because the passage «does not say»
+    that the attacker defeats the claim. A rejection is kept for good, and no command judges a rejected claim
+    again.
+  - Now the grounders' instructions hold the annotators' rule in the same words: such an edge is grounded, since
+    whether the attacker defeats or refutes the claim is not what `attacked_by` asserts. It is still rejected as
+    the wrong relation when the passage relates the two another way (the attacker supports the claim, explains it,
+    or is a part of it), and each end must still be the concept its passage names.
+- **Checked live** in WSL, with two independent passes over two copies of the notes project as it stood before
+  the field pass. Nine claims, with the outcome each should get declared before the run:
+  - The field case was grounded in both passes. In one, its first grounder rejected it again as naming something
+    narrower than the node, and a second grounder declined that, reading the caveat as a limit set against the
+    mechanism. No grounder rejected it for not defeating the claim.
+  - Six counter-edges built on limits the notes state were grounded again in both passes.
+  - Two new edges written as attacks were rejected as the wrong relation in both passes, each with the edge its
+    passage does state. One rests on a passage that supports the claim, the other on a threat the passage says
+    the mechanism resolves.
+  - The passes agreed on all nine claims, and all eighteen outcomes were as declared. No tool call failed and no
+    permission was refused.
+
+### Not changed
+
+- **What the extractor writes.** The rule sits after the relation table that the extractor, the grounder and the
+  annotator share, not in it, so the extractor reads what it read before.
+- **Verdicts already given.** The rule applies to the verdicts given from now on, the claims judged again with
+  `/burgess:kg-ground --rejudge` among them. A rejected claim, the field case included, is judged again only when
+  its own file changes or a new source bears on it.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.31.0 — 2026-12-02
 
 `/burgess:kg-ground --rejudge` judges grounded claims again under the grounders' rules as they read now. The rules

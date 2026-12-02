@@ -4623,3 +4623,71 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   report's line), `tests/test_kg_ground_plan.py` (the queue's counts, the focus after `--rejudge`),
   `tests/test_fix_ground_unsupported_pins.py` (what waits), `tests/fusion/test_diverge_surface.py` and
   `tests/test_fix_eval_iterations_and_tool_count.py` (48 tools).
+
+## The grounders read an attack as the annotators do: it does not have to refute (2026-12-02)
+
+- **What it answers:** the first field use of `--rejudge before=` (0.31.0), on the notes project on 2026-12-02: 20
+  of its 198 groundings, sampled, judged again under today's rules. 19 stood. One counter-edge drawn from a caveat
+  was rejected, and the second grounder confirmed the rejection on a reading of `attacked_by` that 0.29.1 had
+  ruled out for the annotators. The user asked for the rule the same day («Sí, prepárala»).
+- **What happened:**
+  - 0.29.1 (Decision 2) settled what `attacked_by` asserts for the annotators who measure the extractor: it holds
+    when the span sets a more specific case, condition or claim against the HEAD, a caveat that limits it among
+    them, even though the HEAD still holds elsewhere. The grounders had grounded such counter-edges in both
+    end-to-end runs, and the adversarial grounder's contract lets a counter-edge challenge a claim without
+    refuting it (Step 2d). That entry left the shared block alone, «so the extractor and the grounders read
+    exactly what they read before»: the grounders' contract kept the table alone, whose worked example says that a
+    more specific claim «defeats» a vaguer one.
+  - The rejected counter-edge set an LLM judge against held-out scenarios, on the caveat that ends one company's
+    bullet («…, pero el juez reintroduce un punto débil medido»). An adversarial pass had written it on
+    2026-11-08; it was grounded that day and confirmed by the hand re-judge of 2026-11-09. Now the first grounder
+    rejected it `wrong-node`: the bullet names that company's scenarios, narrower than the node. The second
+    confirmed the rejection as `wrong-relation`: the span «does not say the LLM judge is a stronger or more
+    specific claim that defeats holdout scenarios … as a concept, which is what attacked_by asserts».
+  - The engine kept the first grounder's lead, as it does when the second names none (0.31.0), and the first
+    grounder's reason stays in the grounder-request ledger's hold record.
+  - A rejection is permanent, and no command judges a rejected claim again (0.31.0, alternative (f)).
+- **Decision:** the grounders' contract holds the annotators' rule, after the shared table and in the same words
+  where the two contracts share their vocabulary. `attacked_by` holds when the span sets a more specific case,
+  condition or claim against the HEAD, and a limit the source states is such an attack, the case its TAIL, even
+  though the HEAD still holds elsewhere. A grounder grounds such an edge: whether the TAIL defeats or refutes the
+  HEAD is not what `attacked_by` asserts, and never a reason to reject it. It is `wrong-relation` when the span
+  relates the two another way (the TAIL supports the HEAD, explains it, or is a part of it), and each end must
+  still be the concept its span names. The example is the annotators' made-up lawn.
+- **Rejected alternatives:**
+  - (a) *Put the rule in the shared relation-roles block:* it would change what the extractor reads, and so what it
+    writes. Whether the extractor misses attacks is another question, which no run has measured. The rule judges,
+    so it goes where the judges read it.
+  - (b) *Settle the field case by example* (a part of the HEAD that the span sets against it is an attack): the
+    example would be the field case itself, which primes its verdict (0.18.1), and the grounders' words would drift
+    from the annotators' again.
+  - (c) *Judge the field case again:* a rejected claim is negative memory (0.31.0, alternative (f)), and this rule
+    does not change that.
+  - (d) *Change the adversarial grounder's wording* («more-specific defeats vaguer»): it names the weapon an
+    attacker looks for, and its Step 2d keeps a challenge that refutes nothing.
+- **Live check** (2026-12-02, WSL, Claude Code 2.1.316, Opus 5.5, this branch as `--plugin-dir`, two throwaway
+  copies of the notes project as it stood before the field pass, auto mode, Write and Edit refused): two
+  independent headless passes of `/burgess:kg-ground --rejudge` over seven grounded counter-edges, with two new
+  edges written into each copy as an extractor would. What each of the nine should become was declared before the
+  run.
+  - The field case was grounded in both passes: in one at once; in the other its first grounder rejected it
+    `wrong-node` again (the bullet names one company's scenarios), and the second grounder declined the hold,
+    reading the «pero» as a limit set against the mechanism and the judge as no part of the concept. No grounder
+    rejected it for not defeating the claim. Both outcomes lie in the declared range (grounded, or rejected
+    `wrong-node`).
+  - Six counter-edges built on limits the notes state were grounded again in both passes: «pero no otros
+    atajos», «En contra:», «Se matiza … pero», a «Cómo falla» heading, «Se reconocen tres límites», and an
+    unpublished measure that the next sentence sets against its company. The last was declared gray; both passes
+    grounded it on its span and that sentence (0.29.5).
+  - The two new edges, written as attacks, were rejected `wrong-relation` in both passes, each with the edge its
+    passage does state as the lead: a figure the source gives as a claim's main support (`grounds`), and a threat
+    the passage says the mechanism resolves before its «pero» (`defends_against`). A «pero» in the passage did not
+    make either an attack.
+  - The passes agreed on all nine claims, and all eighteen outcomes were as declared. $1.58 and $1.20, about two
+    and a half minutes each, no permission denial, no tool error.
+- **Not done:** the field case stays rejected, though both live passes grounded it under this rule: a rejected
+  claim is not judged again (0.31.0, alternative (f)), and its first grounder's lead stays pending for
+  `/burgess:kg-build --leads`. The extractor's contract and the adversarial grounder's are unchanged. Still open:
+  a passing TLS failure (`truststore`).
+- **Pinned in:** `tests/test_fix_grounder_attack_rule.py`, 5 tests. Against main 4 fail; the fifth, which keeps the
+  rule out of the shared block and out of the extractor's contract, holds on main by design.
