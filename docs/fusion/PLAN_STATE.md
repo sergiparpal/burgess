@@ -16,6 +16,10 @@ Handoff note: **ALL STAGES DONE AND PUBLISHED.** The publishing steps were origi
 > resumed development; Sproutgraph remains unpublished. D5 stays retired — the build is over, so no
 > build-time rule applies — and I11 now asserts that each pinned SHA is *reachable* from its donor's
 > `HEAD`, not that the donor still sits at it. See `DECISIONS.md`.
+>
+> **Amended (2026-12-02).** No copy of Sproutgraph's pinned tree is kept outside Burgess any more: its pin is
+> retired, and I11 checks in its place Burgess's own commit `7bf43db`, which vendored that tree. See
+> `DECISIONS.md`.
 
 | Stage | Status | Commit(s) | Notes |
 |---|---|---|---|

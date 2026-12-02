@@ -19,6 +19,9 @@
 > plan is finished, the SHAs in `scripts/donor_pins.json` are the Stage-0 identity of the vendored code and
 > are never advanced, and I11 now asserts that each pin stays *reachable* from its donor's `HEAD` rather
 > than that the donor still sits at it (see the annotation at §2.2).
+>
+> **Amended (2026-12-02).** The Sproutgraph checkout is no longer kept, so its pin is retired and I11 checks
+> the Burgess commit that vendored its tree instead (see the annotation at §2.2).
 
 ---
 
@@ -73,6 +76,11 @@ Donors are consulted and copied from — **never altered**:
 > An *unreachable* pin is still a hard failure — that is the case where provenance really is lost.
 > The sibling checkouts were also renamed to lowercase (`../sproutgraph`, `../cambrian`) and the pins
 > updated to match.
+>
+> **Amended (2026-12-02).** No copy of Sproutgraph's pinned tree is kept outside Burgess any more, so its
+> pin is **retired** in `scripts/donor_pins.json`: in place of a donor checkout, the gate checks `7bf43db`,
+> the Burgess commit that vendored that tree, which must name the pin and stay reachable from Burgess's
+> `HEAD`. Cambrian's pin is checked as above. See `DECISIONS.md`.
 
 ### 2.3 Provenance pinning
 

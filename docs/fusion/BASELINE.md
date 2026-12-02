@@ -10,6 +10,10 @@ Both donors pinned at these SHAs for the whole build (Decision Rule D5: upstream
 > moved many commits past its pin; Sproutgraph is still unpublished. The SHAs below do not move — they are
 > the identity of the vendored code — and I11 now checks that each remains reachable from its donor's
 > `HEAD`. The baselines recorded here are Stage-0 facts and stand as written.
+>
+> **Amended (2026-12-02).** No copy of Sproutgraph's pinned tree is kept outside Burgess any more: its pin is
+> retired, and I11 checks in its place Burgess's own commit `7bf43db`, which vendored that tree. See
+> `DECISIONS.md`.
 
 ## Sproutgraph (convergence donor)
 

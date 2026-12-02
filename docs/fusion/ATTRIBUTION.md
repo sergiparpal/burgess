@@ -2,7 +2,7 @@
 
 Burgess is a fusion of two MIT-licensed donor plugins by the same author. Code was **copied** (vendored) at the pinned SHAs below, never moved or modified upstream.
 
-**Sproutgraph** has since been **retired and unpublished** by its author; Burgess is its continuation, and its pinned SHA resolves only against the local sibling checkout recorded in `scripts/donor_pins.json`. **Cambrian** was **republished** at [sergiparpal/cambrian](https://github.com/sergiparpal/cambrian) and has resumed development; its pinned SHA is still reachable from that repository's `HEAD`, so the claims in this file can be checked against the public tree with `git show a2adfa1`. Either way the MIT notices are retained below: the licence obligation survives the repositories, and the pinned SHAs — not the donors' current `HEAD`s — remain the identity of the vendored code.
+**Sproutgraph** has since been **retired and unpublished** by its author; Burgess is its continuation. No copy of its pinned tree is kept outside Burgess any more (2026-12-02), so `17c4066` resolves nowhere: what was copied at it is Burgess's own Stage 1 commit `7bf43db`, whose message and the Stage 1 table below list every adaptation, and the I11 gate checks that commit instead (`scripts/donor_pins.json`, `DECISIONS.md`). **Cambrian** was **republished** at [sergiparpal/cambrian](https://github.com/sergiparpal/cambrian) and has resumed development; its pinned SHA is still reachable from that repository's `HEAD`, so the claims in this file can be checked against the public tree with `git show a2adfa1`. Either way the MIT notices are retained below: the licence obligation survives the repositories, and the pinned SHAs — not the donors' current `HEAD`s — remain the identity of the vendored code.
 
 | Donor | Pinned SHA | License |
 |---|---|---|
@@ -11,7 +11,7 @@ Burgess is a fusion of two MIT-licensed donor plugins by the same author. Code w
 
 ## Ported areas
 
-### Stage 1 — Sproutgraph foundation (all from Sproutgraph @ `17c4066`, copied via `git archive`)
+### Stage 1 — Sproutgraph foundation (all from Sproutgraph @ `17c4066`, copied via `git archive` in Burgess commit `7bf43db`)
 
 | Burgess path | Donor path | Adaptations |
 |---|---|---|

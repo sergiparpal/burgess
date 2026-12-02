@@ -1,9 +1,10 @@
 {
-  "comment": "Stage-0 donor pins, enforced by invariant I11 (docs/fusion/FUSION_PLAN.md). The SHAs are permanent: they identify exactly the donor trees the fusion copied from, so every attribution claim in docs/fusion/ATTRIBUTION.md stays checkable with `git show <sha>`. Decision Rule D5 (upstream drift / re-sync) is retired, see docs/fusion/DECISIONS.md. The gate needs only `path` and `sha`. Updated 2026-07-29: the sibling checkouts were renamed to lowercase, and Cambrian was republished and has resumed development, so the gate now asserts that each pinned SHA is still reachable from the donor's HEAD rather than that HEAD still equals it — rationale in scripts/check_donors_clean.py.",
+  "comment": "Stage-0 donor pins, enforced by invariant I11 (docs/fusion/FUSION_PLAN.md). The SHAs are permanent: they identify exactly the donor trees the fusion copied from, so every attribution claim in docs/fusion/ATTRIBUTION.md stays checkable with `git show <sha>`. Decision Rule D5 (upstream drift / re-sync) is retired, see docs/fusion/DECISIONS.md. Updated 2026-07-29: the sibling checkouts were renamed to lowercase, and Cambrian was republished and has resumed development, so the gate now asserts that each pinned SHA is still reachable from the donor's HEAD rather than that HEAD still equals it — rationale in scripts/check_donors_clean.py. Updated 2026-12-02: no copy of Sproutgraph's pinned tree is kept outside Burgess any more, so its pin is retired: `retired` dates that, and `record` is the Burgess commit that vendored the pinned tree (Stage 1). The gate checks a retired pin's `record` in Burgess's own history instead of a donor checkout. A live pin needs `path` and `sha`; a retired one, `sha`, `retired` and `record`.",
   "donors": {
     "Sproutgraph": {
-      "path": "../sproutgraph",
-      "sha": "17c406632bb547a4abca3a824d9ffdc577e83891"
+      "sha": "17c406632bb547a4abca3a824d9ffdc577e83891",
+      "retired": "2026-12-02",
+      "record": "7bf43dbd58f23697d52f6f15e966f0fe24f12320"
     },
     "Cambrian": {
       "path": "../cambrian",
