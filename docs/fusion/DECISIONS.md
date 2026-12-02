@@ -4404,3 +4404,55 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   message does not name the pin, and with one off `HEAD`; a live and a retired pin passing together; and the real
   pins, whose record is checked on a full clone (a shallow one skips that part). The eighth, a live pin still
   needing its checkout, passes on main too: it pins what did not change.
+
+## The graph-vs-rag study stops without a verdict (2026-12-02)
+
+- **What it answers:** after run 4 (`EXPERIMENT.md`, "Run 4, on new prompts"), the user asked what was still open
+  and then what I would do. I recommended stopping the study and writing down why, and the user approved («Sí,
+  escríbelo»). I had advised stopping that morning too, since a new set of twelve prompts decides about one time in
+  five; the user chose a new sample then, and run 4 drew it.
+- **What the study found:** six judged runs since 0.13.0, five of them valid, all recorded in `EXPERIMENT.md`.
+  - **Graph vs no context, decided in every valid run:** graph ranked above control in 11 and 12 of 12 prompts on
+    the notes (runs 6 and 8), and in 11, 10 and 12 on the level-1 project (runs 1–3).
+  - **Graph vs rag, no verdict:** on the notes rag ranked above graph in 9 of 12 prompts, twice. On the level-1
+    project graph ranked above rag in 9, 8 and 8 of 12, three runs on one set of twelve prompts, so one sample.
+    Run 4's new set was not measured: its judge failed V3.
+  - The lexical reading gave no verdict on either corpus.
+- **Why stop:**
+  - **Power.** A pair is decided by a one-sided sign test at 5 % (`harness.sign_test_needed`), which on 12 prompts
+    means 10 wins. At the level-1 project's rate (8 or 9 of 12, 25 of 36 over runs 1–3), a new set of twelve
+    reaches 10 between 18 % and 24 % of the time, and 39 % even at run 1's 9 of 12. A sample with an 80 % chance of
+    a verdict needs 42 prompts at 25 of 36, 58 at 8 of 12 and 158 at 0.6: four or five runs of twelve if the rate
+    holds, fourteen if it is 0.6, at about $8 a run.
+  - **The controls, on one kind of prompt.** `judge.check_controls` asks a positive control for two or more of the
+    source's figures or names, from at least two documents. A prompt about one paper's own method then needs a
+    second document's fact that may not bear on it. In run 4 the controls of four of the five such prompts scored
+    3, on three of them for the fact from the second document, and V3 failed. Any new set with such prompts would
+    meet the rule again, and changing it changes the declared method, so it is done before a run.
+  - **One corpus at a time.** The two corpora read opposite ways, and they differ at once in language, kind of
+    text, graph and prompts. A verdict on the level-1 project would hold for that project alone.
+  - **Nothing waits on it.** No document claims that the graph answers better than rag, and no default or rule of
+    the plugin depends on the answer.
+- **Decision:**
+  - The study stops here, with no verdict on graph vs rag, and no further run is planned.
+  - `/burgess:kg-experiment` and its method stay as shipped: the arms, the judge, the controls' rules, the checks
+    and the thresholds. A run a user makes stays comparable with every run in `EXPERIMENT.md`.
+  - A study that reopens the question declares before its first run:
+    - its sample size, and whether and how runs pool (42 to 58 prompts at the rate seen so far);
+    - a positive-control rule for a prompt about one document's own method;
+    - how answer length is held equal or measured (in run 4 graph's answers averaged 94 words, rag's 79);
+    - its corpus.
+- **Rejected alternatives:**
+  - (a) *Another twelve new prompts on the level-1 project:* what run 4 was. At the rate seen it decides about one
+    time in five, and its one-paper prompts meet the same control rule.
+  - (b) *Change the control rule, then run twelve more:* the rule has to change before a judged run on such
+    prompts, but alone it leaves the power where it is.
+  - (c) *A declared sample of 42 to 58 prompts now:* the one design that could decide at the rate seen, for about
+    $30–40, and for one corpus. Kept as the way to reopen the question.
+  - (d) *Pool runs 1–4:* runs 1–3 measured one set of prompts three times, run 4's judge failed, and no pooling was
+    declared.
+  - (e) *A judge that searches the whole source before it scores novelty (a 2026-11-11 option), or a third
+    corpus:* each is a new study, with the same power problem.
+- **Not done:** the control rule and the rag arm's retrieval are unchanged. Still open elsewhere: a same-wave
+  duplicate concept is never offered for a merge, and a passing TLS failure (`truststore`).
+- **Pinned in:** nothing. No code, test or default changes.
