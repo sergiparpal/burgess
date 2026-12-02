@@ -486,6 +486,18 @@ TAIL possible is `enables`. A remedy the source adopts or recommends against a t
 the fatigue scores»). A bias of a figure is `confounded_by`.
 <!-- relation-roles:end -->
 
+**An attack does not have to refute (0.31.1).** `attacked_by` holds when the span sets a more specific case,
+condition or claim against the HEAD: a word turns it against the HEAD (*but*, *against*, «pero», «en contra», a
+caveat that limits it) or a header says so. A limit the source states is such an attack, the case its TAIL,
+even though the HEAD still holds elsewhere: «Watering every day keeps a lawn green, but in a heatwave it browns
+anyway» states `daily-watering attacked_by heatwave`. Ground such an edge: whether the TAIL defeats or refutes
+the HEAD is not what `attacked_by` asserts, and never a reason to reject it. It is `wrong-relation` when the span
+relates the two another way: the TAIL supports the HEAD, explains it, or is a part of it. Every other rule holds
+for an attack, and each end must still be the concept its span names (below). The annotators who measure the
+extractor label an attack by the same rule (0.29.1). (Through 0.31.0 only their contract said so. In the field,
+on 2026-12-02, a second grounder confirmed the rejection of a counter-edge drawn from a caveat because its span
+did not say that the TAIL defeats the HEAD.)
+
 **Tables.** A table row states a relation when the table's header says what each cell is: read the row under
 its header. `kg_ground_item` keeps the header and rule rows on top of an excerpt cut out of a long table, with
 a `…` line where it skipped rows. Under the header `| Mechanism | Covers | Mode |`, the row

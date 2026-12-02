@@ -335,6 +335,8 @@ Anything outside these lists QUARANTINES as undeclared-type (§3). Use these in 
   `approximates`, `defends_against`, `projects`, `survives`, `enables`, `increases`, `decreases`
 - An expectation states no effect, so no `increases` or `decreases` edge rests on it; the reason a text gives for
   its own hypothesis is `grounds` to that hypothesis (0.29.7).
+- An attack does not have to refute: a limit the source sets against a claim is `attacked_by`, the case its TAIL
+  (the annotators since 0.29.1, the grounders since 0.31.1).
 
 ---
 
