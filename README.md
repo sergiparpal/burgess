@@ -221,7 +221,7 @@ The full [command manual](docs/COMMANDS.md) documents every argument and worked 
 | Command | What it does | The detail in brackets |
 | --- | --- | --- |
 | `/burgess:kg-build [--leads] [subset] [wave_size]` | Extract a span-anchored graph from the configured source, one section per extractor | *Optional:* `--leads`, to write the leads `/burgess:kg-ground` recorded instead; a file, folder or glob inside the configured source, to build only that part; concurrent sections per wave |
-| `/burgess:kg-ground [--reexamine] [query-or-node-filter]` | Drain the grounding queue, challenge hubs, and assign verdicts through the sole verdict path | *Optional:* limit the run to one topic or node area; `--reexamine` also judges again the rejected proposed nodes it names |
+| `/burgess:kg-ground [--reexamine] [query-or-node-filter]` | Drain the grounding queue, challenge hubs, and assign verdicts through the sole verdict path | *Optional:* limit the run to one topic or node area; `--reexamine` also judges again the rejected proposed nodes it names; `--rejudge <edge ids>` or `--rejudge before=<date>` judges grounded claims again under today's rules (0.31.0) |
 | `/burgess:kg-query <question>` | Answer from the grounded graph, with provenance and falsification counters attached | **Required:** your question |
 | `/burgess:kg-view [html\|report\|all]` | Render the offline `graph.html` + `GRAPH_REPORT.md`, which then stay current; read-only — it never changes the graph | *Optional:* which artifact to render (defaults to both) |
 | `/burgess:kg-generate [mechanism-set] [k]` | Propose unverified candidates from graph structure | *Optional:* `default`, `all`, or one of seven mechanisms; number of candidates |
@@ -242,7 +242,7 @@ Remember: the status check (`kg_ping`) and the other behind-the-scenes MCP tools
 5. **Session-ephemeral archives** — MAP-Elites archives never persist across sessions; only pins, discards, comparisons and session metadata do (project-local, git-friendly, under `.kg/diverge/`). The knowledge graph is the durable archive.
 6. **Unified negative memory** — human discards and grounding failures live in one semantic store; neither generation path ever re-proposes from it.
 
-The knowledge-graph spine: canon = one human-editable Markdown file per node (git-mergeable, semantic merge driver); derived = regenerable NetworkX/SQLite projections; MCP server (`burgess`, 47 tools) is the trust boundary; eight subagents (extractor, grounder, adversarial-grounder, generator, annotator, evaluator, judge, scout) do the language work; the engine stays deterministic.
+The knowledge-graph spine: canon = one human-editable Markdown file per node (git-mergeable, semantic merge driver); derived = regenerable NetworkX/SQLite projections; MCP server (`burgess`, 48 tools) is the trust boundary; eight subagents (extractor, grounder, adversarial-grounder, generator, annotator, evaluator, judge, scout) do the language work; the engine stays deterministic.
 
 Those six are the load-bearing ones; the suite enforces eleven (`I1`–`I11`). The full, self-contained architecture reference — module map, data model, write-boundary contract, tool surface, divergence internals and constants, runtime and environment, and the invariants in full — is [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -259,7 +259,7 @@ In the spirit of both donors, honestly:
 ## Tests
 
 <!-- test-count:begin -->
-The suite currently reports: **2960 passed, 3 skipped** (`uv run --extra dev pytest tests/`).
+The suite currently reports: **2983 passed, 3 skipped** (`uv run --extra dev pytest tests/`).
 <!-- test-count:end -->
 
 This line is generated from pytest output, never hand-written. Run it yourself:

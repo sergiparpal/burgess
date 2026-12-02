@@ -1504,12 +1504,25 @@ class KGEngine:
           level cannot fail a higher one (`failed-by-lower-level`). The id is appended to the notes as
           `refuted by: <id>`.
         - a `support_note` promotion is recorded as `citation (unchecked): <note>`: the engine cannot check
-          it. Registering the source and citing its span is how such support becomes checkable."""
+          it. Registering the source and citing its span is how such support becomes checkable.
+
+        **A grounded claim judged again on request (0.31.0, `kg_rejudge`, `_rejudge_gate`).** An edge the user asked
+        to have judged again takes the verdict today's rules give it. `grounded` re-confirms it, as any
+        re-confirmation does: its state, its verdict time and its lead stay. `rejected`, and `unverified` with a note
+        when today's rules would leave it waiting for a source (`_withdraw_edge`), are held for a second grounder,
+        because they overturn a verdict another grounder gave: nothing changes but the hold. The second grounder's
+        same verdict applies it; its `grounded` declines it, and the grounding stands. When the two overturn it
+        differently, one rejecting and one withdrawing, the withdrawal applies: both found that the grounding does
+        not stand, and of the two only a withdrawal is undone by a new source. Each outcome adds a `judged again on
+        request (0.31.0)` segment to the notes."""
         # Strip/normalize inputs like kg_rename/kg_merge do, so a stray-whitespace verdict (" grounded ")
         # isn't mis-classified as invalid and a stray-whitespace `kind` is canonicalized before dispatch.
         verdict = verdict.strip().lower()
         if verdict == EpistemicState.UNVERIFIED.value:
-            # not a verdict state: the withdrawal of a pin's grounding (0.24.7), with its own narrow gate
+            # not a verdict state: the withdrawal of a grounding, with its own narrow gate: a pin's (0.24.7), or a
+            # claim's judged again on request (0.31.0)
+            if (kind or "").strip() == "edge":
+                return self._withdraw_edge(target_id, note, by)
             return self._withdraw_support(target_id, kind, note, by)
         if verdict not in VALID_VERDICTS:
             return {"ok": False, "error": f"invalid verdict {verdict!r}"}
@@ -1537,6 +1550,7 @@ class KGEngine:
         promoted_to = None
         withdrawn = None   # the lead this verdict withdraws (0.11.1): edge verdicts only
         confirming = None  # the held verdict this one confirms (0.24.6), or None
+        rejudged = None    # what a claim judged again on request makes of this verdict (0.31.0): edge verdicts only
         reanchor, moved_from = None, ""   # a gone claim's new passage and its old file (0.27.0): edge verdicts only
         from .groundplan import item_signature
         # Lease-first read-modify-write; the full rationale (F17/L5, server-3,
@@ -1692,11 +1706,32 @@ class KGEngine:
                     promoted_to, err = self._promote_hypothesis(edge, support_span, support_note)
                     if err:
                         return {"ok": False, **err} if isinstance(err, dict) else {"ok": False, "error": err}
+                # A grounded claim judged again on request (0.31.0): a verdict that overturns it is held for a second
+                # grounder, decided after every check above and before any state change.
+                rejudged = self._rejudge_gate(edge, sig_before, state, note, " ".join(triple) if triple else "")
+                rejudge_line = ""
+                if rejudged is not None:
+                    if rejudged.get("held") or rejudged.get("ok") is False:
+                        return rejudged
+                    if "withdraw" in rejudged:
+                        # a held withdrawal answered with a rejection: the withdrawal applies (`_rejudge_gate`)
+                        return self._apply_edge_withdrawal(node, edge, note, rejudged["record_note"],
+                                                           rejudged["line"], by)
+                    rejudge_line = rejudged.get("line", "")
+                    if "confirming" in rejudged:
+                        # the second grounder confirms a held rejection; the first one's lead stands when it names none
+                        held_lead = rejudged["confirming"].get("lead") or ""
+                        if not triple and held_lead and self.pack is not None:
+                            from .groundplan import parse_lead
+                            parsed, problem = parse_lead(held_lead, self.pack.edge_types)
+                            triple = parsed if not problem and parsed and edge_id(*parsed) != edge.id else None
                 # held for a second grounder when the support came after the item's own search (0.24.6)
                 gate = self._hold_or_confirm("edge", edge.id, sig_before, state, support_span, support_note, note)
                 if gate is not None and "confirming" not in gate:
                     return gate
                 confirming = gate.get("confirming") if gate else None
+                if rejudged is not None and "confirming" in rejudged:
+                    confirming = rejudged["confirming"]
                 frm = edge.epistemic_state.value
                 # A lead belongs to the rejection that recorded it (0.11.1). A verdict that changes the
                 # state and records no lead of its own withdraws the lead the notes hold, so an overturned
@@ -1730,8 +1765,10 @@ class KGEngine:
                     edge.notes = self._append_note(edge.notes, REFUTED_BY_MARK + refuted_by.strip())
                 if corroboration:
                     edge.notes = self._append_note(edge.notes, support_segment(*corroboration))
-                if confirming:
+                if confirming and not confirming.get("rejudge"):
                     edge.notes = self._append_note(edge.notes, self._confirmation_line(confirming))
+                if rejudge_line:
+                    edge.notes = self._append_note(edge.notes, rejudge_line)
                 if triple:
                     from .groundplan import LEAD_MARK
                     edge.notes = self._append_note(edge.notes, LEAD_MARK + " ".join(triple))
@@ -1782,6 +1819,9 @@ class KGEngine:
                 # a verdict held for a second grounder, confirmed by this one (0.24.6)
                 out["confirmed"] = True
                 out["search_terms"] = confirming.get("terms") or []
+            if kind == "edge" and rejudged is not None:
+                # a grounded claim judged again on request (0.31.0): grounded again, declined, or rejected
+                out["rejudge"] = rejudged.get("outcome")
             return out
         finally:
             self.canon.release_lock()
@@ -1985,6 +2025,338 @@ class KGEngine:
         except OSError as e:
             return None, self._scrub_error(f"record not written: {e}")
         return at, None
+
+    # ---- a grounded claim judged again on request (0.31.0) -------------------------------------------------
+
+    # How many of the claims grounded before a date one request judges again, unless the user asks for all of them:
+    # the size of the sample the user drew on 2026-11-09, when 20 claims were judged again first and the rest only
+    # because several of the 20 changed.
+    REJUDGE_SAMPLE = 20
+    REJUDGE_MARK = "judged again on request (0.31.0): "
+    _REJUDGE_WITHDRAWN = "grounding withdrawn, confirmed by a second grounder; it waits for a source"
+    _REJUDGE_CROSSED = ("grounding withdrawn: one grounder would reject it and the other withdraw it, and of the two "
+                        "only a withdrawal is undone by a new source; it waits for a source")
+
+    def kg_rejudge(self, edges: "list[str] | str | None" = None, before: str = "",
+                   limit: "int | str | None" = None) -> dict:
+        """Ask for grounded claims to be judged again under the grounders' rules as they read now (0.31.0).
+
+        A verdict is given under the contract of its day, and the rules keep changing: a passage that only reports
+        another work's finding supports nothing since 0.29.5, a cited result waits for its own work since 0.29.6,
+        and the relation table has moved more than once. Through 0.30.0 nothing judged a grounded claim again unless
+        its passage left its file (0.27.0): `--reexamine` brought back nodes only, and for a claim that today's rules
+        would leave waiting for a source the only verdict on offer was `rejected`, permanent negative memory for a
+        claim no source contradicts. On 2026-11-09, when the user had the notes project's 142 oldest groundings
+        judged again by hand, 20 changed; in the reviewed-papers project, seven groundings were known to rest on
+        rules since replaced.
+
+        `edges` names the claims (edge ids, a list or a string split on spaces and commas). `before` takes a date
+        (YYYY-MM-DD, or an ISO time, UTC) instead: every claim grounded before it, judged by `verdict_at`. More than
+        `limit` of those (`REJUDGE_SAMPLE`, 20, unless given; 0 or `all` for every one) are sampled: the first
+        `limit` by a hash of the date and the id, so the same request draws the same sample, and the answer counts
+        the `candidates`. A claim qualifies when it is grounded, has a span of its own, was grounded by an agent
+        and not by a person, its passage is still in its file (a claim whose passage left it is judged again by
+        0.27.0 already), and no verdict on it is held for a second grounder. Each one is recorded in the
+        grounder-request ledger (`canon.GROUND_REQUESTS`) as an open request; the others are listed in `skipped`
+        (or counted in `not_eligible` for a date) with the reason, and a claim already asked for in
+        `already_open`.
+
+        An open request queues the claim in `kg_ground_plan`, marked `rejudge`, until a verdict answers it
+        (`_open_rejudges`). Its grounder sees it without the reasons of its earlier verdict (`_rejudge_view`), and
+        a verdict that overturns it is held for a second grounder (`_rejudge_gate`). Writes only the ledger: no
+        node, edge or verdict changes."""
+        from .groundaudit import read_audit_index
+        from .groundplan import item_signature
+        named = re.split(r"[\s,]+", edges) if isinstance(edges, str) else list(edges or [])
+        named = [str(x).strip() for x in named if str(x).strip()]
+        before = (before or "").strip()
+        if named and before:
+            return {"ok": False, "error": "name the claims or give `before`, not both"}
+        if not named and not before:
+            return {"ok": False, "error": "nothing to judge again",
+                    "hint": "name the claims by their edge ids, or give `before`, a date: every claim grounded "
+                            "before it"}
+        cutoff = _parse_utc(before) if before else None
+        if before and cutoff is None:
+            return {"ok": False, "error": "before-not-a-date",
+                    "hint": "give a date as YYYY-MM-DD, or a time as YYYY-MM-DDTHH:MM:SS (UTC)"}
+        if limit in (None, ""):
+            cap = self.REJUDGE_SAMPLE
+        elif str(limit).strip().lower() == "all":
+            cap = 0
+        else:
+            try:
+                cap = int(str(limit).strip())
+            except ValueError:
+                cap = -1
+            if cap < 0:
+                return {"ok": False, "error": "limit-not-a-count", "hint": "a whole number, or 0 or all for every claim"}
+        edges_by_id = {e.id: e for n in self._canon_baseline().values() for e in n.edges}
+        vs = self.verify_set()
+        holds = self._open_holds()
+        open_requests = self._open_rejudges()
+
+        def refusal(e) -> "str | None":
+            if e.epistemic_state != EpistemicState.GROUNDED:
+                return "not-grounded"
+            if not (e.span and e.span.strip()):
+                return "no-span"
+            if (e.verdict_by or "") == AuthoredBy.HUMAN.value:
+                return "human-verdict"
+            lane = self._span_gone(e, vs)
+            if lane == "gone":
+                return "span-gone"
+            if lane == "unplaced":
+                return "file-not-among-sources"
+            if ("edge", e.id) in holds:
+                return "held"
+            if e.id in open_requests:
+                return "already-open"
+            return None
+
+        chosen: "list" = []
+        already: "list[str]" = []
+        skipped: "list[dict]" = []
+        extra: dict = {}
+        if named:
+            for iid in dict.fromkeys(named):
+                e = edges_by_id.get(iid)
+                why = refusal(e) if e is not None else "not-found"
+                if why == "already-open":
+                    already.append(iid)
+                elif why:
+                    skipped.append({"id": iid, "reason": why,
+                                    **({"state": e.epistemic_state.value} if e is not None else {})})
+                else:
+                    chosen.append(e)
+            basis = "named"
+        else:
+            pool, not_eligible = [], Counter()
+            for e in edges_by_id.values():
+                at = _parse_utc(e.verdict_at or "") if e.epistemic_state == EpistemicState.GROUNDED else None
+                if at is None or at >= cutoff:
+                    continue
+                why = refusal(e)
+                if why == "already-open":
+                    already.append(e.id)
+                elif why:
+                    not_eligible[why] += 1
+                else:
+                    pool.append(e)
+            sampled = bool(cap) and len(pool) > cap
+            if sampled:
+                pool.sort(key=lambda e: hashlib.sha256(f"{before}\n{e.id}".encode("utf-8")).hexdigest())
+                chosen = pool[:cap]
+            else:
+                chosen = sorted(pool, key=lambda e: e.id)
+            already.sort()
+            basis = f"before {before}"
+            extra = {"before": before, "candidates": len(pool), "sampled": sampled,
+                     "not_eligible": dict(sorted(not_eligible.items()))}
+        mark = read_audit_index(self.canon.root / GROUND_AUDIT).size
+        umark = self._unsupported_marks()[0]
+        requested: "list[str]" = []
+        for e in chosen:
+            problem = self._log_ground_request({"type": "rejudge", "kind": "edge", "item": e.id,
+                                                "item_sig": item_signature("edge", e), "verdict_at": e.verdict_at,
+                                                "verdict_by": e.verdict_by, "basis": basis, "mark": mark,
+                                                "unsupported_mark": umark})
+            if problem:
+                return self._scrub_egress({"ok": False, "error": problem, "requested": requested})
+            requested.append(e.id)
+        return self._scrub_egress({
+            "ok": True, "requested": requested, "already_open": already, "skipped": skipped, **extra,
+            "hint": ("the next /burgess:kg-ground judges each requested claim again, and any already open: a "
+                     "rejection or a withdrawal is held for a second grounder in the same pass"
+                     if requested or already else "no claim to judge again")})
+
+    def _open_rejudges(self) -> "dict[str, dict]":
+        """`edge id -> request` for every claim asked to be judged again (`kg_rejudge`) that nothing has answered:
+        the edge still grounded and as it read when asked, no verdict on it recorded in the grounding audit log
+        beyond the request's `mark`, and no unsupported record for it beyond its `unsupported_mark`. Any verdict
+        answers it, a re-confirmation included. Read without projecting, like the plan."""
+        from .groundaudit import audit_key, read_audit_index
+        from .groundplan import item_signature
+        records = [r for r in self._ground_requests() if r.get("type") == "rejudge"]
+        if not records:
+            return {}
+        audit = read_audit_index(self.canon.root / GROUND_AUDIT)
+        _size, recorded = self._unsupported_marks()
+        edges = {e.id: e for n in self._canon_baseline().values() for e in n.edges}
+        out: "dict[str, dict]" = {}
+        for rec in records:
+            iid = rec.get("item")
+            e = edges.get(iid)
+            mark, umark = rec.get("mark"), rec.get("unsupported_mark")
+            answered = (e is None or e.epistemic_state != EpistemicState.GROUNDED
+                        or item_signature("edge", e) != rec.get("item_sig")
+                        or audit.judged_since(audit_key("edge", iid), mark if isinstance(mark, int) else 0)
+                        or recorded.get(("edge", iid), -1) >= (umark if isinstance(umark, int) else 0))
+            if answered:
+                out.pop(iid, None)
+            else:
+                out[iid] = rec
+        return out
+
+    def _rejudge_view(self, edge, request: dict) -> dict:
+        """What the grounder of a claim judged again on request is told (`kg_ground_item`'s `rejudge`)."""
+        return {"requested_at": request.get("at"), "grounded_at": edge.verdict_at, "basis": request.get("basis"),
+                "notes_hidden": True,
+                "rule": ("this claim was grounded, and the user asked for it to be judged again under your contract "
+                         "as it reads now. Its notes, which hold the reasons of its earlier verdict, are hidden so that "
+                         "they do not anchor yours. Judge it as if it were new, on its span and its context: ground it "
+                         "again if they state it (its state and its time stay); reject it, with the reason and a lead, "
+                         "if they do not; or, if today's rules leave it waiting for a source (its only statement is a "
+                         "report of another work, or lies only in sources this project does not accept), withdraw its "
+                         "grounding with verdict unverified and a note that says why. A rejection or a withdrawal is "
+                         "held for a second grounder. You cannot ask for passages with terms")}
+
+    def _rejudge_gate(self, edge, sig: str, state, note: str, lead: str) -> "dict | None":
+        """What a `grounded` or `rejected` verdict does to a claim judged again on request (`kg_rejudge`), or None
+        when the claim is not under one. Decided after every check of `kg_ground` and before any state change.
+        - `grounded` re-confirms it, and declines a held verdict: `{"line", "outcome"}`, the notes segment.
+        - `rejected` with nothing held is held for a second grounder (`_hold_rejudge`): the hold's answer.
+        - `rejected` on a held rejection confirms it: `{"confirming": hold, "line", "outcome"}`.
+        - `rejected` on a held withdrawal applies the withdrawal: `{"withdraw": hold, "record_note", "line"}`. Both
+          grounders found that the grounding does not stand, and of their two verdicts only a withdrawal is undone
+          by a new source. When the held one no longer qualifies (the sources changed since), the rejection is
+          confirmed instead."""
+        if state not in (EpistemicState.GROUNDED, EpistemicState.REJECTED):
+            return None
+        hold = self._open_holds().get(("edge", edge.id))
+        held = hold if hold is not None and hold.get("rejudge") else None
+        request = self._open_rejudges().get(edge.id) if edge.epistemic_state == EpistemicState.GROUNDED else None
+        if held is None and request is None:
+            return None
+        mark = self.REJUDGE_MARK
+        if state == EpistemicState.GROUNDED:
+            if held is None:
+                return {"line": mark + "grounded again", "outcome": "grounded-again"}
+            what = "rejection" if held.get("verdict") == EpistemicState.REJECTED.value else "withdrawal"
+            return {"line": f"{mark}grounded again by a second grounder, who declined the held {what}",
+                    "outcome": "declined"}
+        if held is None:
+            return self._hold_rejudge(edge, sig, EpistemicState.REJECTED.value, note, lead)
+        if held.get("verdict") == EpistemicState.REJECTED.value:
+            return {"confirming": held, "line": mark + "rejected, confirmed by a second grounder",
+                    "outcome": "rejected"}
+        held_note = str(held.get("note") or "")
+        if self._recordable("edge", edge, False, held_note):
+            return {"withdraw": held, "record_note": held_note, "line": mark + self._REJUDGE_CROSSED}
+        return {"confirming": held, "outcome": "rejected",
+                "line": mark + "rejected, confirmed by a second grounder; the withdrawal held for it no longer applies"}
+
+    def _hold_rejudge(self, edge, sig: str, verdict: str, note: str, lead: str) -> dict:
+        """Hold a verdict that overturns a claim judged again on request, for a second grounder (0.31.0): a
+        `rejected`, with its lead, or the withdrawal of its grounding. The first grounder's reason and lead are kept
+        for the record and never shown to the second one."""
+        from .groundaudit import read_audit_index
+        record = {"type": "hold", "verdict": verdict, "kind": "edge", "item": edge.id, "item_sig": sig,
+                  "rejudge": True, "terms": [], "span": (edge.span or "")[:3000],
+                  "support_file": edge.source_file or None, "note": (note or "")[:1000], "lead": lead or "",
+                  "mark": read_audit_index(self.canon.root / GROUND_AUDIT).size,
+                  "unsupported_mark": self._unsupported_marks()[0]}
+        problem = self._log_ground_request(record)
+        if problem:
+            return {"ok": False, "error": problem}
+        return {"ok": True, "held": True, "needs_confirmation": True, "kind": "edge", "target_id": edge.id,
+                "verdict": verdict, "rejudge": "held",
+                "hint": ("held: this claim was grounded, and a verdict that overturns it applies only when a second "
+                         "grounder agrees. Report it as held; do not call kg_ground on it again")}
+
+    def _withdraw_edge(self, target_id: str, note: str, by: str) -> dict:
+        """`kg_ground(verdict="unverified", kind="edge")` (0.31.0): take back the grounding of a claim judged again
+        on request, when today's rules leave it waiting for a source instead.
+
+        A claim waits rather than being rejected when what keeps it from being grounded is where its passage lies,
+        not what it says: its only statement is an outside text's report of another work's finding (0.29.5, a note
+        that begins `reported: <the cited work>`), or it lies only in sources the project does not accept
+        (0.22.0). Those are the cases `kg_record_unsupported` records for an unverified claim (`_recordable`), and
+        the same check holds here (`withdraw-not-waiting`). A rejection would say that no source states it.
+
+        Only a grounded claim under such a request, or with such a withdrawal or rejection held, can be withdrawn
+        (`withdraw-not-allowed`), and the first withdrawal is held for a second grounder (`_hold_rejudge`), whose
+        withdrawal applies it (`_apply_edge_withdrawal`), and whose withdrawal of a held rejection applies too (see
+        `_rejudge_gate`)."""
+        from .groundplan import MAX_UNSUPPORTED_NOTE_CHARS, item_signature
+        note = " ".join((note or "").split())
+        if not note:
+            return {"ok": False, "error": "withdraw-needs-note",
+                    "hint": "say why it waits: 'reported: <the cited work>', or the usable support it lacks"}
+        if len(note) > MAX_UNSUPPORTED_NOTE_CHARS:
+            return {"ok": False, "error": f"the note is over {MAX_UNSUPPORTED_NOTE_CHARS} characters"}
+        by = by if by in VALID_ACTORS else "agent"
+        if not self._try_writer_lease():
+            return {"ok": False, "error": self._LOCKED_ERROR}
+        try:
+            try:
+                node = self._owner_of_edge(target_id)
+            except EdgeOwnerUnreadable as e:
+                return {"ok": False, "error": self._scrub_error(f"node unreadable: {e}")}
+            if node is None:
+                return {"ok": False, "error": "edge not found"}
+            edge = next(e for e in node.edges if e.id == target_id)
+            hold = self._open_holds().get(("edge", edge.id))
+            held = hold if hold is not None and hold.get("rejudge") else None
+            request = self._open_rejudges().get(edge.id) if edge.epistemic_state == EpistemicState.GROUNDED else None
+            if edge.epistemic_state != EpistemicState.GROUNDED or (held is None and request is None):
+                return {"ok": False, "error": "withdraw-not-allowed", "state": edge.epistemic_state.value,
+                        "hint": ("only a grounded claim the user asked to have judged again (/burgess:kg-ground "
+                                 "--rejudge) can have its grounding withdrawn. Give any other edge its verdict; an "
+                                 "unverified one that waits for a source is recorded with kg_record_unsupported")}
+            if not self._recordable("edge", edge, False, note):
+                return {"ok": False, "error": "withdraw-not-waiting",
+                        "hint": ("today's rules leave this claim waiting only when its one statement is an outside "
+                                 "text's report of another work (a note that begins 'reported: <the cited work>') or "
+                                 "lies only in sources this project does not accept. Otherwise ground it again or "
+                                 "reject it")}
+            if held is None:
+                return self._hold_rejudge(edge, item_signature("edge", edge), EpistemicState.UNVERIFIED.value,
+                                          note, "")
+            line = self.REJUDGE_MARK + (self._REJUDGE_WITHDRAWN
+                                        if held.get("verdict") == EpistemicState.UNVERIFIED.value
+                                        else self._REJUDGE_CROSSED)
+            return self._apply_edge_withdrawal(node, edge, note, note, line, by)
+        finally:
+            self.canon.release_lock()
+
+    def _apply_edge_withdrawal(self, node, edge, note: str, record_note: str, line: str, by: str) -> dict:
+        """Withdraw `edge`'s grounding, confirmed by a second grounder (0.31.0); the caller holds the writer lease.
+        The claim goes back to unverified with no verdict on it; its notes keep the earlier verdict's reasons as
+        history, then `note` and `line`. The transition is audited like a verdict, so the reconciler sees a
+        legitimate change, and the claim is recorded unsupported with `record_note`, so the plan leaves it out until
+        a new source comes, and `/burgess:kg-sources find` lists it with the work a report names."""
+        from .groundplan import reported_work
+        frm = edge.epistemic_state.value
+        if (note or "").strip():
+            edge.notes = self._append_note(edge.notes, " ".join(note.split()))
+        edge.notes = self._append_note(edge.notes, line)
+        edge.epistemic_state = EpistemicState.UNVERIFIED
+        # an unverified claim carries no verdict: the reconciler and the merge driver clear both fields with it
+        edge.verdict_by = None
+        edge.verdict_at = None
+        err_holder: dict = {}
+
+        def _attempt():
+            try:
+                self.canon.write_one(node)
+                return True, None
+            except Exception as e:  # noqa: BLE001 — surface as a structured error, not an MCP exception
+                err_holder["error"] = self._scrub_error(f"write failed: {e}")
+                return False, None
+
+        self._audit_log.audited_write([(edge.id, frm, EpistemicState.UNVERIFIED.value, by)], _attempt)
+        if err_holder:
+            return {"ok": False, "error": err_holder["error"]}
+        at, problem = self._append_unsupported("edge", edge.id, edge, record_note)
+        out = {"ok": True, "key": edge.id, "from": frm, "to": EpistemicState.UNVERIFIED.value, "by": by,
+               "withdrawn": True, "confirmed": True, "rejudge": "withdrawn", "recorded_unsupported": at is not None}
+        work = reported_work(record_note)
+        if work:
+            out["reported"] = work
+        if problem:
+            out["warning"] = problem + ": record it with kg_record_unsupported, or the plan offers it again"
+        return out
 
     # ---- every source in a verdict (0.21.0 external sources; 0.22.0 one level and one policy for all)
 
@@ -3506,7 +3878,13 @@ class KGEngine:
         counter-edge judged at its time. A `focus` skips that memory: naming a concept is how a user asks
         for a second attack on it. Through 0.7.0 the degree counted every edge, refuted ones and the
         attack's own counter-edges included, so every pass offered the same hubs again (field report on
-        0.7.0). Read-only; it never projects."""
+        0.7.0).
+
+        A grounded claim the user asked to have judged again (0.31.0, `kg_rejudge`, `_open_rejudges`) is queued after
+        everything new, marked `"rejudge": true` and counted in `queue.rejudge`, in the focus like any item, until a
+        verdict answers the request. A rejection or a withdrawal its grounder gives is held, and the item then
+        comes marked `confirm` instead, for a second grounder. One whose passage left its file is judged as such
+        (`span_gone`), which answers the request too. Read-only; it never projects."""
         from .groundplan import (ATTACK_RECORDED, DEFAULT_BATCH_SIZE, DIVERGE_MARK, already_attacked,
                                  attacked_hub, clamp_batch_size, focus_matches, is_weak, item_signature,
                                  node_star_batches, waits_for_sources)
@@ -3560,6 +3938,8 @@ class KGEngine:
         # a batch of its own after everything else, so the grounder that found its support never confirms it.
         holds = self._open_holds()
         confirm_rows: "list[tuple[str, str]]" = []
+        # grounded claims the user asked to have judged again (0.31.0), until a verdict answers each request
+        rejudges = self._open_rejudges()
 
         def waits(kind: str, item) -> bool:
             return waits_for_sources(unsupported.get((kind, item.id)), current_sig, item_signature(kind, item),
@@ -3596,6 +3976,11 @@ class KGEngine:
                         items.append(((2, 1, 1, position(e), e.id), e.id, "edge:span_gone"))
                         ends[e.id] = (slug(e.source), slug(e.target))
                         gone_grounded.add(e.id)
+                    elif e.id in rejudges and in_scope and ("edge", e.id) not in holds:
+                        # judged again on request (0.31.0), after everything new; a held verdict on it is confirmed
+                        # below instead
+                        items.append(((2, 1, 1, position(e), e.id), e.id, "edge:rejudge"))
+                        ends[e.id] = (slug(e.source), slug(e.target))
                     continue
                 if e.epistemic_state == EpistemicState.OBSOLETE:
                     if in_scope and ("edge", e.id) not in holds:
@@ -3717,16 +4102,21 @@ class KGEngine:
         nothing_usable = not self._usable_files()
         blocked_items = 0
         if nothing_usable:
-            kept = [row for row in items if row[2] == "edge" and row[0][1] == 1]
-            blocked_items = len(items) - len(kept) + len(confirm_rows)
+            # a claim judged again on request (0.31.0) stays too, and so does a verdict held on one: it can still be
+            # rejected for what its span says, or wait, and neither needs a usable source
+            kept = [row for row in items if row[2] in ("edge", "edge:rejudge") and row[0][1] == 1]
+            kept_confirm = [row for row in confirm_rows if (holds.get((row[1], row[0])) or {}).get("rejudge")]
+            blocked_items = len(items) - len(kept) + len(confirm_rows) - len(kept_confirm)
             items = kept
-            confirm_rows = []
+            confirm_rows = kept_confirm
         # A queued node goes in one batch with the queued edges that touch it, node first (0.17.1): one
         # grounder judges a generated compression and its star together, instead of parallel grounders
         # rejecting the node while grounding an edge into it.
         def entry(i: str, k: str) -> dict:
             if k == "edge:span_gone":   # a claim whose passage left its file (0.27.0)
                 return {"id": i, "kind": "edge", "span_gone": True}
+            if k == "edge:rejudge":     # a grounded claim judged again on request (0.31.0)
+                return {"id": i, "kind": "edge", "rejudge": True}
             if ":" in k:
                 return {"id": i, "kind": k.split(":")[0], "reexamine": True}
             return {"id": i, "kind": k}
@@ -3768,6 +4158,8 @@ class KGEngine:
                       # obsolete claims judged again: the sentence is back, or new text of their file bears on
                       # them (0.27.0), marked `reexamine`
                       "obsolete_returned": sum(1 for _, _, k in items if k == "edge:returned"),
+                      # grounded claims the user asked to have judged again (0.31.0, `kg_rejudge`), marked `rejudge`
+                      "rejudge": sum(1 for _, _, k in items if k == "edge:rejudge"),
                       # rejected hypothesized nodes queued to be judged again (0.20.2, `reexamine=True`)
                       "reexamine": reexamined,
                       # rejected items a source changed under since they were judged, queued to be judged
@@ -5283,12 +5675,20 @@ class KGEngine:
             src, tgt = nodes.get(slug(e.source)), nodes.get(slug(e.target))
             words = " ".join(x for x in ((src.label if src else e.source), (tgt.label if tgt else e.target)) if x)
             support = self._ranked_context(node_terms(words, e.span or ""), scrub)
+        # A grounded claim judged again on request (0.31.0): its grounder, and the second grounder of a verdict held
+        # on it, judge it without the reasons of its earlier verdict, which its notes hold and which would anchor
+        # theirs. The canon keeps them.
+        rejudge = self._open_rejudges().get(e.id) if e.epistemic_state == EpistemicState.GROUNDED else None
+        hold = self._open_holds().get(("edge", e.id))
+        hidden = rejudge is not None or bool(hold is not None and hold.get("rejudge"))
         return self._with_search_views({"ok": True, "kind": "edge",
                 "edge": {"id": e.id, "source": e.source, "relation": e.relation, "target": e.target,
                          "provenance": e.provenance.value, "authored_by": e.authored_by.value,
                          "epistemic_state": e.epistemic_state.value, "confidence": e.confidence,
                          "confidence_score": e.confidence_score, "source_file": e.source_file,
-                         "span": scrub(e.span), "notes": scrub(e.notes)},
+                         "span": scrub(e.span), "notes": None if hidden else scrub(e.notes)},
+                # a grounded claim the user asked to have judged again (0.31.0), with nothing held on it; or None
+                "rejudge": self._rejudge_view(e, rejudge) if rejudge is not None and hold is None else None,
                 "span_in_source": self.verify_set().verifies(e.span, e.source_file) if has_span else None,
                 # Where the span lies (0.21.0): a configured source ("own") or a registered external copy,
                 # with its level and whether it may support at all.
@@ -5357,6 +5757,10 @@ class KGEngine:
                 return {"ok": False, "error": "terms-not-allowed",
                         "hint": "a verdict on this item is held for a second grounder: judge the passage in "
                                 "`confirm`, without searching"}
+            if out.get("rejudge"):
+                return {"ok": False, "error": "terms-not-allowed",
+                        "hint": "a claim judged again on request is judged on its own span and the excerpts given: "
+                                "ground it again, reject it, or withdraw its grounding"}
             words = node_terms(terms, "")
             if not words:
                 return {"ok": False, "error": "terms-empty", "hint": "give content words, not only stopwords"}
@@ -5427,7 +5831,7 @@ class KGEngine:
                         rec = json.loads(line)
                     except ValueError:
                         continue
-                    if isinstance(rec, dict) and rec.get("type") in ("request", "hold"):
+                    if isinstance(rec, dict) and rec.get("type") in ("request", "hold", "rejudge"):
                         out.append(rec)
         except OSError:
             return []
@@ -5513,9 +5917,30 @@ class KGEngine:
         """What a second grounder judges a held verdict by: the passage the first one cited, the section around it,
         the words its search used, and the rule. A held refutation (0.25.0) shows the counter-edge instead. For a
         claim whose passage left its file (`gone`, 0.28.3) the held verdict is a move, and the rule says to decline
-        it with `obsolete`: such a claim is never recorded unsupported, and only a move or `obsolete` settles it."""
+        it with `obsolete`: such a claim is never recorded unsupported, and only a move or `obsolete` settles it.
+        A verdict held on a grounded claim judged again on request (0.31.0, `rejudge`) is a rejection or a
+        withdrawal: the claim's own span and section, and the rule, without the first grounder's reason."""
         span = str(hold.get("span") or "")
         context = self._span_context(span, str(hold.get("support_file") or ""), scrub) if span else None
+        if hold.get("rejudge"):
+            if hold.get("verdict") == EpistemicState.REJECTED.value:
+                rule = ("this claim was grounded, and another grounder who judged it again on request would reject it. "
+                        "Judge it yourself, on its span and context, by your contract as it reads now. If they do not "
+                        "state this relation between what the two nodes name, reject it too, with the reason and, for "
+                        "wrong-relation or wrong-node, a lead. If they do, ground it again, which declines the "
+                        "rejection. If its only statement is a report of another work, or lies only in sources this "
+                        "project does not accept, withdraw its grounding (verdict unverified, with a note that says "
+                        "why), and it waits for a source. You cannot search")
+            else:
+                rule = ("this claim was grounded, and another grounder who judged it again on request would leave it "
+                        "waiting for a source: its only statement is a report of another work, or lies only in sources "
+                        "this project does not accept. Judge it yourself, on its span and context. Withdraw its "
+                        "grounding too (verdict unverified, the note 'reported: <the cited work>' or the usable "
+                        "support it lacks), or ground it again if the passage states it as the text's own, which "
+                        "declines the withdrawal. A rejection here applies the withdrawal: both of you found that the "
+                        "grounding does not stand. You cannot search")
+            return {"verdict": hold.get("verdict"), "rejudge": True, "span": scrub(span) if span else None,
+                    "context": context, "held_at": hold.get("at"), "rule": rule}
         if hold.get("verdict") == EpistemicState.FAILED.value:
             return {"verdict": "failed", "refuted_by": hold.get("refuted_by"), "span": scrub(span) if span else None,
                     "context": context, "held_at": hold.get("at"),
@@ -7344,8 +7769,8 @@ def _register(mcp, engine: KGEngine) -> None:
     def kg_ground(target_id: str, verdict: str, kind: str = "edge", note: str = "",
                   support_span: str = "", support_note: str = "", lead: str = "",
                   refuted_by: str = "") -> dict:
-        """Apply a grounding verdict (grounded|rejected|failed|obsolete, or unverified to withdraw a pin's
-        grounding) to an edge or node. Verdicts
+        """Apply a grounding verdict (grounded|rejected|failed|obsolete, or unverified to withdraw the grounding of
+        a pin, or of a claim judged again on request) to an edge or node. Verdicts
         applied via this tool are always attributed to the agent — a human verdict cannot be forged
         through the tool surface (§1.4). To PROMOTE a hypothesized edge OR node to grounded you MUST supply
         support, which upgrades its provenance: `support_span` (a verbatim source substring → span-present)
@@ -7405,10 +7830,38 @@ def _register(mcp, engine: KGEngine) -> None:
         it whose span lies in a usable source), is always held for a second grounder (`held: true,
         needs_confirmation: true`), since a refutation is permanent. The second grounder's `failed` with the same
         counter-edge applies it (`confirmed: true`); recording the pin unsupported, or grounding it again, declines
-        it."""
+        it.
+
+        A grounded claim judged again on request (0.31.0: kg_ground_item's `rejudge`, kg_ground_plan's `rejudge:
+        true`, asked for with `/burgess:kg-ground --rejudge`) takes the verdict your contract gives it now.
+        `grounded` re-confirms it: its state, its time and its lead stay. `rejected` (with a lead for wrong-relation
+        or wrong-node) is held for a second grounder (`held: true, needs_confirmation: true`), and so is
+        `verdict="unverified"` with kind='edge' and a `note`, which withdraws its grounding when today's rules leave
+        it waiting for a source: its only statement is an outside text's report of another work (a note that begins
+        `reported: <the cited work>`), or it lies only in sources this project does not accept; refused otherwise
+        (`withdraw-not-waiting`), and for any edge not judged again on request (`withdraw-not-allowed`). Report a
+        held verdict as held. The second grounder (the item marked `confirm`, its `confirm.rejudge` true) confirms
+        it with the same verdict or declines it with `grounded`; a rejection of a held withdrawal applies the
+        withdrawal. A withdrawn claim goes back to unverified and waits for a source, recorded unsupported."""
         return engine.kg_ground(target_id, verdict, by="agent", kind=kind, note=note,
                                 support_span=support_span, support_note=support_note, lead=lead,
                                 refuted_by=refuted_by)
+
+    @mcp.tool()
+    @_tool_result
+    def kg_rejudge(edges: list[str] | str = "", before: str = "", limit: str | int | None = "") -> dict:
+        """Ask for grounded claims to be judged again under the grounders' rules as they read now, by
+        /burgess:kg-ground (`--rejudge`). A verdict is given under the rules of its day, and the rules change. Name the
+        claims in `edges` (edge ids), or give `before`, a date (YYYY-MM-DD, UTC): every claim grounded before it.
+        More than `limit` of those (20 unless given; `all` for every one) are sampled, the same sample for the same
+        date, and `candidates` counts them all. A claim qualifies when it is grounded, has a span of its own, was not
+        grounded by a person, its passage is still in its file, and no verdict on it is held; the others come back in
+        `skipped` with the reason (`not-found`, `not-grounded`, `no-span`, `human-verdict`, `span-gone`,
+        `file-not-among-sources`, `held`), counted in `not_eligible` for a date, and a claim already asked for in
+        `already_open`. Each claim in `requested` stays in kg_ground_plan, marked `rejudge`, until a verdict answers
+        it; its grounder judges it without the reasons of its earlier verdict, and a rejection or a withdrawal is held
+        for a second grounder. Writes only the grounder-request ledger beside the canon: no verdict changes here."""
+        return engine.kg_rejudge(edges, before, limit)
 
     @mcp.tool()
     @_tool_result
@@ -7514,7 +7967,9 @@ def _register(mcp, engine: KGEngine) -> None:
         unverified ones in their usual place. An obsolete claim whose sentence is back, or whose file a build read
         new text of that bears on it, comes back marked `"reexamine": true` (`queue.obsolete_returned`).
         `files_missing`: the live claims no source holds whose file is not among the sources, per file; nothing
-        judges them until the file is back. Read-only."""
+        judges them until the file is back. A grounded claim asked to be judged again (0.31.0, kg_rejudge) comes
+        after everything new, marked `"rejudge": true` and counted in `queue.rejudge`, until a verdict answers
+        it; a rejection or a withdrawal held on it comes marked `confirm` instead. Read-only."""
         return engine.kg_ground_plan(focus, configured_wave_size, batch_size, reexamine=bool(reexamine))
 
     @mcp.tool()
@@ -7563,8 +8018,11 @@ def _register(mcp, engine: KGEngine) -> None:
         refuses obsolete with `terms-not-asked` until then). For such a claim `requested_context` holds the
         sections of its own file that share the most of your words, whatever the file's level, with `files`. A
         passage found that way is held for a second grounder, like any support found after a request.
-        Text is egress-scrubbed with the session's
-        placeholders. Read-only, except that a request is recorded."""
+        A grounded claim the user asked to have judged again (0.31.0) gets `rejudge`: when it was grounded, when
+        it was asked for, and the rule. Its `notes` come back null, so the reasons of its earlier verdict do not
+        anchor yours, and `terms` is refused for it; a verdict held on it comes in `confirm` with `rejudge: true`
+        and `verdict` rejected or unverified. Every other item has `rejudge: null`. Text is egress-scrubbed with the
+        session's placeholders. Read-only, except that a request is recorded."""
         return engine.kg_ground_item(target_id, kind, terms)
 
     @mcp.tool()

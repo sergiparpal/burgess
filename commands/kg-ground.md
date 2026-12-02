@@ -1,7 +1,7 @@
 ---
 description: Drain the grounding queue — verdict unverified edges, attack hub candidates, then report verdict counts and falsification memory.
-argument-hint: "[--reexamine] [query-or-node-filter]"
-allowed-tools: Task, mcp__plugin_burgess_burgess__kg_ground_plan, mcp__plugin_burgess_burgess__kg_metrics, mcp__plugin_burgess_burgess__kg_context, mcp__plugin_burgess_burgess__kg_agenda, mcp__plugin_burgess_burgess__kg_merge
+argument-hint: "[--reexamine] [query-or-node-filter] | --rejudge <edge-ids> | --rejudge before=<YYYY-MM-DD> [all]"
+allowed-tools: Task, mcp__plugin_burgess_burgess__kg_ground_plan, mcp__plugin_burgess_burgess__kg_metrics, mcp__plugin_burgess_burgess__kg_context, mcp__plugin_burgess_burgess__kg_agenda, mcp__plugin_burgess_burgess__kg_merge, mcp__plugin_burgess_burgess__kg_rejudge
 ---
 
 # /burgess:kg-ground — grounding loop + adversarial grounder + memory of failures (§1.6/§1.7/§1.8, plan Stage 6)
@@ -32,6 +32,25 @@ the user's request: its grounder gets `grounded_on`, the passage it rests on. A 
 without a focus. A focus keeps the items whose id or label holds every word of it, so name one item by its full
 id to judge that one alone.
 
+If the line starts with the word `--rejudge` (0.31.0), the rest is not a focus: it names **grounded claims** (edges)
+the user wants judged again under the grounders' rules as they read now. A verdict is given under the rules of its
+day, and the rules change; through 0.30.0 a grounded claim was judged again only when its passage left its file.
+Split the rest of the line on spaces, and before Stage 0 call:
+- for edge ids (each begins `e_`): `mcp__plugin_burgess_burgess__kg_rejudge(edges: [<the ids>])`;
+- for `before=<date>` (YYYY-MM-DD), every claim grounded before that day:
+  `mcp__plugin_burgess_burgess__kg_rejudge(before: "<the date>", limit: "all")` when the word `all` follows it,
+  else `mcp__plugin_burgess_burgess__kg_rejudge(before: "<the date>")`. Without `all`, more than 20 such claims
+  are sampled: 20 of them, the same 20 for the same date.
+
+Tell the user in a few lines what it answered: how many claims this pass judges again (`requested`, plus
+`already_open`, asked for before and not judged yet), and each claim in `skipped` with what its reason means:
+`not-grounded` (only a grounded claim is judged again; a rejected one is negative memory), `human-verdict` (a
+person's verdict is not for a grounder to overturn), `span-gone` (its passage left its file, and this pass judges it
+for that anyway), `file-not-among-sources`, `no-span`, `held` (a verdict on it waits for a second grounder),
+`not-found`. For a date, say how many claims it found (`candidates`), whether they were sampled, and how many did not
+qualify (`not_eligible`). If nothing was requested and nothing is open, stop there. Otherwise run the pass with an
+empty focus: the plan queues each claim marked `rejudge`, together with anything else that waits.
+
 <!-- plain-words:begin (every command holds this block; tests/test_fix_annotators_and_plain_words.py keeps the ten identical) -->
 **Talk to the user in plain words (0.29.1).** This text cites the plan's sections (§1.7) and names the engine's
 fields and tools (`on_unusable_total`, `kg_merge`) so that you can find them; the user knows none of them. Say
@@ -51,12 +70,14 @@ Find what is actually pending before spending any subagent budget.
    and Stages 0b and 0c. This read brings the derived layer up to date (0.22.4): a source registered or edited since
    the last pass raises its re-examination flags here, so the plan below queues them. Then
    `mcp__plugin_burgess_burgess__kg_metrics()` → record the baseline `edges_by_epistemic_state` map (keys are the
-   `epistemic_state` values: `unverified | grounded | rejected | failed | obsolete`).
+   `epistemic_state` values: `unverified | grounded | rejected | failed | obsolete`). After `--rejudge`, pass an
+   empty `query`: the line names claims to judge again, not a focus.
 2. Call:
 
    ```
    mcp__plugin_burgess_burgess__kg_ground_plan(
-     focus: "<the arguments line above, verbatim, less a leading --reexamine; empty if nothing was typed>",
+     focus: "<the arguments line above, verbatim, less a leading --reexamine; empty if nothing was typed or the
+             line starts with --rejudge>",
      configured_wave_size: "${user_config.extract_wave_size}",
      reexamine: <true only when the line started with --reexamine>
    )
@@ -87,6 +108,8 @@ Find what is actually pending before spending any subagent budget.
      `<id> (node, re-examine)` or `<id> (edge, re-examine)`. `spans_gone` (0.27.0) counts the claims whose passage
      left their file (Stage 0b), each marked `"span_gone": true`: list it as `<id> (edge, span gone)`.
      `obsolete_returned` counts the obsolete claims that come back, marked `"reexamine": true` like the others.
+     `rejudge` (0.31.0) counts the grounded claims the user asked to have judged again (`--rejudge`, in this pass or
+     an earlier one that did not finish), each marked `"rejudge": true`: list it as `<id> (edge, rejudge)`.
    - `wave_size` and `wave_size_from`: how many grounders run at once (the `extract_wave_size` option, else 6),
      and `waves`.
    - `hubs[]`: the candidates for Stage 2, the nodes with the most live claims (refuted edges and counter-edges
@@ -107,15 +130,17 @@ Find what is actually pending before spending any subagent budget.
      level) and `hubs` (an attack could fail nothing) are left out of the batches, which then hold only
      extracted claims, still worth judging for what their spans say. Tell the user, with its `hint`, and launch
      no grounder for what it left out.
-3. If `$ARGUMENTS` is non-empty, read step 1's `advisory` block: `advisory.signal == "structural-bridge"` marks
+3. If `$ARGUMENTS` is non-empty and does not start with `--rejudge`, read step 1's `advisory` block: `advisory.signal == "structural-bridge"` marks
    `advisory.nodes[]` as bridges (the honest advisory is degree; specificity-weighted betweenness stays GATED until
    validated, §1.6). Add them to the hub candidates, except any the plan lists in `attacked_hubs`.
 
 Stop and report "queue empty — nothing to ground" **only if** the plan has **no** `batches` **and** there are
 no hub candidates; when `attacked_hubs` is not empty, add that every hub has been attacked and none has gained
 a grounded claim since, and when `queue.leads_pending` is not 0, that that many leads wait for
-`/burgess:kg-build --leads`. When `queue.unsupported_waiting` is not 0, say in either case that that many pinned
-ideas wait for sources that support them, and that naming one as the focus asks for a fresh look. When
+`/burgess:kg-build --leads`. When `queue.unsupported_waiting` is not 0, say in either case that that many items
+wait for sources that support them (pinned ideas, and claims whose only statement is a report of another work or
+lies below the required level; a grounding withdrawn on `--rejudge` is one of these), and that naming one as the
+focus asks for a fresh look. When
 `files_missing` is set, say in either case how many claims cite files that are not among the sources, name the
 files, and give its `hint`. Otherwise tell the user in a line what this pass covers: items, batches, waves and
 hubs.
@@ -216,6 +241,7 @@ items:
 - cliche-cold-brew-launch-o2 (node, re-examine)
 - e_cold-brew-launch__bridges__summer-menu (edge, re-examine)
 - e_summer-menu__grounds__cold-brew-launch (edge, span gone)
+- e_betweenness__confounded-by__generality-confound (edge, rejudge)
 
 For each item, call mcp__plugin_burgess_burgess__kg_ground_item(target_id: "<id>", kind: "<edge|node>") and
 judge it from what it returns: the edge and its span, span_in_source, its two nodes, and the context excerpt
@@ -248,7 +274,15 @@ for a second grounder. If nothing states it any more, mark it obsolete with a no
 now: the engine refuses obsolete before you have asked. Never reject it for this, and stamp it even
 though its `from` may be grounded. An item marked re-examine that is obsolete came back because its sentence
 returned or new text of its file shares its words: judge it on its span when span_in_source is true, else on
-span_gone, the same way. Then apply ONE verdict with
+span_gone, the same way. An item marked rejudge is a grounded claim the user asked to have judged again under your
+contract as it reads now: kg_ground_item gives rejudge and leaves out its notes, the reasons of its earlier verdict.
+Judge it as if it were new, by the rules below: grounded again if its span states it, rejected if it does not. If
+its only statement is a report of another work, or lies only in sources the project does not accept, withdraw its
+grounding with kg_ground(verdict "unverified", note "reported: <the cited work>" or the usable support it lacks),
+never with kg_record_unsupported. A rejection or a withdrawal answers needs_confirmation: report it as held. An item
+marked confirm whose confirm.rejudge is true is such a held verdict, and you are its second grounder: judge the claim
+on its span and context, give the same verdict to confirm it, or ground it again to decline it. Then apply ONE
+verdict with
 mcp__plugin_burgess_burgess__kg_ground(target_id, verdict, kind, note, lead), per your contract:
   - grounded: span_in_source is true, the excerpt shows the span stating THIS relation in this direction,
     between what the two nodes name, as your contract's relation table defines it, and the relation is
@@ -298,7 +332,8 @@ full reproject because the reconciler re-attaches them (§1.8).
 **Progress probe.** Between waves, or after a hiccup, call `kg_ground_plan` again with the same two arguments:
 an item drops out of it once it has a verdict, so its `batches` are exactly the work left. Re-launch only
 those. A re-examined item drops out once a grounder has given it a new verdict, whatever it is (0.22.4), and an
-item marked span gone once its span has moved or it is obsolete (0.27.0). A
+item marked span gone once its span has moved or it is obsolete (0.27.0). A claim judged again on request drops out
+once its grounder has grounded it again, or comes back marked confirm when its verdict is held (0.31.0). A
 `[diverge]` pin a grounder left `unverified` for want of support drops out of the plan once the
 grounder records it with `kg_record_unsupported`, and is counted in `queue.unsupported_waiting`; since 0.22.0
 so does a claim whose only support lies below the project's required level, and since 0.29.5 one whose only
@@ -314,7 +349,9 @@ a batch of its own. Launch that batch like any other, as its own `kg-grounder` i
 written `(node, confirm)` or `(edge, confirm)`. Never hand it back to the grounder that was held: a new launch
 is a new grounder, and that is the point. The engine cannot tell grounders apart; this command does. Since 0.28.3
 this includes a claim whose passage left its file, moved to a passage its grounder found with words of its own: the
-second grounder confirms the move or marks the claim obsolete.
+second grounder confirms the move or marks the claim obsolete. Since 0.31.0 it includes the rejection or the
+withdrawal of a claim judged again on request (`--rejudge`): a grounding overturned by one grounder's reading would
+undo another's, so a second grounder confirms it or grounds the claim again.
 
 ## Stage 2 — Attack the hubs (kg-adversarial-grounder)
 
@@ -388,9 +425,11 @@ as much as confirmation (source §4).
 Both subagents have applied verdicts. Re-read the engine and present the delta — do NOT re-verdict anything.
 
 1. `mcp__plugin_burgess_burgess__kg_metrics()` → show the new `edges_by_epistemic_state`. Print a before/after diff
-   against the Stage 0 baseline for `unverified` (should drop), `grounded`, `rejected`, `failed` and `obsolete`.
-2. `mcp__plugin_burgess_burgess__kg_context(query="$ARGUMENTS")` → read `falsification_counters` and report
-   `falsification_counters.failed_or_rejected_edges` as the size of the negative-information memory. Also note
+   against the Stage 0 baseline for `unverified` (should drop, unless `--rejudge` withdrew groundings), `grounded`,
+   `rejected`, `failed` and `obsolete`.
+2. `mcp__plugin_burgess_burgess__kg_context(query="$ARGUMENTS")` (an empty `query` after `--rejudge`) → read
+   `falsification_counters` and report `falsification_counters.failed_or_rejected_edges` as the size of the
+   negative-information memory. Also note
    `approx_tokens` vs `budget` if context was requested for downstream use. This read projects the pass's
    verdicts, which also brings the graph views `/burgess:kg-view` rendered up to date (0.15.0).
 
@@ -419,6 +458,13 @@ List every grounding judged again with `--reexamine` (0.24.7), each re-confirmed
 grounder gave: a withdrawn pin is back among the waiting pins, recorded unsupported, and its old support stays in
 its body as withdrawn.
 
+List every claim judged again on request (0.31.0) apart, each with what became of it and the reason its grounders
+gave: grounded again (its verdict stands); rejected, confirmed by a second grounder (name its lead, if it has one);
+its grounding withdrawn, confirmed by a second grounder (it waits for a source, and `/burgess:kg-sources find` can
+look for the work a report names); declined (the second grounder grounded it again, so the grounding stands); or
+still held, waiting for its second grounder when the pass ended (say so). Its earlier reasons stay in its notes, as
+history.
+
 List apart every item a grounder recorded as a report (0.29.5), with the work its passage names: a passage of an
 outside text that reports what another work found supports nothing, since the finding and its level are that
 work's. Tell the user that `/burgess:kg-sources find` can look for those works, and that once one is registered at
@@ -429,8 +475,9 @@ begin is the grounder's reading, and the user may read it otherwise. Name too ev
 text gives for its own hypothesis (0.29.7), with the hypothesis: it records the text's argument for a claim it
 puts forward to be tested, not that the effect holds. Never offer `--reexamine` to have a grounded edge judged
 again (0.29.7): it queues nodes only, the rejected hypothesized nodes and, with a focus, the grounded nodes a
-promotion grounded. A grounded edge is judged again only when its passage leaves its file (0.27.0), so of any
-grounding you list for the user to check, say that its verdict stands.
+promotion grounded. A grounded edge is judged again when its passage leaves its file (0.27.0), or when the user asks
+for it (0.31.0): of any grounding you list for the user to check, say that its verdict stands, and that
+`/burgess:kg-ground --rejudge <its id>` has it judged again.
 
 List apart every item a grounder asked passages for with its own words (0.24.6), with those words: each
 one held, then confirmed or declined by a second grounder, and why. A grounding that only such a search

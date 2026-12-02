@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.31.0 — 2026-12-02
+
+`/burgess:kg-ground --rejudge` judges grounded claims again under the grounders' rules as they read now. The rules
+for a new verdict do not change.
+
+### Added
+
+- **A grounded claim can be judged again.**
+  - Each verdict is given under the rules of its day, and the rules keep changing: since 0.29.5 a passage that only
+    reports another work's finding supports nothing, and since 0.29.6 what a cited result shows waits for that work.
+    Those releases changed new verdicts only, because nothing judged a grounded claim again unless its sentence
+    left its file. A claim grounded before them kept its verdict, and if today's rules would leave it waiting for a
+    source, the only verdict left to give it was a rejection, which bars it for good.
+  - Now `/burgess:kg-ground --rejudge <edge ids>` has the claims you name judged again, and
+    `/burgess:kg-ground --rejudge before=<YYYY-MM-DD>` the claims grounded before that day: 20 of them, the same 20
+    for the same day, unless you add `all`. A claim a person grounded, or whose sentence left its file, is not
+    taken, and the command says why for each one it skips.
+  - Its grounder judges it as if it were new, without the reasons given for its earlier verdict. It grounds it
+    again, rejects it, or, when today's rules leave it waiting for a source, takes its grounding back: the claim is
+    unverified again and waits for that source, as a new claim would, instead of being rejected.
+  - A rejection or a taken-back grounding waits for a second grounder, launched in the same pass, which confirms it
+    or grounds the claim again. When one grounder rejects it and the other takes its grounding back, the claim
+    waits for a source.
+  - The report lists every claim judged again and what became of it. A pass that stops early leaves the rest for
+    the next `/burgess:kg-ground`.
+- **`kg_rejudge`**, the engine's 48th tool, and `rejudge` in the grounding plan and in a grounder's view of an item.
+- **Checked live** on a copy of the reviewed-papers project: of nine groundings judged again, four rested on
+  passages that only report another work, and now wait for those works; one was rejected, since its passage gives
+  a predictor, not a stand-in measure; four stood, the two controls among them. A second grounder confirmed each
+  changed verdict in the same pass.
+
+### Fixed
+
+- **`/burgess:kg-ground` says what waits for a source.** When it counted the items waiting for a source, it called
+  them pinned ideas; since 0.22.0 claims wait too.
+
+### Not changed
+
+- **What a new verdict needs.** The grounder's rules are the same; they now also say what to do with a claim judged
+  again.
+- **Rejected and refuted claims** stay negative memory: a rejected claim is judged again only when its own file
+  changes or a new source bears on it.
+
+### Upgrading
+
+- No dependency changed, so the engine's venv is not rebuilt.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.30.0 — 2026-12-02
 
 `/burgess:kg-build` asks whether to merge one concept that two extractors of the same wave wrote under two ids. No
