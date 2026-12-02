@@ -1067,3 +1067,23 @@ would be made before a run, not after one.
 
 **Cost.** $8.19, as Claude Code reported it: $0.51 for the call that opened the run and drafted the prompts, and
 $7.68 for the rest.
+
+---
+
+# The study stops without a verdict (2026-12-02)
+
+The graph-vs-rag question stops after run 4, by the user's choice; `DECISIONS.md` says why. What the six judged
+runs leave:
+- **Decided in every valid run:** graph beat no context, in 11 and 12 of 12 prompts on the notes and in 11, 10 and
+  12 on the level-1 project.
+- **Not decided:** graph vs rag. Rag ranked above graph in 9 of 12 prompts on the notes, twice. Graph ranked above
+  rag in 9, 8 and 8 of 12 on the level-1 project, three runs on one set of twelve prompts. Run 4's new set was not
+  measured.
+- **To reopen it,** a study declares before its first run:
+  - its sample size and how runs pool: for an 80 % chance of a verdict under the method's one-sided 5 % sign test,
+    42 to 58 prompts at the rate seen on the level-1 project;
+  - a positive-control rule for a prompt about one document's own method;
+  - how answer length is held equal or measured;
+  - its corpus.
+
+`/burgess:kg-experiment` is unchanged, so a run made with it stays comparable with every run above.
