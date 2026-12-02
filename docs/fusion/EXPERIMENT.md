@@ -966,3 +966,104 @@ or 9 of 12 prompts on every run; on the notes rag ranked above graph in 9 of 12,
 prompts, so another run on these twelve would measure the same sample again; new prompts would make a new one.
 
 **Cost.** $7.43, as Claude Code reported it. The prompts were reused, so there was no draft.
+
+## Run 4, on new prompts (2026-12-02): the judge fails its positive-control check
+
+Run `20261202T084954Z`, on 0.29.9 and Claude Code 2.1.332, headless on Windows in auto mode with the user's
+settings, as runs 1–3 were. Run 3's standing noted that another run on the same twelve prompts would measure the
+same sample again. This run draws a new sample.
+
+**The method is run 3's, on a new prompt set.**
+- The command drafted twelve new prompts from the graph (Step 1), in English. The note the session was started
+  with added two conditions:
+  - no prompt may repeat or paraphrase one of runs 1–3's twelve;
+  - no earlier result may be read before the new set is saved.
+- The session read only the earlier prompt file, and the user approved the twelve before any arm ran.
+- The new set shares some grounded concepts with the old one, but asks different questions. The shared concepts are
+  the wristband measure of frustration, the split between novices and experts, and the whole function as the
+  repair's context.
+- Five of its twelve prompts (1, 5, 6, 8 and 12) ask about the frustration study's own method: its break between
+  tasks, a variable left out of its regression, its fixed setup, its browser extension and its wristband.
+- `judge.py`, the rag arm's retrieval, the seed, the checks and the thresholds are run 3's.
+- The controls were written afresh. Prompt 2's positive control cited a term the source does not hold
+  ("FIM-trained"), so it failed `judge-packets` once and was rewritten. The second call passed it.
+
+**Clean, by the declared test.**
+- None of the 13 measurement transcripts carries an `instructions` attachment, hook context or a memory file.
+  Their one MCP attachment again holds the two connectors' generic instructions.
+- `start` set aside run 3's three files on the evaluator's paths, and the evaluator read no file of an earlier run.
+- From the session's stream, the control draft was the evaluator's first write, before any call to the graph, and
+  the graph draft came before any rag file was read. The engine's order check passed.
+- Every judge read its whole packet and wrote its verdict; eleven needed a second read after the first was cut. None
+  was asked to finish.
+- The canon and the evidence were byte for byte the same before and after.
+
+**Validity: failed.** V3 fell two short of the 10 needed, so every judged verdict of this run is "not measured".
+
+| check | run 4 | run 3 | run 2 | run 1 |
+|---|---|---|---|---|
+| V1: the decoy has the lowest grounded score | 12 of 12 | 12 of 12 | 12 of 12 | 12 of 12 |
+| V2: the arms' mean grounded score over the decoys' | 3.38 | 3.37 | 3.65 | 3.43 |
+| V3: the positive control scores 4 or 5 on grounded | **8 of 12** | 10 of 12 | 11 of 12 | 12 of 12 |
+
+**Why V3 failed, by the judges' own notes: the controls.** The positive controls scored 3 on prompts 1, 6, 8 and
+12, four of the five prompts on the frustration study's own method. A positive control must cite the source's
+figures or names from at least two documents, and each of these four took its second document from the survey:
+- **Prompts 1 and 6** carried SWE-agent's resolve-rate differences of up to 40% between interface designs. The judges
+  found the figure real but about agent interfaces. On prompt 1 it "does not bear on human carryover"; on prompt 6
+  the control carries it "over to human Copilot use, which the evidence does not support".
+- **Prompt 8**'s control credited a call for careful sampling to the METR study, where the judge's evidence shows the
+  survey's authors making it.
+- **Prompt 12**'s control assumed, without support, that typing leaves skin conductance untouched.
+
+On prompts 1 and 6 the judges marked down a true figure that does not support the idea, which is what a grounded
+score is for. On the fifth such prompt, 5, the control's figure from the survey (METR's 19% slowdown) bore on its
+point, and the control scored 5. The session's final report guessed that the controls of prompts 5 and 10, which
+carried METR's figure, were the ones that failed. Both scored 5.
+
+**For orientation only.** An invalid judge decides nothing; its rankings are kept because runs 1–3 reported theirs.
+- Graph ranked above rag in 7 of 12 prompts (1, 4, 6, 8, 9, 10 and 12) and above control in 11.
+- Graph+generate ranked above graph in 5, and the dpp arm above graph+generate in 4.
+
+| item | grounded | useful | mean rank of 7 | words |
+|---|---|---|---|---|
+| control | 3.42 | 3.33 | 4.83 | 67.3 |
+| graph | 4.75 | 4.25 | 2.42 | 93.8 |
+| graph+generate | 4.75 | 3.83 | 2.75 | 92.0 |
+| graph+generate+dpp | 4.67 | 3.83 | 3.25 | 84.8 |
+| rag | 4.33 | 3.92 | 3.33 | 79.4 |
+| positive control | 4.08 | 3.42 | 4.42 | |
+| decoy | 1.00 | 2.67 | 7.00 | |
+
+First place by position, A–G: 1, 2, 2, 4, 0, 3, 0.
+
+**Lexical reading: measured.** Support separates rag from control: 0.895 against 0.768, a gap of 0.127 where 0.10
+is needed. The results, none of them a verdict:
+
+| pair | wins–losses |
+|---|---|
+| graph vs rag | 6–5, one tie |
+| graph vs control | 7–5 |
+| graph+generate vs graph | 6–4, two ties |
+| graph+generate+dpp vs graph+generate | 7–5 |
+
+**A caveat the evaluator reported.** The graph arms' answers to prompts 3 and 11 mention SWE-bench Verified and
+OpenAI's audit. Those prompts' own `kg_context` calls returned them; the rag passages for those prompts did not hold
+them. Rag still ranked above graph on both prompts.
+
+**What run 4 shows.**
+- Nothing about graph vs rag that counts. The judge failed V3, and the lexical reading is 6–5 with a tie. Runs 1–3
+  read 6–6, 7–5 and 6–5 with a tie.
+- V3 can fail on the controls, not on the judge.
+  - Four of the five prompts on one paper's own method scored 3; none of the other seven did.
+  - On three of those four, what the judges faulted was the control's element from the survey, its second
+    document.
+- Graph's answers were longer than rag's, 94 words against 79, the widest gap of the four runs.
+
+**Standing.** After six judged runs, five of them valid, no verdict on graph vs rag on either corpus; this run adds
+no judged reading. A judged run whose prompts ask about one paper's own method meets the same two-document rule, so
+V3 can fail there however well the judges read. Changing that rule would be a change to the declared method: it
+would be made before a run, not after one.
+
+**Cost.** $8.19, as Claude Code reported it: $0.51 for the call that opened the run and drafted the prompts, and
+$7.68 for the rest.
