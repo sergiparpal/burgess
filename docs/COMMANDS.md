@@ -265,6 +265,16 @@ made before it goes unseen. `/burgess:kg-build --again <file>` reads a file you 
 whole. The plan also counts the claims whose sentence is no longer in your notes (`spans_gone`), and the next
 `/burgess:kg-ground` judges each one again.
 
+**It asks before joining one concept written under two ids.** The extractors of one wave run side by side, each
+reading its section before any of them writes, so none of them sees the nodes the others write, and two of them
+can write one concept under two ids: both end-to-end runs wrote `span-present` and `span-present-provenance`.
+Since 0.30.0 the engine notes each such pair as the extractors write: two nodes under near-identical names (the
+same words, singular or plural, but for one more word at most), of types a merge accepts, neither of which its
+extractor could see. The build's report lists them with both labels, types and descriptions, and asks which to
+merge, with the reply to type («Fusiona 1 y 3», «Ninguna»). It merges only the pairs you name, and a pair you
+leave out is not offered again. A node an extractor could see when it read its section is never paired with its
+own, since keeping them apart was its choice; and one concept under two unrelated names is not found.
+
 **The extractors start without your notes.** Since 0.14.2 an extractor starts without your CLAUDE.md files
 and without Claude Code's memory index, which a subagent gets by default, as the grounders have since
 0.13.4. What it writes rests on the section's text and on what `kg_write` answers. On 0.14.1 an extractor

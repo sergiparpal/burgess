@@ -51,7 +51,7 @@ from .model import (
 from .projector import BEARING_WORDS, Projector
 from .reconciler import GROUND_AUDIT, Reconciler
 from .buildplan import (WRITTEN_LIMIT, edgeless_records, parse_arguments, read_record, read_units,
-                        related_nodes, resolve_subset, section_digest, section_units, unit_digest,
+                        related_nodes, resolve_subset, section_digest, section_units, twin_names, unit_digest,
                         vocabulary_digest)
 from .scrub import Scrubber, placeholders_in
 from .sources import SourceSet, plan_sections, split_sections
@@ -172,6 +172,26 @@ _MERGE_PROV_RANK = {
     Provenance.INFERRED: 1,
     Provenance.HYPOTHESIZED: 0,
 }
+
+
+def _types_mergeable(a: str, b: str) -> bool:
+    """kg_merge's typing rule: two nodes merge when their types agree, or when either is an untyped placeholder
+    (it carries no commitment). A merge never overwrites one DECLARED type with another."""
+    return a == b or UNDECLARED_TYPE in (a, b)
+
+
+def _parse_utc(text) -> "datetime | None":
+    """An ISO time as `utcnow` writes it, as an aware datetime (a naive one read as UTC); None when it is not one."""
+    from datetime import datetime, timezone
+    try:
+        at = datetime.fromisoformat(str(text).strip().replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+
+
+# The start of a node's body `possible_duplicates` shows beside its label (0.30.0): its definition, for the user.
+_TWIN_BODY_CHARS = 240
 
 # ---- transport/cancellation hardening (the robustness pass) ----------------------------------------
 # A rotating server log so the whole class of stdio-transport/cancellation crash is finally debuggable:
@@ -714,6 +734,12 @@ class KGEngine:
         # The same pairs once the read ledger holds their record (0.26.0, `_record_reads_after_write`), so a
         # second kg_write from one section's extractor does not append the same record again.
         self._reads_recorded: "set[tuple[str, str]]" = set()
+        # The canon's node ids when kg_section last served each section, by (file, section_digest) (0.30.0): the
+        # nodes its extractor could see. A node another extractor wrote after that read is one it could not, and
+        # its kg_write compares the two (`_note_twins`). Leads reads count too. Kept in memory like the reads above.
+        self._seen_at_read: "dict[tuple[str, str], frozenset[str]]" = {}
+        # The pairs `_note_twins` found, `{first, second, found_at}`, for kg_build_plan's `possible_duplicates`.
+        self._twins: "list[dict]" = []
 
     # ---- source set (for span verification) — delegate to the shared resolver
     def source_set(self) -> SourceSet:
@@ -1284,6 +1310,8 @@ class KGEngine:
         if lane == "text-claim" and not rolled_back:
             # 0.26.0: an extraction's write records the text of the sections it read (`_record_reads_after_write`)
             self._record_reads_after_write(results)
+            # 0.30.0: and compares the nodes it created with those written since its section was read
+            self._note_twins(results, nodes, existing_nodes)
         # Cache the response under the idempotency key (bounded LRU) so an exact retry replays it verbatim.
         # Do NOT cache a rolled-back batch: a rollback is a transient failure (e.g. an I/O error), and a
         # retry should be allowed to actually write, not replay the failure.
@@ -2505,9 +2533,7 @@ class KGEngine:
             # Typing safety: keep `into`'s node_type/label, but REFUSE a merge that would silently
             # overwrite one DECLARED type with a different one — a wrong merge must not corrupt typing.
             # An undeclared-type placeholder on either side is not a conflict (it carries no commitment).
-            if (from_node.node_type != into_node.node_type
-                    and from_node.node_type != UNDECLARED_TYPE
-                    and into_node.node_type != UNDECLARED_TYPE):
+            if not _types_mergeable(from_node.node_type, into_node.node_type):
                 return {"ok": False, "error": "node_type conflict — refusing to merge",
                         "from_type": from_node.node_type, "into_type": into_node.node_type,
                         "from": frm, "into": into}
@@ -2759,7 +2785,7 @@ class KGEngine:
                   "applies to every project, then restart Claude Code")
 
     def kg_build_plan(self, arguments: "str | None" = "",
-                      configured_wave_size: "str | int | None" = None) -> dict:
+                      configured_wave_size: "str | int | None" = None, since: "str | None" = None) -> dict:
         """What `/kg-build` builds: the files, their sections, which are already covered, and the wave
         size — Step 0 of the build, which through 0.4.6 ran as a Bash block. In auto mode Claude Code
         ignores a command's `Bash` permission, so that block (and the helper scripts orchestrators wrote
@@ -2802,7 +2828,13 @@ class KGEngine:
 
         ``--leads`` first on the line (0.9.0) plans the leads mode instead (``_leads_plan``): ``mode:
         "leads"`` and ``leads[]``, the sections holding the spans of rejected edges whose leads no edge has
-        taken yet, covered or not, for an extractor to write those leads and nothing else."""
+        taken yet, covered or not, for an extractor to write those leads and nothing else.
+
+        **One concept under two ids (0.30.0).** Every plan carries ``planned_at``. The build keeps its first plan's
+        and passes it as ``since`` on each later plan, and those list ``possible_duplicates``: the pairs of nodes
+        two extractors of the build's waves wrote under near-identical names, neither able to see the other's
+        (``_note_twins``, ``_possible_duplicates``). The build asks the user whether to merge them. A plan without
+        ``since`` lists none, so a later build never offers again a pair the user already answered."""
         args = parse_arguments(arguments)
         cfg = envconfig.clean(str(configured_wave_size)) if configured_wave_size is not None else ""
         wave, origin = explain_wave_size(args.wave_size, cfg)
@@ -2842,7 +2874,7 @@ class KGEngine:
             names = [p.name for p in declared if p.name in texts]
             skipped = [p.name for p in declared if p.name not in texts]
         if args.leads:
-            return self._scrub_egress(self._leads_plan(out, names, texts, wave))
+            return self._scrub_egress(self._with_twins(self._leads_plan(out, names, texts, wave), since))
         edges = [e for n in self.canon.all_nodes() for e in n.edges]
         named, anywhere = self._span_groups(edges, texts)
         records, vocabulary = self._edgeless_sections(), vocabulary_digest(self.pack)
@@ -2912,7 +2944,24 @@ class KGEngine:
         if skipped:
             plan["skipped"] = skipped
             plan["note"] = "skipped files could not be read as UTF-8 text"
-        return self._scrub_egress(plan)
+        return self._scrub_egress(self._with_twins(plan, since))
+
+    def _with_twins(self, plan: dict, since: "str | None") -> dict:
+        """A plan that came out ``ok`` with ``planned_at``, and, given ``since``, the ``possible_duplicates``
+        found since then (0.30.0). A ``since`` that is not a time lists none and says so (``since_unread``): the
+        build goes on either way, and the pairs stay in the canon as two nodes, as before 0.30.0."""
+        if not plan.get("ok"):
+            return plan
+        plan["planned_at"] = utcnow()
+        if since:
+            if _parse_utc(since) is None:
+                plan["since_unread"] = ("since is not a time: pass the planned_at of this build's first plan, "
+                                        "as it came")
+            else:
+                pairs = self._possible_duplicates(since)
+                if pairs:
+                    plan["possible_duplicates"] = pairs
+        return plan
 
     def kg_section(self, source_file: str, section: "int | str", leads: bool = False, *,
                    construction: str | None = None, source=None, again: bool = False) -> dict:
@@ -2975,6 +3024,7 @@ class KGEngine:
         s = secs[idx - 1]
         if not leads:
             self._sections_read.add((name, section_digest(s.text)))
+        self._note_seen(name, s)
         scrubbed = self.kg_scrub(s.text)
         out = {"ok": True, "source_file": name, "section": idx, "of": len(secs), "heading_level": level,
                "title": self.kg_scrub(s.title)["scrubbed"] if s.title else "(whole file)",
@@ -3093,12 +3143,7 @@ class KGEngine:
         and the section stays offered. Never fatal: a write is never refused or undone for its record."""
         if not self._sections_read:
             return
-        spans: "list[tuple[str, str]]" = []
-        for r in results:
-            item = getattr(r, "item", None)
-            span = getattr(item, "span", "") if r.kind == "edge" else ""
-            if span and span.strip():
-                spans.append((normalize_text(span), SourceSet._key(item.source_file) if item.source_file else ""))
+        spans = self._write_spans(results)
         if not spans:
             return
         try:
@@ -3118,6 +3163,110 @@ class KGEngine:
                 self._reads_recorded.update((n, section_digest(s.text)) for n, secs in todo.items() for s in secs)
         except Exception as e:  # noqa: BLE001 — the record is bookkeeping; the write already landed
             logger.warning("read of the written sections not recorded (%s)", type(e).__name__)
+
+    @staticmethod
+    def _write_spans(results) -> "list[tuple[str, str]]":
+        """``(normalized span, file key or "")`` for each edge of a write that carries a span: what ties the write
+        to the sections its extractor read (``_record_reads_after_write``, ``_note_twins``)."""
+        spans: "list[tuple[str, str]]" = []
+        for r in results:
+            item = getattr(r, "item", None)
+            span = getattr(item, "span", "") if r.kind == "edge" else ""
+            if span and span.strip():
+                spans.append((normalize_text(span), SourceSet._key(item.source_file) if item.source_file else ""))
+        return spans
+
+    # ---- two extractors of one wave, one concept (0.30.0) --------------------------------------------------
+    def _note_seen(self, name: str, s) -> None:
+        """Keep the canon's node ids as kg_section serves section ``s`` of ``name``: the nodes its extractor could
+        see, as ``known_nodes`` when its section names them. The last read of a section wins: an extractor that
+        reads again sees the canon of that moment. Never fatal: without it, a write compares nothing."""
+        try:
+            self._seen_at_read[(name, section_digest(s.text))] = frozenset(self._canon_baseline())
+        except Exception as e:  # noqa: BLE001 — bookkeeping for a merge offer; the section is what matters
+            logger.debug("read snapshot skipped (%s)", type(e).__name__)
+
+    def _note_twins(self, results, nodes: "dict[str, Node]", existing_nodes) -> None:
+        """After a text-claim kg_write (0.30.0): pair each node the write created with any node another write added
+        after this write's section was read, when their names are near-identical (``buildplan.twin_names``) and a
+        merge could join them (``_types_mergeable``). Those are the nodes two extractors of one wave wrote for one
+        concept, each unable to see the other's: the extractors of a wave read their sections before any of them
+        writes, so ``known_nodes`` never shows one the other's nodes (both end-to-end runs, `span-present` and
+        `span-present-provenance`). The pairs wait for kg_build_plan's ``possible_duplicates``, and the build asks
+        the user; nothing merges here.
+
+        The write's sections are the ones kg_section served whose current text a span of the write quotes, as for
+        the read ledger. A node the write itself names, new or not, is never a twin of another node of the same
+        write: one extractor that writes both means two concepts. Never fatal: a write is never refused or undone
+        for its comparison."""
+        if not self._seen_at_read:
+            return
+        try:
+            before = {n.id: n for n in existing_nodes}
+            new = [n for nid, n in nodes.items() if nid not in before]
+            spans = self._write_spans(results) if new else []
+            if not spans:
+                return
+            texts = self.source_set().texts
+            seen: "set[str] | None" = None
+            for name in sorted({n for n, _d in self._seen_at_read}):
+                mine = [sp for sp, f in spans if not f or f == name]
+                if name not in texts or not mine:
+                    continue
+                for s in plan_sections(texts[name])[1]:
+                    ids = self._seen_at_read.get((name, section_digest(s.text)))
+                    if ids is not None and any(sp in normalize_text(s.text) for sp in mine):
+                        seen = set(ids) if seen is None else seen | ids
+            if seen is None:
+                return
+            unseen = [n for nid, n in before.items() if nid not in seen and nid not in nodes]
+            have = {frozenset((t["first"], t["second"])) for t in self._twins}
+            at = utcnow()
+            for n in new:
+                for u in unseen:
+                    pair = frozenset((u.id, n.id))
+                    if pair in have or not _types_mergeable(n.node_type, u.node_type) or not twin_names(n, u):
+                        continue
+                    self._twins.append({"first": u.id, "second": n.id, "found_at": at})
+                    have.add(pair)
+        except Exception as e:  # noqa: BLE001 — a merge offer is advisory; the write already landed
+            logger.warning("same-wave twins not compared (%s)", type(e).__name__)
+
+    def _possible_duplicates(self, since: str) -> "list[dict]":
+        """kg_build_plan's ``possible_duplicates`` (0.30.0): the pairs ``_note_twins`` found at or after ``since``
+        (the build's first ``planned_at``) whose two nodes are still in the canon, apart, and of types a merge
+        accepts. ``first`` is the node written first, ``second`` the one a later write of the same wave created;
+        each comes with its label, type, the start of its body and its number of edges, for the user to judge."""
+        start = _parse_utc(since)
+        if start is None or not self._twins:
+            return []
+        nodes = self._canon_baseline()
+        degree: "Counter[str]" = Counter()
+        for n in nodes.values():
+            for e in n.edges:
+                degree[slug(e.source)] += 1
+                degree[slug(e.target)] += 1
+
+        def view(n: Node) -> dict:
+            body = " ".join((n.body or "").split())
+            if len(body) > _TWIN_BODY_CHARS:
+                body = body[:_TWIN_BODY_CHARS].rstrip() + "…"
+            return {"id": n.id, "label": n.label, "node_type": n.node_type, "body": body, "edges": degree[n.id]}
+
+        out, listed = [], set()
+        for t in self._twins:
+            found = _parse_utc(t["found_at"])
+            a, b = nodes.get(t["first"]), nodes.get(t["second"])
+            pair = frozenset((t["first"], t["second"]))
+            if found is None or found < start or a is None or b is None or pair in listed:
+                continue
+            if not _types_mergeable(a.node_type, b.node_type):
+                continue
+            # FastMCP calls a sync tool in its event loop, so two writes never overlap and `_note_twins` notes a
+            # pair once; were they ever to run side by side, both could note it, and the user is asked once.
+            listed.add(pair)
+            out.append({"first": view(a), "second": view(b)})
+        return out
 
     def _changed_view(self, name: str, s, *, again: bool) -> "dict | None":
         """`changed` for kg_section (0.26.0): for a covered section that holds units no read record of its file
@@ -7305,7 +7454,7 @@ def _register(mcp, engine: KGEngine) -> None:
 
     @mcp.tool()
     @_tool_result
-    def kg_build_plan(arguments: str = "", configured_wave_size: str | int | None = "") -> dict:
+    def kg_build_plan(arguments: str = "", configured_wave_size: str | int | None = "", since: str = "") -> dict:
         """Plan a /burgess:kg-build: the configured source files to build, each file's sections (numbered, with
         title, size and whether a span-present edge already covers them), and the wave size. Pass the
         command's typed `$ARGUMENTS` VERBATIM as `arguments` — the engine splits it: an optional subset
@@ -7324,9 +7473,13 @@ def _register(mcp, engine: KGEngine) -> None:
         again.
         `ok: false` means do not build; `error`/`problems` say why. With `--leads` first on the line, the
         plan is `mode: "leads"`: `leads[]`, the sections holding the leads rejected claims carry, one
-        extractor per section. Projection-free; it writes nothing but a file's baseline in the ledger of
+        extractor per section. Every plan carries `planned_at`: keep the first plan's and pass it as `since`
+        on every later plan of the same build, which then lists `possible_duplicates`, pairs of nodes two
+        extractors of one wave wrote under near-identical names, neither able to see the other's (`first`,
+        written first, and `second`, each with label, type, the start of its body and its edge count) for the
+        user to merge or keep apart. Projection-free; it writes nothing but a file's baseline in the ledger of
         sections read."""
-        return engine.kg_build_plan(arguments, configured_wave_size)
+        return engine.kg_build_plan(arguments, configured_wave_size, since or None)
 
     @mcp.tool()
     @_tool_result

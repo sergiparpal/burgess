@@ -325,7 +325,8 @@ def _frontmatter_line(text: str, key: str) -> str:
 def test_kg_build_declares_no_shell_and_no_file_access():
     allowed = {t.strip() for t in _frontmatter_line(CMD, "allowed-tools").split(",")}
     assert allowed == {"Task"} | {f"mcp__plugin_burgess_burgess__{t}" for t in
-                                  ("kg_build_plan", "kg_status", "kg_metrics", "kg_context", "query_graph")}
+                                  ("kg_build_plan", "kg_status", "kg_metrics", "kg_context", "query_graph",
+                                   "kg_merge")}   # kg_merge since 0.30.0: the user's yes to a pair of twins
     assert "```bash" not in CMD
     flat = " ".join(CMD.split())
     assert "This command needs no shell and no file access." in flat

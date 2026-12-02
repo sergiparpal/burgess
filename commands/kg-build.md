@@ -1,7 +1,7 @@
 ---
 description: Build the grounded knowledge graph from a source document — extract section-by-section into the canon (bounded parallel waves), then project.
 argument-hint: "[--leads] [--again] [subset] [wave_size]"
-allowed-tools: Task, mcp__plugin_burgess_burgess__kg_build_plan, mcp__plugin_burgess_burgess__kg_status, mcp__plugin_burgess_burgess__kg_metrics, mcp__plugin_burgess_burgess__kg_context, mcp__plugin_burgess_burgess__query_graph
+allowed-tools: Task, mcp__plugin_burgess_burgess__kg_build_plan, mcp__plugin_burgess_burgess__kg_status, mcp__plugin_burgess_burgess__kg_metrics, mcp__plugin_burgess_burgess__kg_context, mcp__plugin_burgess_burgess__query_graph, mcp__plugin_burgess_burgess__kg_merge
 ---
 
 # /burgess:kg-build — orchestrate the BUILD
@@ -120,6 +120,9 @@ mode**, below.)
   covered ones to extract again; `sections_edgeless`, the ones recorded as holding no edge; `sections_skipped`
   (0.23.1), the ones the plan leaves out; and `waves`, the number of waves the sections to extract need.
 - `again: true` when the line began with `--again`.
+- `planned_at` (0.30.0), the time of this plan. Keep the first plan's as it came: every later `kg_build_plan` call
+  of this build passes it as `since` (the progress probe, below), and only those calls list
+  `possible_duplicates` (step 4).
 - `baseline` (0.26.0), once per file: the plan took the current text of the file's built sections as the text
   their extraction read, because nothing recorded it then (a file built before 0.26.0). `sections` counts them.
 - `spans_gone` (0.26.0), when claims quote text these files no longer hold: `grounded` and `unverified` counts,
@@ -199,8 +202,11 @@ below).
 
 `kg_section` also lists the nodes already in the canon that the section names (`known_nodes`, 0.6.0), so an
 extractor in a later wave reuses an id another section wrote instead of coining a near-duplicate. Extractors
-in the same wave cannot see each other's nodes; that is the price of running them in parallel, and a later
-`kg_merge` joins what slips through.
+in the same wave cannot see each other's nodes; that is the price of running them in parallel. Two of them can
+write one concept under two ids: both end-to-end runs wrote `span-present` and `span-present-provenance`. So
+since 0.30.0 the engine notes each node an extractor writes under a name near-identical to a node another
+extractor wrote after the first one read its section, and the plan called with `since` lists those pairs as
+`possible_duplicates`. Step 4 asks the user whether to merge them; nothing merges by itself.
 
 **Launch the per-section subagents CONCURRENTLY in waves of `wave_size` (from the plan).** Collect the plan's
 `(file, section)` pairs to extract in plan order, then process them in batches: issue `wave_size` `Task(...)`
@@ -276,12 +282,13 @@ scrub or to post-process: do not paraphrase, "clean up" or re-quote spans; the b
 extractor copied them.
 
 **Resume / progress probe (projection-free).** Between waves — or to recover after a transport hiccup or a
-cancelled request — call `kg_build_plan` again with the same two arguments. It reads the **canon** and the
-ledgers of edgeless and read sections (it never projects): its `covered` flags show which sections already carry
-a span-present edge, `edgeless` which ones an extractor recorded as holding none, and `changed` which covered
-ones still hold text no extraction read. Re-launch only the sections still to extract (re-writes are idempotent
-anyway). Under `--again` every covered section stays `changed`, so probe with the plan without `--again`, or
-count the extractors that reported back. A section stays to extract after its launch when its
+cancelled request — call `kg_build_plan` again with the same two arguments, plus `since: "<the first plan's
+planned_at>"`, and once more after the last wave: steps 3 and 4 read that last plan. It reads the **canon** and
+the ledgers of edgeless and read sections (it never projects): its `covered` flags show which sections already
+carry a span-present edge, `edgeless` which ones an extractor recorded as holding none, and `changed` which
+covered ones still hold text no extraction read. Re-launch only the sections still to extract (re-writes are
+idempotent anyway). Under `--again` every covered section stays `changed`, so probe with the plan without
+`--again`, or count the extractors that reported back. A section stays to extract after its launch when its
 extractor wrote no span-present edge and recorded nothing (every edge REJECTED, or the record left out):
 re-launch such a section at most once, then report it instead of looping. `kg_status()` stays available for
 node and edge counts and the grounding queue.
@@ -334,6 +341,25 @@ Summarize the build back to the user:
   edges (a forged verdict or human claim was stripped back to `unverified` / `agent`).
 - **Falsification counters** — from `kg_context`: `falsification_counters.failed_or_rejected_edges` (expected 0 at
   build; non-zero only after grounding).
+- **One concept under two ids?** (0.30.0) — `possible_duplicates` from the last plan, the one called with `since`.
+  Each pair is two nodes that two extractors of one wave wrote under near-identical names, neither able to see the
+  other's: `first`, written first, and `second`. Number the pairs, and show each with both labels and ids, their
+  types, the start of each `body` (what the extractor said the node is) and their `edges` counts. Say that the
+  engine matched the names only: a longer name is often the same concept («span-present provenance» for
+  «span-present») but can be a narrower one, so the user decides. Without `possible_duplicates`, leave this out.
+
+### 4. Merge what the user calls one concept (`kg_merge`, 0.30.0)
+
+Only when the last plan lists `possible_duplicates`. End the report by asking which pairs to merge, with the exact
+reply to type, for example «Fusiona 1 y 3» or «Ninguna», and **stop until the user answers**. Merge nothing
+without that answer, and only the pairs it names; a pair the user leaves out stays as two nodes, and no later
+build offers it again.
+
+For each pair to merge, call `mcp__plugin_burgess_burgess__kg_merge(from_id: "<second's id>", into_id: "<first's
+id>")`: the node written first keeps its id, label and type, and takes the other's edges. When the user wants the
+other one kept («Fusiona 1, pero quédate con span-present-provenance»), swap the two ids. Report each merge: the
+edges it rewrote or joined, or its `error` when it refused (`node_type conflict` when a type changed in between).
+A merge is no verdict: every edge keeps its state, and `/burgess:kg-ground` judges the unverified ones as before.
 
 ## Leads mode (`/burgess:kg-build --leads`, 0.9.0)
 
@@ -348,7 +374,8 @@ the next `/burgess:kg-ground` judges it like any other.
      each `{from_edge, lead}`: the rejected edge's id and the lead as `<head> <relation> <tail>`;
    - `leads_total`, `wave_size`, `wave_size_from` and `waves`;
    - `leads_unlocated`, when a rejected edge's span is no longer in the source. Report those ids: `/burgess:kg-ground`
-     has to judge the claim again against the changed source before its lead can be written.
+     has to judge the claim again against the changed source before its lead can be written;
+   - `planned_at` (0.30.0): keep it, as for a build, and pass it as `since` on the progress probe.
 
    `leads_total` 0 → report "no pending leads" and stop. Otherwise tell the user in a line how many leads, in
    how many sections, at what wave size.
@@ -378,14 +405,16 @@ the next `/burgess:kg-ground` judges it like any other.
    """
    )
    ```
-3. **Progress probe:** call `kg_build_plan` again with the same arguments. A written lead drops out of it. A lead
-   its extractor declined stays in the plan: re-launch its section at most once, then report the lead with the
-   extractor's reason instead of looping.
+3. **Progress probe:** call `kg_build_plan` again with the same arguments and `since`. A written lead drops out of
+   it. A lead its extractor declined stays in the plan: re-launch its section at most once, then report the lead
+   with the extractor's reason instead of looping. Two extractors that each wrote a new end can write one concept
+   under two ids, as in a build: the last probe lists such pairs in `possible_duplicates`.
 4. **Confirm the projection:** call `mcp__plugin_burgess_burgess__kg_context(budget=300)`, as a build's step 2
    does. It projects the canon, which also brings the graph views `/burgess:kg-view` rendered up to date.
 5. **Report:** the leads written (the new edge ids) and the ones declined, with why; the summed dispositions, as
    for a build; and `kg_metrics()`'s counts. End by telling the user to run `/burgess:kg-ground`: the new edges wait in
-   its queue as `unverified`.
+   its queue as `unverified`. When the last probe lists `possible_duplicates`, show them and ask as a build's
+   step 3 and step 4 do, and merge only what the user names.
 
 ## Worked example (against `examples/source.md`)
 
@@ -421,6 +450,9 @@ spaces to hyphens — e.g. `e_generality-confound__attacked-by__specificity` (th
   once. Do not hand-edit spans yourself.
 - **An extractor reports that `kg_section` refused** (`ok: false`: an unknown file or a section number out of
   range) → the source changed since the plan. Call `kg_build_plan` again, and launch from its new numbering.
+- **`since_unread` in a plan** → the `since` you passed is not a time. The rest of the plan holds, so go on, and
+  pass the first plan's `planned_at` again, exactly as it came, on the next call. If the last plan still has it,
+  say that this build could not check for one concept written under two ids.
 - **REJECTED `self-loop`** → the extractor wrote an edge from a node to itself. Nothing to retry: there was no
   claim. Report it with the other rejections.
 - **`placeholders` in a kg_write result** → the extractor named a node without declaring it, and the node landed

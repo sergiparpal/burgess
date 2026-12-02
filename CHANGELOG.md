@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.30.0 — 2026-12-02
+
+`/burgess:kg-build` asks whether to merge one concept that two extractors of the same wave wrote under two ids. No
+verdict rule changes.
+
+### Added
+
+- **The build asks whether two nodes are one concept.**
+  - The extractors of one wave read their sections before any of them writes, so none of them sees what the others
+    write, and two of them can write one concept under two ids. Both end-to-end runs did: the demo's sections 2 and
+    6 gave `span-present` («Span-present») and `span-present-provenance` («Span-present provenance»), and nothing
+    offered to merge them. A later reading even wrote a duplicate claim under the second id.
+  - Now the engine notes, at each extractor's write, every node it creates under a name near-identical to a node
+    another extractor wrote after the first one read its section. The build's report lists those pairs, each with
+    both labels, types, what each node is and how many edges it has, and asks which to merge, with the reply to
+    type («Fusiona 1 y 3», «Ninguna»). It waits for the answer and merges only the pairs named. A pair left out
+    stays as two nodes, and no later build offers it again.
+  - Near-identical means the same words, singular or plural, but for at most one more word in the longer name, and
+    a one-word name matches only a one-word name. The two types must be ones a merge accepts. A node an extractor
+    could see when it read its section is never paired with its own: keeping them apart was its choice. On the four
+    field graphs the rule finds the pair of both end-to-end runs and one more, `recuperacion` and
+    `recuperacion-hibrida`, written two seconds apart by a build of 2026-11-07, and nothing else two extractors of
+    one wave wrote.
+  - `--leads` does the same for the new ends its extractors write.
+- **`kg_build_plan` carries `planned_at`**, and a later plan given it as `since` lists `possible_duplicates`.
+  `/burgess:kg-build` may now call `kg_merge`, on the user's answer only.
+- **Checked live** on a copy of the end-to-end notes: two extractors of the first wave wrote `span-present` and
+  `span-present-provenance` once more, the report asked about that one pair, and «Fusiona 1» merged them.
+
+### Not changed
+
+- **The extractors' instructions.** An extractor still creates a new node when in doubt; the comparison is the
+  engine's, after the write.
+- **Pairs the rule does not see:** one concept under two unrelated names, and two nodes from different builds.
+  `/burgess:kg-ground` still asks about a merge when a grounder names a pair.
+
+### Upgrading
+
+- No dependency changed, so the engine's venv is not rebuilt.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.29.9 — 2026-11-30
 
 Two fixes to `/burgess:kg-experiment`, found while running it twice on the reviewed-papers field project: a second
