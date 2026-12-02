@@ -259,7 +259,7 @@ In the spirit of both donors, honestly:
 ## Tests
 
 <!-- test-count:begin -->
-The suite currently reports: **2919 passed, 3 skipped** (`uv run --extra dev pytest tests/`).
+The suite currently reports: **2927 passed, 3 skipped** (`uv run --extra dev pytest tests/`).
 <!-- test-count:end -->
 
 This line is generated from pytest output, never hand-written. Run it yourself:
@@ -275,10 +275,10 @@ The fusion invariants live in `tests/fusion/` (import firewall, DB isolation, ad
 
 Burgess is a fusion of two MIT-licensed plugins by the same author:
 
-- **Sproutgraph** — the convergence spine (engine, MCP boundary, commands, agents, experiment harness, canon/derived model), vendored at `17c4066`. Retired and no longer published; Burgess is its continuation.
+- **Sproutgraph** — the convergence spine (engine, MCP boundary, commands, agents, experiment harness, canon/derived model), vendored at `17c4066`. Retired and no longer published; Burgess is its continuation, and the tree vendored at its pin survives as Burgess's own commit `7bf43db`.
 - **Cambrian** — the divergence engine (embedder, MAP-Elites, novelty, DPP, monitor, judge bounds, cliché discipline), vendored at `a2adfa1`. Republished at [sergiparpal/cambrian](https://github.com/sergiparpal/cambrian) and developing on its own again; the vendored commit is still reachable from its `HEAD`, so every attribution claim below stays checkable against the public repository.
 
-The donor pins are a permanent Stage-0 identity, not a sync point: Burgess does not track either donor's later work, and a donor resuming development changes nothing about what the fusion copied (invariant I11 asserts reachability of the pinned SHA, not a frozen `HEAD`).
+The donor pins are a permanent Stage-0 identity, not a sync point: Burgess does not track either donor's later work, and a donor resuming development changes nothing about what the fusion copied (invariant I11 asserts reachability of Cambrian's pinned SHA, not a frozen `HEAD`, and of the Burgess commit that vendored Sproutgraph's).
 
 Per-file attribution with SHAs and every adaptation: [`docs/fusion/ATTRIBUTION.md`](docs/fusion/ATTRIBUTION.md). Migrating from either donor: [`docs/MIGRATION.md`](docs/MIGRATION.md). How this plugin was built (the full fusion plan and its decision log): [`docs/fusion/`](docs/fusion/).
 

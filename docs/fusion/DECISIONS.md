@@ -4364,3 +4364,43 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   removed with their copies intact, an unscored run's renamed after the new run, a file changed after its score
   kept, a first run setting nothing aside and the run record keeping what a second one did, a file that cannot be
   moved stopping the run, the evaluator's rule in its four places, and the command's and the tool's `set_aside`.
+
+## Sproutgraph's pin is retired, and I11 checks the Burgess commit that vendored it (2026-12-02)
+
+- **What it answers:** on 2026-12-02 the I11 gate (`scripts/check_donors_clean.py`) failed with "Sproutgraph: donor
+  directory missing". The checkout it looks for is no longer kept, and since Sproutgraph was unpublished in July it
+  had been the only copy of the tree at `17c4066` ("Decision Rule D5 retired" and its 2026-07-31 amendment). Asked
+  why Burgess needs that checkout, I answered that only this gate reads it; the user approved retiring the pin
+  («Sí, prepáralo»).
+- **What happened:**
+  - Nothing else in Burgess reads a donor: the engine, the tests and CI never do, and the full suite passed with the
+    checkout gone. CI does not run the gate; it runs before a commit, by hand or as a local pre-commit hook.
+  - With no copy left, the pin can never resolve again, so the gate would fail on every commit for good while
+    nothing about the fusion has changed: the failure the 2026-07-29 reachability rule was written to end. The
+    commit of PR #177 (merged as `ff3b078`) was made with the gate failing, on the user's approval.
+- **Decision:**
+  - `scripts/donor_pins.json`: Sproutgraph's pin keeps its SHA, the identity of what was copied, and gains `retired`
+    (the date) and `record`, the full SHA of `7bf43db` ("Sproutgraph parity under Burgess identity"), the Stage 1
+    commit that vendored the tree at `17c4066` with `git archive`. Its `path` is dropped: no checkout is expected.
+  - `check_donors_clean.py` checks a retired pin in Burgess's own history: `record` must be a commit of this
+    repository, its message must name the pin's first seven characters, and it must be reachable from `HEAD`. A
+    live pin (Cambrian) is checked as before. A shallow clone lacks the record and fails, as it lacked the donor
+    checkouts before.
+  - `ATTRIBUTION.md`, `CLAUDE.md`, `README.md` and `ARCHITECTURE.md` say so. The notes in `FUSION_PLAN.md`,
+    `BASELINE.md` and `PLAN_STATE.md` get a dated amendment rather than a rewrite, as in July.
+- **What is lost:** a diff of the vendored tree against the donor's own. The Stage 1 table of `ATTRIBUTION.md`
+  ("identity strings only") can no longer be checked against Sproutgraph's tree; it rests on `7bf43db` and its
+  message. The licence is unaffected: the MIT notice stays, and both projects have the same author.
+- **Rejected alternatives:**
+  - (a) *Retire I11 for both donors:* Cambrian's pin is still reachable in its public repository, so for it the
+    gate still guards something real, for the price of keeping `../cambrian` beside Burgess.
+  - (b) *Skip a retired pin without a check:* `7bf43db` is now the only copy of what was vendored, and a rewrite
+    of Burgess's history that lost it would go unseen.
+  - (c) *Vendor the donor's tree into Burgess (a bundle or an archive):* no copy is left to vendor.
+  - (d) *Keep the pin live and the gate failing:* a gate that always fails stops being run, and then it would not
+    catch a lost Cambrian pin either.
+- **Pinned in:** `tests/test_fix_donor_gate_retired_pin.py`, 8 tests, 7 failing against main: a retired pin passing
+  on its record with no checkout; failing with no record, with a record not in the repository, with one whose
+  message does not name the pin, and with one off `HEAD`; a live and a retired pin passing together; and the real
+  pins, whose record is checked on a full clone (a shallow one skips that part). The eighth, a live pin still
+  needing its checkout, passes on main too: it pins what did not change.

@@ -846,8 +846,9 @@ divergence templates ship as pack fragments under `pack/domains/`.
 - **CI/structural gates**: `scripts/validate_plugin.py` (stdlib-only: manifest JSON validity,
   4-file version agreement across plugin.json/marketplace/pyproject/`kg_engine.__version__`,
   every declared component file exists); `scripts/check_donors_clean.py` (invariant I11, installed
-  as the pre-commit hook: each donor checkout exists and its pinned Stage-0 commit is still
-  **reachable** from that donor's `HEAD` — see §11).
+  as the pre-commit hook: each live donor's checkout exists and its pinned Stage-0 commit is still
+  **reachable** from that donor's `HEAD`; a retired pin's `record`, the Burgess commit that vendored
+  its tree, is reachable from Burgess's own — see §11).
 - **Version sites**: the version is declared in five places, and `tests/test_version_consistency.py`
   asserts they agree — including `kg_engine.divergence.__version__`, which sits outside
   `validate_plugin.py`'s four-file check. It parses the sites independently of
@@ -1036,6 +1037,9 @@ The eleven fusion invariants, all test-enforced (`tests/fusion/`):
   donor working tree are deliberately *not* asserted: they were a proxy that held only while both
   donors stayed retired, and Cambrian has since been republished and resumed development. An
   **unreachable** pin is still a hard failure — that is where provenance is genuinely lost.
+  Sproutgraph's pin is **retired** (2026-12-02): no copy of its pinned tree is kept outside Burgess,
+  so the gate checks its `record` instead, `7bf43db`, the Stage 1 commit that vendored that tree,
+  which must name the pin and be reachable from Burgess's `HEAD`.
 
 The historical decision record (how these were chosen, the blind-experiment rule D1, per-file
 attribution) lives in `docs/fusion/` — that directory documents the project's history and is the
