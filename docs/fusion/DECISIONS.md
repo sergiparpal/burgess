@@ -4691,3 +4691,97 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   a passing TLS failure (`truststore`).
 - **Pinned in:** `tests/test_fix_grounder_attack_rule.py`, 5 tests. Against main 4 fail; the fifth, which keeps the
   rule out of the shared block and out of the extractor's contract, holds on main by design.
+
+## A rejected claim is judged again on request (2026-12-02)
+
+- **What it answers:** 0.31.0's alternative (f), «judge rejected claims again too», which that entry left as «a
+  separate decision» and 0.31.1 left under «Not done» with its field case. Asked what was open, the user was told it
+  was the one open item with new evidence, and chose it on 2026-12-02 («Sí, prepáralo») on the terms 0.31.0 set:
+  claims named by id, their notes hidden, a change held for a second grounder, refuted claims left out.
+- **What happened:**
+  - A rejection is given under the contract of its day, as a grounding is, and two rules have since changed what
+    some rejections should have been: since 0.29.7 the reason a text gives for its own hypothesis grounds it, and
+    since 0.31.1 a limit the source sets against a claim is an attack, whether or not it refutes it. Each of those
+    entries said its rule applies to new verdicts, and a rejection came back only when its own file changed (0.14.4)
+    or a new source bore on it (0.22.4).
+  - Two field rejections are known to rest on a rule since replaced. In the reviewed-papers project, a `grounds`
+    edge from the reason a paper gives for its hypothesis about novices was rejected `no-support` on 2026-11-29,
+    before 0.29.7 was released that evening («the span is wholly hedged»). In the notes project, a counter-edge drawn
+    from a caveat was rejected on 2026-12-02 by the first sampled `--rejudge` (0.31.1's field case), and both live
+    passes of 0.31.1 grounded it on copies of that project. Neither file has changed and no new source bears on
+    either, so both stood.
+  - A rejection was already revisable: `--reexamine` has judged rejected hypothesized nodes again on request since
+    0.20.2, and a rejected claim a source changed under has been grounded at once since 0.22.4. What a rejected edge
+    lacked was a path the user could name.
+  - The way back from a rejection to waiting is guarded: `_restore_erased_negative` restores any `rejected` or
+    `failed` claim it finds reset to `unverified`, audited or not (§1.7, review-r11), and the `kgcanon` merge keeps
+    a failure state over a live one.
+- **Decision:**
+  - `kg_rejudge` takes a rejected claim named by id, never by a date. It qualifies on the terms a grounded claim meets
+    (a span of its own, an agent's verdict, its passage in its file, nothing held) and two more, since only a
+    grounding overturns a rejection: both ends live (`end-not-live`: a claim into a node judged not to stand stays
+    with it, as a proposal does since 0.17.1), and its span in a source the project accepts (`support-not-usable`).
+    A refuted claim is not taken (`refuted`). The reason `not-grounded` is split: an unverified claim is
+    `no-verdict`, an obsolete one `obsolete`.
+  - The request records the state it was made in (`state`), and `_open_rejudges` keeps it open only while the claim
+    stays in that state; a 0.31.0 request names none and was made for a grounded claim.
+  - `kg_ground_plan` queues it marked `rejudge`, after everything new, and a grounding held on it marked `confirm`;
+    with no usable source both are left out and counted in `blocked`. `kg_ground_item` gives `rejudge` with `was:
+    "rejected"` and `rejected_at`, and leaves out the notes, which hold the rejection's reasons and its lead.
+  - `kg_ground` (`_rejudge_rejected_gate`): `rejected` re-confirms it, keeping its state and its time (0.10.2), with
+    the re-judge's own lead: a lead given replaces the old one, and none withdraws it (`lead: none`). `grounded` is
+    held for a second grounder (`_hold_rejudge`; the hold records `state: "rejected"`). The second grounder's
+    `grounded` applies it: a new verdict time, the old lead withdrawn as on any change of state (0.11.1), audited
+    `rejected` → `grounded`, which the reconciler accepts as any verdict. Its `rejected` declines it. `unverified` is
+    refused on such a claim (`withdraw-not-allowed`): a rejection is never lifted. Each outcome adds a `judged again
+    on request (0.32.0)` segment to the notes.
+  - The command's `--rejudge` takes rejected ids, its report lists each rejected claim judged again apart, and of a
+    rejection the report lists for the user to check it says that `--rejudge <its id>` judges it again. The
+    grounder's contract has a section for the claim and a `confirm` bullet for its held grounding, neither naming a
+    field claim (0.18.1).
+- **Rejected alternatives:**
+  - (a) *Take rejected claims by date too:* a sample by date would put negative memory in doubt in bulk, with
+    nothing to say which rejection a rule change bears on. The user names the ones to look at; a date still samples
+    groundings only.
+  - (b) *Lift a rejection to unverified when today's rules leave the claim waiting for a source,* as 0.31.0 withdraws
+    a grounding: it would erase negative memory, which §1.7 forbids and the reconciler restores. Changing that guard
+    is a change to the rule itself, and neither field case is such a claim. A rejected claim whose only statement is
+    a report of another work is rejected again, with a note that says so.
+  - (c) *Apply the first grounder's grounding at once,* as a re-examination does (0.22.4): a re-examination brings new
+    text, a re-judge only a new reading, and grounders split on the same passage (0.29.5, 0.29.6, and the notes
+    project's counter-edge on 2026-12-02). One reading would undo another's.
+  - (d) *Keep the old lead on a re-confirmation,* as 0.10.2 keeps it: the re-judge's grounder never saw it, since the
+    notes are hidden, so the old lead would stand for a reading the re-judge did not make. On 2026-12-02 the notes
+    project's counter-edge kept a first grounder's lead after the second found that no relation fits; a rejection
+    judged again now carries its own grounder's lead or none.
+  - (e) *Take a claim into a node judged not to stand, or one whose passage lies only in unusable sources:* neither
+    can be grounded, so a grounder would be sent to give the one verdict the claim already has. The request is
+    refused at once, with the reason.
+  - (f) *Judge refuted claims again too:* a refutation rests on a counter-edge's span, judged by an adversarial
+    grounder (for a pin, confirmed by a second, 0.25.0). Judging the claim alone does not reach it; the counter-edge
+    is a grounded claim, which `--rejudge <its id>` judges again.
+- **Live check** (2026-12-02, WSL, Claude Code 2.1.316, Opus 5.5, this branch as `--plugin-dir`, throwaway copies
+  of both field projects as they stand, auto mode, Write and Edit refused, $4 cap per pass): one headless
+  `/burgess:kg-ground --rejudge` per project over three rejected claims, its field case and two controls, with what
+  each should become declared before the run. A preview on other copies, without a model, showed `kg_rejudge`
+  taking all six and the plan queueing those three and nothing else in each project.
+  - Both field cases were grounded. In each, the first grounder grounded it (the reason the paper gives for its own
+    hypothesis, 0.29.7; a limit the notes set with «pero», 0.31.1), the grounding was held, and a second grounder,
+    in a batch of its own, confirmed it. Each got a new verdict time. The notes project's counter-edge lost the lead
+    its rejection had given (`lead: none`), so no lead waits for it any more; the reviewed-papers claim had none.
+  - The four controls were rejected again `wrong-relation`, each keeping its time: a significant predictor is no
+    stand-in measure (no lead, as before); concurrency introduces the conflicts (the reversed attack as the lead, as
+    before); «es la base de todo lo demás» is a precondition (`enables`, as before); a limit set against a claim is
+    no bridge (`attacked_by`, as before).
+  - Nothing else changed: three canon files per project, three `rejudge` records and one hold in each ledger, three
+    audit records each (two re-confirmations and one `rejected` → `grounded`), no request or hold left open. $1.20
+    and $1.30, 108 s and 88 s, 12 turns each, no permission denial, no tool error.
+  - Two lines of the command's report were fixed after it: one session said that a claim whose rejection had no
+    lead had its old lead withdrawn, and both doubted the count of pending leads when a lead given again was
+    already an edge. The report now names a withdrawn lead only when a grounder reports the `lead_withdrawn` its
+    verdict answered, which the grounder's report step now asks for. These text fixes were not run live again.
+- **Not done:** lifting a rejection to waiting (alternative (b)). The two field rejections stay as they are until the
+  user names them. Still open: a passing TLS failure (`truststore`).
+- **Pinned in:** `tests/test_feat_rejudge_rejected.py`, 18 tests. Against main 16 fail; the other two pin what main
+  already did: a date never takes a rejected claim, and a 0.31.0 request, which names no state, was made for a
+  grounded claim. The updated pin in `tests/test_feat_rejudge.py`: an unverified claim is skipped as `no-verdict`.

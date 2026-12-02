@@ -57,7 +57,8 @@ afterward. The portico moved from the door of imagination to after generation.
    `unverified`. A built section whose text changed since is read again for what is new (0.26.0: `changed`;
    `--again <file>` reads a file's built sections again, whole).
 2. **`/burgess:kg-ground [--reexamine] [node_or_query]`** (or **`--rejudge <edge-ids>`** / **`--rejudge before=<date>`**,
-   0.31.0: grounded claims judged again under today's rules) — adjudicate `unverified` **edges AND nodes** (a materialized
+   0.31.0: grounded claims judged again under today's rules; a rejected one named by id too, 0.32.0) — adjudicate
+   `unverified` **edges AND nodes** (a materialized
    `/burgess:kg-diverge` pin is a hypothesized node — often with no incident edge — groundable via
    `kg_ground(kind="node")`; "no edge → can't ground" is false). **kg-grounder** confirms or
    rejects on the merits and stamps verdicts via `kg_ground`; **kg-adversarial-grounder** tries to
@@ -113,7 +114,7 @@ an extraction leaves when it writes no edge from its section, `kg_ground_plan` �
 queue in batches, `kg_ground_item` — one queued item's evidence for a grounder, `kg_record_attack` — the mark an
 adversarial attack leaves when it writes no counter-edge, `kg_record_unsupported` — the mark a grounder leaves
 on a `[diverge]` pin it judged and found no support for, `kg_rejudge` — the request to have grounded claims
-judged again under today's rules, 0.31.0, `kg_write`, `kg_ground`, `kg_rename`,
+judged again under today's rules, 0.31.0, and rejected ones named by id, 0.32.0, `kg_write`, `kg_ground`, `kg_rename`,
 `kg_merge`, `kg_metrics`, `kg_status`, `query_graph`, `get_node`, `get_neighbors`, `shortest_path`, `kg_explain_path` — the
 read-only grounded-only associative chain, `kg_context`, `kg_agenda` — the read-only structural agenda,
 `kg_export` — the read-only human-facing render, `kg_source_add` / `kg_source_list` / `kg_source_set` —

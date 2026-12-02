@@ -471,8 +471,16 @@ same day) unless you add `all`. A claim a person grounded, or whose sentence lef
 command says why. Its grounder sees it without the reasons given for its earlier verdict, and grounds it again,
 rejects it, or, when today's rules leave it waiting for a source, takes its grounding back, so that it waits like a
 new claim instead of being rejected for good. A rejection or a taken-back grounding waits for a second grounder in
-the same pass, which confirms it or grounds the claim again. Rejected and refuted claims are not judged again this
-way.
+the same pass, which confirms it or grounds the claim again.
+
+**`--rejudge` judges a rejected claim again too, when you name it** (0.32.0). A rejection is given under the rules of
+its day as well: since 0.29.7 the reason a text gives for its own hypothesis grounds it, and since 0.31.1 an attack
+does not have to refute. Name a rejected claim by its edge id and the pass judges it again; a date never takes one,
+since a rejection is the graph's memory of what does not hold. Its grounder sees it without the reasons of the
+rejection and without the lead it gave, and grounds it or rejects it again. A grounding waits for a second grounder,
+which confirms it (the claim is live again) or rejects it (the rejection stands). A rejection is never turned back
+into a claim waiting for a source. A refuted claim is not judged again this way, nor a rejected one into a node
+that was itself rejected, nor one whose sentence lies only in sources your project does not accept.
 
 A proposed node comes in one batch with the proposals that touch it, such as a compression with its star,
 so one grounder judges them together. Once a proposed node is rejected, no proposal into it is grounded.
@@ -506,7 +514,7 @@ Run it after every `/burgess:kg-build`, `/burgess:kg-generate` and `/burgess:kg-
 | Argument | Required | Accepted values | Default |
 | --- | --- | --- | --- |
 | `query-or-node-filter` | No | Free text — a topic or node name | the whole backlog |
-| `--rejudge` | No | Edge ids, or `before=<YYYY-MM-DD>` with an optional `all` (0.31.0) | nothing is judged again |
+| `--rejudge` | No | Edge ids (grounded, or rejected since 0.32.0), or `before=<YYYY-MM-DD>` with an optional `all` (0.31.0) | nothing is judged again |
 
 ### `query-or-node-filter` — what it does
 
@@ -549,6 +557,12 @@ Judge two grounded claims again under today's rules:
 
 ```text
 /burgess:kg-ground --rejudge e_cold-water__decreases__resting-heart-rate e_quiet-room__grounds__careful-verdicts
+```
+
+Judge a rejected claim again (0.32.0):
+
+```text
+/burgess:kg-ground --rejudge e_night-shift__grounds__slower-reactions
 ```
 
 Judge again a sample of the claims grounded before a release, then all of them if several changed:

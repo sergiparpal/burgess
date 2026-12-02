@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.32.0 — 2026-12-02
+
+`/burgess:kg-ground --rejudge` judges a rejected claim again too, when you name it. The rules for a new verdict do not
+change.
+
+### Added
+
+- **A rejected claim can be judged again.**
+  - A rejection is given under the rules of its day, as a grounding is, and the rules have moved under some: since
+    0.29.7 the reason a text gives for its own hypothesis grounds it, and since 0.31.1 a limit the source sets
+    against a claim is an attack. A rejected claim was judged again only when its own file changed or a new source
+    bore on it, so a rejection given before such a rule stood for good. Each field project holds one.
+  - Now `/burgess:kg-ground --rejudge <edge ids>` takes a rejected claim too, by its id only: `before=<date>` still
+    takes grounded claims alone, because a rejection is the graph's memory of what does not hold, and you choose
+    which to look at again. A refuted claim is not taken, nor a rejected claim into a node that was itself rejected,
+    nor one whose sentence lies only in sources your project does not accept, and the command says why for each one
+    it skips.
+  - Its grounder judges it as if it were new, without the reasons of the rejection and without the edge it pointed
+    to instead. It rejects it again, and the rejection stands, with the edge this grounder points to or none; or it
+    grounds it, and a second grounder, launched in the same pass, either confirms that (the claim is live again) or
+    rejects it (the rejection stands).
+  - A rejection is never turned into a claim waiting for a source: that would erase the graph's memory of what does
+    not hold, which the engine protects. A rejected claim whose only statement is a report of another work is
+    rejected again, with a note that says so.
+  - The report lists every rejected claim judged again and what became of it, and says of any rejection it asks you
+    to check that `--rejudge <its id>` judges it again.
+- **Checked live** on copies of both field projects, with the outcome of each claim declared before the run: both
+  field rejections were grounded, each confirmed by a second grounder in the same pass, and the notes project's one
+  stopped pointing to the edge its rejection had named. Four rejections kept as controls were rejected again, each
+  pointing to the same edge as before. Nothing else in either graph changed.
+
+### Changed
+
+- **Why `--rejudge` skips a claim.** A claim that was not grounded was skipped for that reason alone. Now the
+  command says what it is: unverified (the pass judges it anyway), refuted (the claim that refutes it still stands,
+  and `--rejudge <its id>` judges that one), or obsolete (it comes back with its sentence).
+
+### Not changed
+
+- **What a new verdict needs**, and what `--rejudge` does with a grounded claim (0.31.0).
+- **The two field rejections** stay rejected until you name them in `/burgess:kg-ground --rejudge`.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.31.1 — 2026-12-02
 
 One rule for the grounders, from the first field use of `/burgess:kg-ground --rejudge before=`: an attack does not
