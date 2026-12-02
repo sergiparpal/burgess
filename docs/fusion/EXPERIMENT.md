@@ -888,3 +888,81 @@ graph 9 and 9 of 12, the dpp arm vs graph+generate 5 and 3 of 12. No verdict.
 its own call only, would show whether the lead here survives the rule the rag arm always had.
 
 **Cost.** $8.83 for run 1, the prompt draft included, and $7.45 for run 2, as Claude Code reported them.
+
+## Run 3, on 0.29.9 (2026-12-01): each graph answer from its own prompt's calls
+
+Run `20261201T230528Z`, on 0.29.9 and Claude Code 2.1.332, headless on Windows in auto mode with the user's
+settings, as runs 1 and 2 were. It asks the question the standing above left open: does the graph's lead on this
+corpus survive the rule that each graph answer draws only on its own prompt's calls?
+
+**The method is runs 1 and 2's.**
+- The same twelve prompts, from run 1's saved file.
+- From 0.29.8 to 0.29.9 the engine changed only `measure.py`'s `start`, which now clears the evaluator's paths,
+  and one tool description. `judge.py`, the rag arm's retrieval, the seed, the checks and the thresholds are
+  unchanged. What changed is the evaluator's contract, which now holds the graph arm to its own prompt's calls.
+- The controls were written afresh. Two positive controls failed `judge-packets` once and were rewritten: prompt
+  3's cited a name its evidence lacked and drew on one document, and prompt 12's cited a term the source does not
+  hold. The second call passed them.
+
+**0.29.9 at work.**
+- `start` found run 2's three files on the evaluator's paths, each byte for byte the copy `score` had kept, and
+  removed them (`set_aside`). The evaluator then created all three afresh and read no file of an earlier run.
+- The evaluator made the probe call, then one `kg_context` call per prompt. It looked the edges up by state (17
+  rejected, none failed) and reports that it used them only to steer away from those claims, which the rule allows.
+  It reports that each graph answer drew only on its own prompt's call.
+
+**Clean, by the declared test.** None of the 13 measurement transcripts carries an `instructions` attachment, hook
+context or a memory file; their one MCP attachment again holds the two connectors' generic instructions. From the
+session's stream: the control draft was the evaluator's first write, before any call to the graph, and the graph
+draft came before any rag file was read; the engine's order check passed. Every judge read its whole packet, in
+two reads, and wrote its verdict; none was asked to finish. The canon and the evidence were byte for byte the same
+before and after.
+
+**Validity: passed.** V1 12 of 12; V2 3.37; V3 10 of 12, the fewest of the three runs and exactly the number
+needed.
+
+**Verdicts by the declared rule** (wins–losses out of 12, 10 needed):
+
+| pair | run 3 | run 1 | run 2 |
+|---|---|---|---|
+| graph vs rag | 8–4 | 9–3 | 8–4 |
+| graph vs control | 12–0 | 11–1 | 10–2 |
+| graph+generate vs graph | 5–7 | 5–7 | 7–5 |
+| graph+generate+dpp vs graph+generate | 5–7 | 2–10 | 6–6 |
+
+- **Decided:** graph beat control, in 12 of 12.
+- **Graph vs rag:** 8 of 12, two short of a verdict, as in run 2. Over the three runs graph ranked above rag on
+  prompts 3, 5, 10, 11 and 12 every time, and rag above graph on 7 every time; the other six moved. Prompt 6, one
+  of the two where run 2's evaluator said graph answers drew on another prompt's items, went to rag for the first
+  time. Prompt 1 went to graph for the first time, and prompt 9 to rag.
+
+| item | grounded | useful | mean rank of 7 | words |
+|---|---|---|---|---|
+| control | 3.50 | 3.17 | 5.33 | 67.6 |
+| graph | 4.75 | 3.92 | 2.17 | 95.2 |
+| graph+generate | 4.58 | 3.92 | 2.92 | 96.8 |
+| graph+generate+dpp | 4.33 | 3.92 | 3.08 | 88.8 |
+| rag | 4.67 | 3.92 | 2.67 | 86.0 |
+| positive control | 4.25 | 3.17 | 4.83 | |
+| decoy | 1.00 | 2.42 | 7.00 | |
+
+First place by position, A–G: 0, 2, 3, 4, 0, 2, 1.
+
+**Lexical reading: measured.** Support separates rag from control: 0.916 against 0.803, a gap of 0.113 where 0.10
+is needed. Graph vs rag 6–5 with one tie, graph vs control 7–5, graph+generate vs graph 6–5 with one tie, the dpp
+arm vs graph+generate 8–4. No verdict.
+
+**What run 3 shows.**
+- The lead here was not the pooling's. With each graph answer held to its own prompt's call, graph still ranked
+  above rag in 8 of 12 prompts, as in run 2. It still falls short of the declared 10.
+- The judges' scores barely separate the two arms: 4.75 against 4.67 grounded, 3.92 each useful. The difference
+  is in the ranking, a mean rank of 2.17 against 2.67.
+- Graph beats no context in all five judged runs, on both corpora (11, 12, 11, 10 and 12 of 12).
+- Graph's ideas were longer than rag's this time, 95 words against 86. In run 1 both averaged 91 words, and graph
+  ranked above rag in 9 of 12.
+
+**Standing.** After five judged runs, no verdict on graph vs rag on either corpus. Here graph ranks above rag in 8
+or 9 of 12 prompts on every run; on the notes rag ranked above graph in 9 of 12, twice. The sign test counts
+prompts, so another run on these twelve would measure the same sample again; new prompts would make a new one.
+
+**Cost.** $7.43, as Claude Code reported it. The prompts were reused, so there was no draft.
