@@ -266,8 +266,12 @@ def test_an_edit_made_before_the_baseline_goes_unseen_and_again_reads_it(eng, sr
     plan = eng.kg_build_plan(f"--again {FILE}", "")
     assert plan["again"] is True and plan["sections_changed"] == 2
     assert _rows(plan)["Argumento"]["changed"] == {"again": True, "units": 3}
-    changed = eng.kg_section(FILE, 1, again=True)["changed"]
-    assert changed["again"] is True and changed["new"] == [f"{CLAIM}.", f"{SECOND}.", f"{ADDED}."]
+    out = eng.kg_section(FILE, 1, again=True)
+    changed = out["changed"]
+    # 0.34.1: every unit is new under `again`, so the view says `whole` and the new text is `text` itself
+    # (through 0.34.0, `new` listed all three units and the answer held the section twice).
+    assert changed["again"] is True and changed["whole"] is True and "new" not in changed
+    assert f"{ADDED}." in out["text"]
     assert [w["id"] for w in changed["written"]] == ["e_fabrica__grounds__verificacion"]
 
 
@@ -358,7 +362,7 @@ def test_the_tool_accepts_again(eng):
     if isinstance(out, tuple):   # (content, structured) on mcp versions that return both
         out = out[0]
     got = json.loads(out[0].text)
-    assert got["ok"] and got["changed"]["again"] is True and len(got["changed"]["new"]) == 2
+    assert got["ok"] and got["changed"]["again"] is True and got["changed"]["whole"] is True   # 0.34.1
 
 
 # ---- the texts that wire it together -----------------------------------------------------------------
@@ -384,7 +388,7 @@ def test_the_build_extracts_the_changed_sections_and_says_so():
 
 def test_the_extractor_writes_only_what_is_new():
     rule = _flat(EXTRACTOR.split("## A section read again", 1)[1].split("\n## ", 1)[0])
-    assert "Write the claims `changed.new` states, and nothing else." in rule
+    assert "Write the claims the new text states, and nothing else: `changed.new`, or all of `text`" in rule
     assert "Leave out a claim `changed.written` already holds" in rule
     assert "a judged one comes back QUARANTINED, which is final" in rule
     assert "the engine records your read" in rule

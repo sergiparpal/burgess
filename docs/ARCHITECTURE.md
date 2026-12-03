@@ -531,7 +531,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   (one planned section, cut and egress-scrubbed for the extractor that asks for it, with the canon
   nodes the section names, so the extractor can reuse their ids, on request its pending leads
   with their spans, and for a changed section the units no extraction read and the claims already written
-  from it; the extraction's `kg_write` then records the read, and, 0.30.0, compares each node it creates
+  from it, or, 0.34.1, `whole` in place of those units when every one is new, as under `--again`, so the
+  section's text is sent once; the extraction's `kg_write` then records the read, and, 0.30.0, compares each node it creates
   with the nodes other writes added since the read, against the canon's ids the read kept), `kg_ground_plan` (the `/burgess:kg-ground`
   queue, every unverified edge and hypothesized node, as `{id, kind}` items in batches for parallel
   grounders, a queued node in one batch with the queued edges that touch it (0.17.1), plus the wave size and the hubs no adversarial pass has attacked since their last grounded

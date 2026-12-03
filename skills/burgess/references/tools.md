@@ -1177,13 +1177,17 @@ launched by `/burgess:kg-build` extracts from (0.5.0). `source_file` is a basena
   scrub, so it matches `text`'s placeholders; `head_known`/`tail_known` say whether the canon holds that node.
 - `changed` (0.26.0, never with `leads`) — on a covered section the plan marks `changed` (§1.19):
   - `new`: the units no record of the file holds, verbatim and scrubbed, each in `text`;
+  - `whole: true` (0.34.1), in place of `new`, when every unit of the section is new: the new text is `text`
+    itself, not sent twice;
   - `written`: the claims already written from the section (`{id, source, relation, target, epistemic_state,
     span}`, up to 60), and `written_more` counts the rest;
   - `since` and `again`.
 
-  The extractor writes what `new` states and nothing `written` holds. `again=True` (`/burgess:kg-build --again`)
-  hands every unit as `new`. An uncovered section never carries it: it is extracted whole, as ever, and so is a
-  section recorded as holding no edge that `--again` brings back (0.34.0).
+  The extractor writes what the new text states (`new`, or all of `text` under `whole`) and nothing `written`
+  holds. `again=True` (`/burgess:kg-build --again`) makes every unit new, so its view always says `whole`.
+  Through 0.34.0 `new` repeated the section under `again`, and a long section's answer outgrew the tool's
+  output limit. An uncovered section never carries it: it is extracted whole, as ever, and so is a section
+  recorded as holding no edge that `--again` brings back (0.34.0).
 
 `ok: false` with `error` for a file that is not a configured source file (`files[]` lists the configured
 basenames), or a section number that is not 1…`of`. The session scrub is serialized (a lock), so a wave of

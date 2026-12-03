@@ -4965,3 +4965,69 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   `tests/test_fix_extractor_attack_rule.py`, 5 tests, all failing against main. In
   `tests/test_fix_grounder_attack_rule.py`, the test that kept the rule out of the extractor's contract now keeps it
   out of the shared block only.
+
+## `--again` sends a section's text once (2026-12-03)
+
+- **What it answers:** the user's first `/burgess:kg-build --again` on 0.34.0 (2026-12-03 21:01Z, the second note
+  of the new notes project). The note's source-card section (44 KB) came back from `kg_section` at 94,880
+  characters, past Claude Code's limit on a tool's output. Its extractor got an error naming the file the harness
+  had saved, and read the answer from it with Read and Grep. 0.34.0's live check had seen the same and recorded it
+  as seen, not changed. The user approved the fix on 2026-12-03 («Sí, prepáralo»).
+- **What happened:** `_changed_view` (0.26.0) hands a changed section's extractor the units no read record holds,
+  as `new`, beside `text`. `again=True` makes that every unit, so `new` repeated `text` unit by unit and the
+  answer held the section twice.
+- **Decision:**
+  - When every unit is new, the view says `whole: true` in place of `new`. That is always so under `again`, and
+    also without it for a covered section whose every unit was rewritten while a claim's span still holds. `text`,
+    `written`, `since` and `again` are unchanged, and a view with only some units new still lists them.
+  - The extractor's contract defines the new text as `changed.new`, or all of `text` under `changed.whole`, and
+    words its rules (write what the new text states; write again a claim whose rewritten sentence it states;
+    record the section when it states nothing new) in those terms. The command's brief, the tool's description,
+    the tool reference and ARCHITECTURE say the same.
+- **Rejected alternatives:**
+  - *Leave `text` out instead:* every span is copied from `text`, and the rest of the contract reads it.
+  - *`new` as unit indices:* the extractor would have to cut `text` into units as the engine does, and under
+    `again` they are all of them anyway.
+  - *An empty `new`:* it reads as «nothing new», which tells the extractor to record the section.
+  - *Raise the limit (`MAX_MCP_OUTPUT_TOKENS`):* a user setting, not the plugin's, and the second copy would still
+    cost its tokens.
+  - *Cut a long section in parts:* it changes the plan's sections and the read ledger's records. The live check
+    below shows the field's section can be too long even sent once, so that is a decision of its own.
+- **Live check** (2026-12-03 21:33:35–21:34:40Z, WSL, Claude Code 2.1.316, Opus 5.5, this branch as
+  `--plugin-dir`, a byte copy of the notes project as the user's `--again` build left it, 31 nodes and 20 edges,
+  auto mode, Write, Edit, NotebookEdit and `kg_merge` refused; what each section should give declared in a
+  scratch file before the run): one headless `/burgess:kg-build --again` on the note.
+  - As declared, the plan brought back the query log (`was_edgeless`) and the two covered sections, in one wave of
+    three, and the log was recorded again. The synthesis's answer carried `whole: true`, with the recovered
+    `grounds` edge in `written` (8,241 characters); its extractor wrote nothing and recorded the read. No extractor
+    wrote again a claim its section's `written` held. The cards' extractor wrote one new claim: E3's 6.2 % → 64.4 %,
+    which the field's extractor had left out as a change the card calls not isolated. No verdict was written, and
+    the last plan showed no changed section. $1.03, 65 s, no permission denial.
+  - Against what was declared, the cards' answer still did not reach its extractor whole. It carried `whole:
+    true` and six written claims, and came to 50,062 characters (50,631 bytes), down from 94,880 in the field.
+    This client saved it to a file all the same («Output too large (50.6KB)»), and the extractor read it back with
+    two Reads.
+  - In the field's first build of the note (Windows, Claude Code 2.1.335), the same section read without
+    `--again` came to 45,924 characters and reached its extractor whole.
+- **Windows check** (on «Compruébalo», 2026-12-03 21:40:30–21:40:44Z): a throwaway project in the user's temp
+  folder, with the installed 0.34.0 and Claude Code 2.1.336, and a note of four `##` sections cut from the cards'
+  text so that each plain `kg_section` answer had a set length, measured beforehand through FastMCP in WSL. One
+  headless Sonnet call each, Read, Grep, Bash, Write and Edit refused, $0.17:
+  - 45,695 characters reached the model whole;
+  - 50,030 came back as «Output too large (50.1KB)», saved to a file;
+  - 59,989 and 74,917 came back as «exceeds maximum allowed tokens», saved to a file.
+  - The field's answer, 50,062 characters, does not fit there either: both clients keep a threshold near 50 KB.
+    Under `--again` a section now reaches its extractor whole up to about twice the length that did through
+    0.34.0, but not the field's. The project, its transcript, its data folder and its MCP logs were deleted after
+    the run.
+- **Not done:**
+  - Nothing cuts a section too long for one answer, such as the field's 44 KB of cards. Its extractor reads the
+    saved file, as it did in the field. A plain build meets the same limit once a section's text and the nodes it
+    names pass about 50 KB. Serving such a section in parts, or planning it at its `###` headings, is a decision
+    of its own.
+  - In the same field build the orchestrator launched a fourth extractor with the prompt «noop». It made no call,
+    and its report said so. Seen once, so nothing changes for it.
+- **Pinned in:** `tests/test_fix_again_text_once.py`, 6 tests. Against main 5 fail; the sixth pins what main
+  already did, a view with only some units new still lists them. In `tests/test_fix_changed_sections.py`, the two
+  tests that read `new` under `again`, and the pin of the contract's sentence, now read `whole` and the new
+  wording.
