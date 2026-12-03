@@ -4785,3 +4785,84 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_feat_rejudge_rejected.py`, 18 tests. Against main 16 fail; the other two pin what main
   already did: a date never takes a rejected claim, and a 0.31.0 request, which names no state, was made for a
   grounded claim. The updated pin in `tests/test_feat_rejudge.py`: an unverified claim is skipped as `no-verdict`.
+
+## A rejected claim is grounded on a passage its file gained after the rejection (2026-12-03)
+
+- **What it answers:** a gap the first real use of a new notes project found on 2026-12-03. An adversarial grounder
+  wrote a counter-edge whose span, a caveat in the notes' section on what is still unchecked, named the figure it
+  attacked only through a mark the notes put on that figure in another section. A grounder rejected it `wrong-node`:
+  the span does not state the attack in one place, and joining two passages builds a claim the source does not make
+  there. Its report said the notes would have to say, next to the figure, that it was unchecked. At the user's
+  request the note was edited so; the build re-read the two changed sections and wrote nothing (the triple exists,
+  rejected, and a re-emit is quarantined); and the next pass judged the rejection again because its file changed. Its
+  grounder saw only the section of the old span, rejected the claim again on it, and gave the same lead. Asked how to
+  close it, the user chose the first of three ways on 2026-12-03 («Sí, prepárala»): show the grounder the text written
+  since the rejection, let it ground the claim on a passage there, move the span, and hold the grounding for a second
+  grounder.
+- **What happened:**
+  - A span-file re-examination flag (0.14.4) carries no context of its own (`_reexamine_view`: «its own `context` is
+    that file's text now»), and an edge's `context` is the section that holds its span. A sentence written in another
+    section never reached the grounder.
+  - The engine already took `grounded` with a `support_span` from elsewhere (0.22.0): a `support:` segment beside the
+    span, applied at once. It would have overturned the rejection while the claim's span stayed on the passage judged
+    not to state it.
+  - A rejected claim whose span is gone has moved to the passage that states it now since 0.27.0, at once.
+- **Decision:**
+  - `kg_ground_item` gives a rejected edge whose span is still in its file `since_rejection`
+    (`_since_rejection_view`): `rejected_at`, its file, and `new_text`, the paragraphs of that file written or
+    rewritten since the rejection, whatever their words, by `_new_text_view` (0.28.3). "Since" is the audit record that
+    put the claim in its state (`AuditIndex.entered`, new: the latest record whose `from` differs from its `to`), not
+    its last record: a re-confirmation keeps a claim's state and time (0.10.2), and the field claim's re-confirmation
+    came from a grounder that never saw the sentence. It is null while a verdict is held on the claim, and shows on a
+    re-examination (0.22.4) and on request (0.32.0) alike.
+  - `kg_ground`: `grounded` with a `support_span` that verifies in the rejected claim's own file and does not hold its
+    span is a move (`_rejected_move`). With nothing held it is held for a second grounder (`_hold_move`, or the 0.32.0
+    hold on request, which now records the passage: `move: true`, `span`, `support_file`, `from_span`). The second
+    grounder confirms it by grounding the claim on the held passage: its span and file move there as a re-anchor's do,
+    the old span stays as `span was:`, the audit records `rejected` → `grounded`, the old lead is withdrawn (0.11.1),
+    and the notes say it was confirmed. Any other grounding while a move is held is refused
+    (`move-held-needs-passage`), and so is a move offered to confirm a grounding held on the claim's span
+    (`move-not-held`). `rejected` declines it.
+  - `kg_ground_plan` queues a rejected claim with any grounding held on it as `confirm` (through 0.32.0, only one held
+    on request), and no longer queues it again as a re-examination meanwhile.
+  - The grounder's contract gains a section, a `confirm` bullet, and report and invariant lines; the command's brief,
+    Stage 0c, progress probe, held verdicts and report say the same. No field claim is named (0.18.1).
+- **Why held, when a gone claim moves at once (0.27.0):** a gone claim's own sentence was rewritten, so the passage
+  that states it now is that sentence moved. Here the old span still stands and says what the rejection judged, and
+  the grounder picks, among up to six new paragraphs, one that states the claim: a new reading of a new passage, which
+  overturns negative memory. That is what 0.32.0 holds for a second grounder.
+- **Rejected alternatives:**
+  - (b) *Let an extractor write the rejected triple again from the new sentence:* a re-emit of a judged claim is
+    quarantined (`collapses-into-known-verdict`) so that nothing but `kg_ground` changes a verdict; opening that lane
+    would let a build overturn negative memory.
+  - (c) *Only stop the report from asking the user to rewrite the notes:* it would leave the claim out for good while
+    the notes state it, the opposite of what 0.27.0 and 0.28.3 secure for a rewritten sentence.
+  - *Show only the text new since the claim's last verdict,* as 0.28.3 does for a gone claim: the field claim's
+    re-confirmation would have hidden the sentence it was never shown.
+  - *Ground on the new passage as support, the span staying:* the claim would cite a passage judged not to state it.
+  - *Hold for a rejected claim a grounding on its span and the next sentence, or on another file's passage, too:*
+    neither moves the span, and both kept their rules; when a re-examination applies at once is another decision.
+- **Live check** (2026-12-03 15:52–15:54Z, WSL, Claude Code 2.1.316, Opus 5.5, this branch as `--plugin-dir`, a
+  throwaway copy of the notes project as it stood after its third pass, auto mode, Write and Edit refused, $4 cap):
+  one headless `/burgess:kg-ground --rejudge` over the field claim and a control, with what each should become
+  declared before the run. The control was seeded by script on the copy: an edge the note's sentence does not state
+  (`decreases` where the note gives the audits as a reason), rejected `wrong-relation`, then a sentence added to
+  another section that bears on it without stating it. A preview on another copy, without a model, showed both taken
+  and `since_rejection` holding three new paragraphs for the field claim (the §7 caveat, the widened §1 line, the
+  control's sentence) and the control's sentence alone for the control.
+  - The field claim was grounded on the §7 passage, the figure's sentence with the caveat written after it, held with
+    `move: true`, and confirmed by a second grounder the command launched apart, citing the same passage. Its span
+    moved there, the old one stayed as `span was:`, its rejection's lead was withdrawn, and the audit recorded
+    `rejected` → `grounded`.
+  - The control was rejected again `wrong-relation`, its state and time kept: its grounder read the added sentence
+    and found it states `grounds`, not `decreases`, and gave that as the lead.
+  - Nothing else changed: two canon files, two `rejudge` records and one hold, two audit records. No hub was offered
+    (both attacked earlier). $1.27, 102 s, 12 turns, no permission denial, no tool error, empty stderr.
+- **Not done:** a line in the adversarial grounder's contract naming a link through a mark, a table row or a note in
+  another passage of the same document as a contradiction no single span states (the first counter-edge of this case
+  rested on one, and its grounder filtered it), offered with one field case. The field claim's flag was answered by
+  its third pass, so it comes back with `/burgess:kg-ground --rejudge <its id>`, or when its file changes again. Still
+  open: a passing TLS failure (`truststore`).
+- **Pinned in:** `tests/test_feat_rejected_new_passage.py`, 16 tests. Against main 12 fail; the other four pin what
+  main already did: a passage that holds the claim's span, a passage of another file, a claim that is not rejected,
+  and a rejected claim whose span is gone keep their rules.

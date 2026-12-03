@@ -57,7 +57,8 @@ afterward. The portico moved from the door of imagination to after generation.
    `unverified`. A built section whose text changed since is read again for what is new (0.26.0: `changed`;
    `--again <file>` reads a file's built sections again, whole).
 2. **`/burgess:kg-ground [--reexamine] [node_or_query]`** (or **`--rejudge <edge-ids>`** / **`--rejudge before=<date>`**,
-   0.31.0: grounded claims judged again under today's rules; a rejected one named by id too, 0.32.0) — adjudicate
+   0.31.0: grounded claims judged again under today's rules; a rejected one named by id too, 0.32.0, and grounded on a
+   sentence its file gained after the rejection, held for a second grounder, 0.33.0) — adjudicate
    `unverified` **edges AND nodes** (a materialized
    `/burgess:kg-diverge` pin is a hypothesized node — often with no incident edge — groundable via
    `kg_ground(kind="node")`; "no edge → can't ground" is false). **kg-grounder** confirms or

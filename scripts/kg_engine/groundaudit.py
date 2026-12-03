@@ -205,16 +205,22 @@ class AuditIndex:
     projection can fall in the same second, and the records are stamped to the second. ``size`` is the log's
     length in bytes, the point every later record lies beyond. ``last`` maps each key to the offset of its
     latest record, and ``last_at`` to its time. ``times`` lists ``(offset, at)`` in log order, to turn a moment
-    into a point of the log for a re-examination flag raised before flags recorded one (``mark_after``)."""
+    into a point of the log for a re-examination flag raised before flags recorded one (``mark_after``).
+    ``entered`` (0.33.0) maps each key to the offset of its latest record that changed its state, and
+    ``entered_at`` to that record's time: when the item was put in the state it is in. A re-confirmation (a verdict
+    that leaves the state where it was, 0.10.2) is a later record, never that one."""
 
-    __slots__ = ("size", "last", "last_at", "times")
+    __slots__ = ("size", "last", "last_at", "times", "entered", "entered_at")
 
     def __init__(self, size: int = 0, last: "dict | None" = None, times: "list | None" = None,
-                 last_at: "dict | None" = None):
+                 last_at: "dict | None" = None, entered: "dict | None" = None,
+                 entered_at: "dict | None" = None):
         self.size = size
         self.last = last if last is not None else {}
         self.last_at = last_at if last_at is not None else {}
         self.times = times if times is not None else []
+        self.entered = entered if entered is not None else {}
+        self.entered_at = entered_at if entered_at is not None else {}
 
     def judged_since(self, key: str, mark: int) -> bool:
         """Whether the log holds a verdict on ``key`` recorded at or beyond ``mark``."""
@@ -236,6 +242,8 @@ def read_audit_index(path: "str | os.PathLike") -> AuditIndex:
     line is skipped, and an old in-log checkpoint record (which carries no ``key``) is not a verdict."""
     last: dict = {}
     last_at: dict = {}
+    entered: dict = {}
+    entered_at: dict = {}
     times: list = []
     offset = 0
     try:
@@ -249,7 +257,10 @@ def read_audit_index(path: "str | os.PathLike") -> AuditIndex:
                     last[rec["key"]] = offset
                     last_at[rec["key"]] = str(rec.get("at") or "")
                     times.append((offset, last_at[rec["key"]]))
+                    if rec.get("from") != rec.get("to"):
+                        entered[rec["key"]] = offset
+                        entered_at[rec["key"]] = last_at[rec["key"]]
                 offset += len(line)
     except OSError:
         return AuditIndex()
-    return AuditIndex(offset, last, times, last_at)
+    return AuditIndex(offset, last, times, last_at, entered, entered_at)

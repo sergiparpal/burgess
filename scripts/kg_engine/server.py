@@ -1521,7 +1521,16 @@ class KGEngine:
         none withdraws it). `grounded` is held for a second grounder, because it overturns another grounder's
         rejection; the second grounder's `grounded` applies it (a new verdict time, the old lead withdrawn), and its
         `rejected` declines it. `unverified` is refused: a rejection is never lifted to unverified (§1.7). Each
-        outcome adds a `judged again on request (0.32.0)` segment to the notes."""
+        outcome adds a `judged again on request (0.32.0)` segment to the notes.
+
+        **A rejected claim stated elsewhere in its file (0.33.0, `_rejected_move`).** `grounded` with a `support_span`
+        that lies in the claim's own file and does not hold its span moves the claim's span to that passage, and the
+        old one stays in the notes as a `span was:` segment, as a gone claim's does. It overturns another grounder's
+        rejection on a passage that grounder never judged, so it is held for a second grounder (`_hold_move`; on
+        request, the 0.32.0 hold carries the passage), who confirms it by grounding the claim on the held passage
+        (any other grounding is refused, `move-held-needs-passage`) or declines it with `rejected`. A passage that
+        holds the claim's span (the span and the sentence next to it), and one of another file, keep the rules they
+        had. `kg_ground_item` shows such a claim the text its file gained since its rejection (`since_rejection`)."""
         # Strip/normalize inputs like kg_rename/kg_merge do, so a stray-whitespace verdict (" grounded ")
         # isn't mis-classified as invalid and a stray-whitespace `kind` is canonicalized before dispatch.
         verdict = verdict.strip().lower()
@@ -1674,6 +1683,21 @@ class KGEngine:
                     reanchor, problem = self._reanchor(edge, support_span, vs_now)
                     if problem:
                         return {"ok": False, **problem}
+                # A rejected claim grounded on another passage of its own file (0.33.0, `_rejected_move`): its span moves
+                # there, and the grounding is held for a second grounder (below), who confirms it by citing the held
+                # passage. Through 0.32.0 such a grounding left the span on the passage judged not to state the claim,
+                # with the new one beside it as support, and applied at once.
+                move, open_hold = None, None
+                if state == EpistemicState.GROUNDED and lane is None and edge.epistemic_state == EpistemicState.REJECTED:
+                    move, problem = self._rejected_move(edge, support_span, vs_now)
+                    if problem:
+                        return {"ok": False, **problem}
+                    open_hold = self._open_holds().get(("edge", edge.id))
+                    refusal = self._held_move_refusal(edge, open_hold, move) if open_hold is not None else None
+                    if refusal:
+                        return {"ok": False, **refusal}
+                    if move is not None:
+                        reanchor = move
                 # Support counts only from a usable source (0.21.0; since 0.22.0 under the project's policy, for
                 # every source). A promotion is checked inside its gate below. An edge that already carries its
                 # span may be grounded on another passage instead (0.22.0): a `support_span` from a usable
@@ -1714,8 +1738,10 @@ class KGEngine:
                     if err:
                         return {"ok": False, **err} if isinstance(err, dict) else {"ok": False, "error": err}
                 # A grounded claim judged again on request (0.31.0): a verdict that overturns it is held for a second
-                # grounder, decided after every check above and before any state change.
-                rejudged = self._rejudge_gate(edge, sig_before, state, note, " ".join(triple) if triple else "")
+                # grounder, decided after every check above and before any state change. A rejected one (0.32.0) holds
+                # its grounding, and the passage it moves to when it is a move (0.33.0).
+                rejudged = self._rejudge_gate(edge, sig_before, state, note, " ".join(triple) if triple else "",
+                                              move=move)
                 rejudge_line = ""
                 if rejudged is not None:
                     if rejudged.get("held") or rejudged.get("ok") is False:
@@ -1733,6 +1759,10 @@ class KGEngine:
                             from .groundplan import parse_lead
                             parsed, problem = parse_lead(held_lead, self.pack.edge_types)
                             triple = parsed if not problem and parsed and edge_id(*parsed) != edge.id else None
+                # The move of a rejected claim (0.33.0) is held for a second grounder whatever its grounder searched;
+                # with a grounding held on it already, this verdict is the second grounder's, and confirms it below.
+                if move is not None and rejudged is None and open_hold is None:
+                    return self._hold_move(edge, sig_before, move, note)
                 # held for a second grounder when the support came after the item's own search (0.24.6)
                 gate = self._hold_or_confirm("edge", edge.id, sig_before, state, support_span, support_note, note)
                 if gate is not None and "confirming" not in gate:
@@ -2265,7 +2295,7 @@ class KGEngine:
                          "grounding with verdict unverified and a note that says why. A rejection or a withdrawal is "
                          "held for a second grounder. You cannot ask for passages with terms")}
 
-    def _rejudge_gate(self, edge, sig: str, state, note: str, lead: str) -> "dict | None":
+    def _rejudge_gate(self, edge, sig: str, state, note: str, lead: str, move: "tuple | None" = None) -> "dict | None":
         """What a `grounded` or `rejected` verdict does to a claim judged again on request (`kg_rejudge`), or None
         when the claim is not under one. Decided after every check of `kg_ground` and before any state change.
         - `grounded` re-confirms it, and declines a held verdict: `{"line", "outcome"}`, the notes segment.
@@ -2275,7 +2305,8 @@ class KGEngine:
           grounders found that the grounding does not stand, and of their two verdicts only a withdrawal is undone
           by a new source. When the held one no longer qualifies (the sources changed since), the rejection is
           confirmed instead.
-        A rejected claim under such a request (0.32.0) goes to `_rejudge_rejected_gate`."""
+        A rejected claim under such a request (0.32.0) goes to `_rejudge_rejected_gate`, with `move`, the passage
+        elsewhere in its file a grounding cites (0.33.0, `_rejected_move`), which its hold carries."""
         if state not in (EpistemicState.GROUNDED, EpistemicState.REJECTED):
             return None
         hold = self._open_holds().get(("edge", edge.id))
@@ -2284,7 +2315,7 @@ class KGEngine:
         if held is None and request is None:
             return None
         if edge.epistemic_state == EpistemicState.REJECTED:
-            return self._rejudge_rejected_gate(edge, sig, state, note, held)
+            return self._rejudge_rejected_gate(edge, sig, state, note, held, move=move)
         if edge.epistemic_state != EpistemicState.GROUNDED:
             return None
         mark = self.REJUDGE_MARK
@@ -2305,7 +2336,8 @@ class KGEngine:
         return {"confirming": held, "outcome": "rejected",
                 "line": mark + "rejected, confirmed by a second grounder; the withdrawal held for it no longer applies"}
 
-    def _rejudge_rejected_gate(self, edge, sig: str, state, note: str, held: "dict | None") -> dict:
+    def _rejudge_rejected_gate(self, edge, sig: str, state, note: str, held: "dict | None",
+                               move: "tuple | None" = None) -> dict:
         """What a `grounded` or `rejected` verdict does to a rejected claim judged again on request (0.32.0).
         - `rejected` re-confirms it (its state and time stay, as any re-confirmation's, 0.10.2), and declines a
           held grounding: `{"line", "outcome", "own_lead": True}`. The rejection's lead is the re-judge's own: a lead
@@ -2316,7 +2348,9 @@ class KGEngine:
         - `grounded` on a held grounding confirms it: `{"confirming": hold, "line", "outcome"}`. The claim is live
           again: a new verdict time, and the lead of the rejection withdrawn, as on any change of state (0.11.1).
         A rejection is never lifted to unverified on this path (`_withdraw_edge` refuses it): §1.7 keeps negative
-        memory from being erased, and the reconciler restores a rejection it finds reset to unverified."""
+        memory from being erased, and the reconciler restores a rejection it finds reset to unverified.
+        A grounding on a passage elsewhere in the claim's file (0.33.0, `move`) is held with that passage, which the
+        second grounder confirms by citing it (`_held_move_refusal`), and the claim's span moves there."""
         mark = self.REJUDGE_REJECTED_MARK
         if held is not None and held.get("verdict") != EpistemicState.GROUNDED.value:
             held = None   # only a grounding is ever held on a rejected claim
@@ -2326,15 +2360,17 @@ class KGEngine:
             return {"line": mark + "rejected again by a second grounder, who declined the held grounding",
                     "outcome": "declined", "own_lead": True}
         if held is None:
-            return self._hold_rejudge(edge, sig, EpistemicState.GROUNDED.value, note, "")
+            return self._hold_rejudge(edge, sig, EpistemicState.GROUNDED.value, note, "", move=move)
         return {"confirming": held, "outcome": "grounded",
                 "line": mark + "grounded, confirmed by a second grounder: the rejection is overturned"}
 
-    def _hold_rejudge(self, edge, sig: str, verdict: str, note: str, lead: str) -> dict:
+    def _hold_rejudge(self, edge, sig: str, verdict: str, note: str, lead: str, move: "tuple | None" = None) -> dict:
         """Hold a verdict that overturns a claim judged again on request, for a second grounder (0.31.0): a
         `rejected`, with its lead, or the withdrawal of its grounding; on a rejected claim (0.32.0), its grounding.
         The first grounder's reason and lead are kept for the record and never shown to the second one. The hold
-        records the state the claim is in, so the second grounder is told what it would overturn."""
+        records the state the claim is in, so the second grounder is told what it would overturn. A grounding on a
+        passage elsewhere in the claim's file (0.33.0, `move`) records that passage as the held span, and the span it
+        would move from, as `_hold_move` does."""
         from .groundaudit import read_audit_index
         record = {"type": "hold", "verdict": verdict, "kind": "edge", "item": edge.id, "item_sig": sig,
                   "rejudge": True, "state": edge.epistemic_state.value, "terms": [],
@@ -2342,14 +2378,20 @@ class KGEngine:
                   "support_file": edge.source_file or None, "note": (note or "")[:1000], "lead": lead or "",
                   "mark": read_audit_index(self.canon.root / GROUND_AUDIT).size,
                   "unsupported_mark": self._unsupported_marks()[0]}
+        if move is not None:
+            record.update({"move": True, "span": move[0][:3000], "support_file": move[1] or None,
+                           "from_span": (edge.span or "")[:3000]})
         problem = self._log_ground_request(record)
         if problem:
             return {"ok": False, "error": problem}
         was = edge.epistemic_state.value
-        return {"ok": True, "held": True, "needs_confirmation": True, "kind": "edge", "target_id": edge.id,
-                "verdict": verdict, "rejudge": "held",
-                "hint": (f"held: this claim was {was}, and a verdict that overturns it applies only when a second "
-                         f"grounder agrees. Report it as held; do not call kg_ground on it again")}
+        out = {"ok": True, "held": True, "needs_confirmation": True, "kind": "edge", "target_id": edge.id,
+               "verdict": verdict, "rejudge": "held",
+               "hint": (f"held: this claim was {was}, and a verdict that overturns it applies only when a second "
+                        f"grounder agrees. Report it as held; do not call kg_ground on it again")}
+        if move is not None:
+            out["move"] = True
+        return out
 
     def _withdraw_edge(self, target_id: str, note: str, by: str) -> dict:
         """`kg_ground(verdict="unverified", kind="edge")` (0.31.0): take back the grounding of a claim judged again
@@ -2726,6 +2768,89 @@ class KGEngine:
         if held is not None and not self._usable_file(held, vs):
             return None, self._unusable_refusal(held, vs)
         return (check, holder), None
+
+    # ---- a rejected claim stated elsewhere in its file (0.33.0) -------------------------------------------------------
+
+    def _rejected_move(self, edge, support_span: str, vs: "SourceSet | None" = None) -> "tuple[tuple | None, dict | None]":
+        """The passage a grounded verdict moves a rejected claim's span to (0.33.0): ``((span, file), None)``, ``(None,
+        None)`` when the verdict is no such move, or ``(None, refusal)``.
+
+        A rejection judges the claim's own span. A grounder who grounds the claim on another passage of the same
+        file, one that does not hold that span, grounds it on a passage the rejection never judged: that passage is
+        where the claim is stated, so the claim's span moves there, as a gone claim's does (`_reanchor`), and the
+        old one stays in its notes. The verdict overturns another grounder's rejection, so `kg_ground` holds it for a
+        second grounder (`_hold_move`, or the 0.32.0 hold on request). It is no move when the passage holds the
+        claim's span (its span and the sentence next to it, 0.29.5, which completes it where it stands), or lies in
+        another file (another source's corroboration, 0.22.0): both keep the rules they had. A claim whose span left
+        its file moves at once (0.27.0): its own sentence was rewritten, and the passage that states it now is that
+        sentence moved, not another one."""
+        if edge.epistemic_state != EpistemicState.REJECTED or not (support_span and support_span.strip()):
+            return None, None
+        if not self._has_own_passage(edge):
+            return None, None
+        vs = vs if vs is not None else self.verify_set()
+        own = self._own_file(edge, vs)
+        if not own:
+            return None, None
+        restore = self._restore_fn()
+        check = restore(support_span) if restore else support_span
+        if not vs.verifies(check, own) or normalize_text(edge.span) in normalize_text(check):
+            return None, None
+        if len(normalize_text(check).replace(" ", "")) < MIN_SPAN_CHARS:
+            return None, {"error": "support-span-too-short"}
+        moved = copy.copy(edge)
+        moved.span, moved.source_file = check, own
+        held = self._edge_support(moved, vs)
+        if held is not None and not self._usable_file(held, vs):
+            return None, self._unusable_refusal(held, vs)
+        return (check, own), None
+
+    @staticmethod
+    def _held_move_refusal(edge, hold: dict, move: "tuple | None") -> "dict | None":
+        """Why a grounded verdict cannot answer the grounding held on a rejected claim (0.33.0), or None. A second
+        grounder confirms a held move by grounding the claim on the held passage: any other grounding would overturn
+        the rejection on a passage the first grounder never cited, or leave the claim's span on the passage that was
+        judged not to state it. A held grounding on the claim's own span (0.32.0) is confirmed on that span, and a
+        move found while confirming it is another grounding, which nobody else has judged."""
+        if (hold.get("verdict") or EpistemicState.GROUNDED.value) != EpistemicState.GROUNDED.value:
+            return None   # a held rejection, withdrawal or refutation: its own gates decide
+        if not hold.get("move"):
+            if move is None:
+                return None
+            return {"error": "move-not-held",
+                    "hint": ("the grounding held on this rejected claim cites its own span: confirm it on that span "
+                             "(with the sentence next to it when the two together state it), or reject it, which "
+                             "declines it. A passage elsewhere in its file is another grounding, for another pass")}
+        held_span = str(hold.get("span") or "")
+        if move is not None and normalize_text(move[0]) == normalize_text(held_span):
+            return None
+        return {"error": "move-held-needs-passage", "held_span": held_span,
+                "hint": ("a grounding of this rejected claim on another passage of its file is held for a second "
+                         "grounder: confirm it by grounding the claim with the held passage as support_span (the "
+                         "engine moves its span there), or reject it, which declines the move and keeps the rejection")}
+
+    def _hold_move(self, edge, sig: str, move: tuple, note: str) -> dict:
+        """Hold the grounding of a rejected claim on another passage of its file for a second grounder (0.33.0,
+        `_rejected_move`): the passage it would move to, with its file and the span it moves from. The first
+        grounder's reason is kept for the record and never shown to the second one. The words of a request the
+        grounder made against these sources go in `terms`, as a 0.24.6 hold's do."""
+        from .groundaudit import read_audit_index
+        request = self._current_request("edge", edge.id, sig)
+        record = {"type": "hold", "verdict": EpistemicState.GROUNDED.value, "kind": "edge", "item": edge.id,
+                  "item_sig": sig, "move": True, "state": edge.epistemic_state.value,
+                  "terms": (request.get("terms") if request else None) or [],
+                  "span": move[0][:3000], "support_file": move[1] or None, "from_span": (edge.span or "")[:3000],
+                  "note": (note or "")[:1000],
+                  "mark": read_audit_index(self.canon.root / GROUND_AUDIT).size,
+                  "unsupported_mark": self._unsupported_marks()[0]}
+        problem = self._log_ground_request(record)
+        if problem:
+            return {"ok": False, "error": problem}
+        return {"ok": True, "held": True, "needs_confirmation": True, "kind": "edge", "target_id": edge.id,
+                "verdict": EpistemicState.GROUNDED.value, "move": True,
+                "hint": ("held: this claim was rejected on its span, and grounding it on another passage of its file "
+                         "overturns that rejection, so it applies only when a second grounder agrees; its span would "
+                         "move to the passage you cited. Report it as held; do not call kg_ground on it again")}
 
     @staticmethod
     def _append_body(existing: str, addition: str) -> str:
@@ -4166,8 +4291,10 @@ class KGEngine:
                 item = edge_of.get(item_id) if kind == "edge" else node_of.get(item_id)
                 if item is None or item.epistemic_state != EpistemicState.REJECTED or item_id in queued_ids:
                     continue
-                if (holds.get((kind, item_id)) or {}).get("rejudge"):
-                    continue   # a grounding held on a rejected claim judged again on request (0.32.0): confirmed below
+                if (kind, item_id) in holds:
+                    # a grounding held on a rejected claim: judged again on request (0.32.0), or grounded on another
+                    # passage of its file (0.33.0); confirmed below
+                    continue
                 if kind == "edge":
                     if focus and slug(item.source) not in in_focus and slug(item.target) not in in_focus:
                         continue
@@ -4195,11 +4322,14 @@ class KGEngine:
         live = (EpistemicState.UNVERIFIED, EpistemicState.GROUNDED)
         for (hkind, hid) in holds:
             held_item = node_by_id.get(hid) if hkind == "node" else edge_by_id.get(hid)
-            # a rejected claim too when it is the grounding of one judged again on request that is held (0.32.0)
+            # a rejected claim too when a grounding of it is held: one judged again on request (0.32.0), or one
+            # grounded on another passage of its file (0.33.0)
+            held_grounding = (holds[(hkind, hid)].get("verdict") or EpistemicState.GROUNDED.value) \
+                == EpistemicState.GROUNDED.value
             if held_item is None or not (held_item.epistemic_state in live
                                          or (hkind == "edge" and held_item.epistemic_state == EpistemicState.OBSOLETE)
                                          or (hkind == "edge" and held_item.epistemic_state == EpistemicState.REJECTED
-                                             and holds[(hkind, hid)].get("rejudge"))):
+                                             and held_grounding)):
                 continue
             if hkind == "node" and hid not in in_focus:
                 continue
@@ -5735,7 +5865,10 @@ class KGEngine:
         verify, and (0.28.3, `_new_text_view`) the paragraphs of its file written or rewritten since it was last
         judged; every other edge gets `span_gone: null`. Such a claim's `terms` request ranks the sections of its
         own file instead of the usable sections of every source (0.28.3, `_with_search_views`), and is due before
-        it is marked obsolete (`_obsolete_terms_not_asked`). All free text leaves through the SESSION
+        it is marked obsolete (`_obsolete_terms_not_asked`). A rejected claim whose span is still in its file gets
+        `since_rejection` (0.33.0, `_since_rejection_view`): the paragraphs of its file written or rewritten since it
+        was rejected, on which it may be grounded, its span moving there; every other edge, and one with a verdict
+        held on it, gets `since_rejection: null`. All free text leaves through the SESSION
         scrub, the same as kg_section,
         so a support span the grounder copies back to kg_ground, placeholders included, restores and verifies.
         Read-only."""
@@ -5821,7 +5954,13 @@ class KGEngine:
                 # because its file changed (0.22.4); or None
                 "span_gone": (self._span_gone_view(e, nodes, scrub, vs)
                               if e.epistemic_state != EpistemicState.FAILED and self._span_gone(e, vs) == "gone"
-                              else None)}, "edge", e, scrub, terms)
+                              else None),
+                # a rejected claim whose span is still in its file (0.33.0): the text of its file written since it was
+                # rejected, which may state it; or None. Left out while a verdict is held on it: its second grounder
+                # judges the held passage, in `confirm`.
+                "since_rejection": (self._since_rejection_view(e, nodes, scrub, vs)
+                                    if e.epistemic_state == EpistemicState.REJECTED and has_span and hold is None
+                                    and self._span_gone(e, vs) is None else None)}, "edge", e, scrub, terms)
 
     # ---- a grounding judged again (0.24.7) -------------------------------------------------------------------
 
@@ -6039,9 +6178,25 @@ class KGEngine:
         it with `obsolete`: such a claim is never recorded unsupported, and only a move or `obsolete` settles it.
         A verdict held on a grounded claim judged again on request (0.31.0, `rejudge`) is a rejection or a
         withdrawal: the claim's own span and section, and the rule, without the first grounder's reason. On a
-        rejected claim (0.32.0) it is a grounding, shown the same way."""
+        rejected claim (0.32.0) it is a grounding, shown the same way. A grounding on a passage elsewhere in a
+        rejected claim's file (0.33.0, `move`), on request or not, shows that passage and the span it would move
+        from (`was_span`)."""
         span = str(hold.get("span") or "")
         context = self._span_context(span, str(hold.get("support_file") or ""), scrub) if span else None
+        if hold.get("move"):
+            rule = ("this claim was rejected on its span (was_span), and another grounder would ground it on this "
+                    "passage of its file instead: the claim's span moves there if you agree. Judge it yourself, by "
+                    "your contract as it reads now: does this passage, read in its context, state this relation in "
+                    "this direction between what the two nodes name? If it does, ground it with this span as "
+                    "support_span, verbatim, which confirms it: the rejection is overturned. If it does not, reject "
+                    "it, with the reason and, for wrong-relation or wrong-node, a lead, which declines it: the "
+                    "rejection stands. Never leave it unverified. You cannot search")
+            out = {"verdict": EpistemicState.GROUNDED.value, "move": True, "span": scrub(span) if span else None,
+                   "was_span": scrub(str(hold.get("from_span") or "")) or None, "context": context,
+                   "held_at": hold.get("at"), "rule": rule}
+            if hold.get("rejudge"):
+                out.update({"rejudge": True, "was": hold.get("state") or EpistemicState.REJECTED.value})
+            return out
         if hold.get("rejudge"):
             was = hold.get("state") or EpistemicState.GROUNDED.value   # a hold made before 0.32.0 names none
             if was == EpistemicState.REJECTED.value:
@@ -6167,6 +6322,9 @@ class KGEngine:
 
     @staticmethod
     def _confirmation_line(hold: dict) -> str:
+        if hold.get("move"):
+            return ("confirmed by a second grounder (0.33.0): grounded on a passage of its file other than the span "
+                    "it was rejected on, where its span moved")
         if hold.get("verdict") == EpistemicState.FAILED.value:
             return (f"confirmed by a second grounder (0.25.0): the refutation an adversarial grounder found, on "
                     f"{hold.get('refuted_by') or '?'}")
@@ -6286,7 +6444,8 @@ class KGEngine:
     NEW_TEXT_CHARS = 2000
 
     def _new_text_view(self, edge, own: str, terms: "list[str]", scrub,
-                       vs: "SourceSet | None" = None) -> "tuple[list[dict] | None, int]":
+                       vs: "SourceSet | None" = None, *,
+                       since_state: bool = False) -> "tuple[list[dict] | None, int]":
         """The paragraphs of a gone claim's file that are new to the claim (0.28.3), `(entries, total)`: the text
         written or rewritten there since the claim was last judged, whatever its words, read from the ledger of
         sections read (0.26.0, `buildplan.read_units`). A unit of the file as it reads now is new when
@@ -6301,7 +6460,13 @@ class KGEngine:
         nothing to tell new text from. Through 0.28.2 the view showed the file's sections ranked by the claim's
         words alone, and in the live test of 2026-11-27 a sentence rewritten in other words stayed out of it, and out
         of the grounder's own request, which shared one word with it: the claim was marked obsolete while the notes
-        still stated it."""
+        still stated it.
+
+        `since_state` (0.33.0, a rejected claim's `since_rejection`) measures from the verdict that put the claim in
+        the state it is in (`AuditIndex.entered`) instead of its last one. A re-confirmation keeps a claim's state
+        and its time (0.10.2), and its grounder may never have seen the new text: through 0.32.0 a rejected claim
+        judged again because its file changed saw only its own section, and in the field of 2026-12-03 a grounder
+        re-confirmed a rejection that way, after a build had read the sentence that now stated it."""
         from .groundaudit import read_audit_index
         from .groundplan import rank_units, text_forms
         vs = vs if vs is not None else self.verify_set()
@@ -6310,7 +6475,10 @@ class KGEngine:
         if not held:
             return None, 0
         audit = read_audit_index(self.canon.root / GROUND_AUDIT)
-        last, since = audit.last.get(edge.id), audit.last_at.get(edge.id) or edge.verdict_at or ""
+        if since_state:
+            last, since = audit.entered.get(edge.id), audit.entered_at.get(edge.id) or edge.verdict_at or ""
+        else:
+            last, since = audit.last.get(edge.id), audit.last_at.get(edge.id) or edge.verdict_at or ""
         fresh = self._read_after(reads.get("first") or {}, last, since) if (last is not None or since) else set()
         titles = self._read_titles(own)
         rows: "list[tuple]" = []
@@ -6383,6 +6551,35 @@ class KGEngine:
                          "judge the sections of this file they find (a passage found that way is held for a second "
                          "grounder). If nothing states it any more, mark it obsolete, with a note on what the text "
                          "says now. Never reject it for this: its passage was edited, not refuted")}
+
+    def _since_rejection_view(self, edge, nodes: dict, scrub, vs: "SourceSet | None" = None) -> "dict | None":
+        """What kg_ground_item adds for a rejected claim whose span is still in its file (0.33.0): the paragraphs of
+        that file written or rewritten since it was rejected (`_new_text_view` with `since_state`), whatever their
+        words, ranked by the claim's words; or None when there is none, or the ledger holds no record of the file.
+        A rejection judges the claim's own span: when the user writes elsewhere in the file the sentence that states
+        it, that sentence is where the claim is stated now, and its grounder grounds it there (`_rejected_move`: the
+        span moves, and a second grounder confirms it first). Through 0.32.0 such a claim, judged again because its
+        file changed, saw only the section of its own span, so a grounder never saw the new sentence."""
+        from .groundplan import node_terms
+        vs = vs if vs is not None else self.verify_set()
+        own = self._own_file(edge, vs)
+        if not own or not self._has_own_passage(edge):
+            return None
+        src, tgt = nodes.get(slug(edge.source)), nodes.get(slug(edge.target))
+        words = " ".join(x for x in ((src.label if src else edge.source), (tgt.label if tgt else edge.target)) if x)
+        entries, total = self._new_text_view(edge, own, node_terms(words, edge.span or ""), scrub, vs,
+                                             since_state=True)
+        if not entries:
+            return None
+        return {"rejected_at": edge.verdict_at, "source_file": own, "new_text": entries, "new_text_total": total,
+                "rule": ("this claim was rejected on its span, and its file has text written or rewritten since: "
+                         "new_text, whatever its words, those that share the claim's words first. If a passage there "
+                         "states the claim, this relation in this direction between what the two nodes name, ground it "
+                         "with that passage as support_span, verbatim: the engine moves its span there, keeps the old "
+                         "one in its notes, and holds the grounding for a second grounder, since it overturns a "
+                         "rejection on a passage its grounder never judged. Cite the passage that states it, not its "
+                         "span with a sentence next to it, which is judged as before. If no passage here states it, "
+                         "judge it on its span as before")}
 
     def _span_context(self, span: str, source_file: str, scrub) -> "dict | None":
         """The excerpt of the source section that holds ``span`` (``groundplan.span_excerpt``), in
@@ -7978,7 +8175,16 @@ def _register(mcp, engine: KGEngine) -> None:
         (or none) replaces the one it had. `grounded` is held for a second grounder, since it overturns a rejection;
         the second grounder (`confirm.was` "rejected", `confirm.verdict` grounded) confirms it with `grounded` or
         declines it with `rejected`. `verdict="unverified"` is refused on it (`withdraw-not-allowed`): a rejection
-        is never lifted to unverified."""
+        is never lifted to unverified.
+
+        A rejected claim stated elsewhere in its file (0.33.0: kg_ground_item's `since_rejection`, the text its file
+        gained since it was rejected): `grounded` with `support_span`, a passage of its own file that does not hold
+        its span, moves its span there (the old one stays in its notes) and is held for a second grounder (`held:
+        true, needs_confirmation: true, move: true`), on request or not. Report it as held. The second grounder (the
+        item marked `confirm`, `confirm.move` true) confirms it with `grounded` and that passage as `support_span`
+        (`reanchored` in the answer; any other grounding is refused, `move-held-needs-passage`), or declines it with
+        `rejected`, and the rejection stands. The span with the sentence next to it, and a passage of another file,
+        are judged as before."""
         return engine.kg_ground(target_id, verdict, by="agent", kind=kind, note=note,
                                 support_span=support_span, support_note=support_note, lead=lead,
                                 refuted_by=refuted_by)
@@ -8163,8 +8369,13 @@ def _register(mcp, engine: KGEngine) -> None:
         when it was asked for, and the rule. Its `notes` come back null, so the reasons of its earlier verdict (and
         a rejection's lead) do not anchor yours, and `terms` is refused for it; a verdict held on it comes in
         `confirm` with `rejudge: true`, `was`, and `verdict` rejected or unverified on a grounded claim, grounded
-        on a rejected one. Every other item has `rejudge: null`. Text is egress-scrubbed with the session's
-        placeholders. Read-only, except that a request is recorded."""
+        on a rejected one. Every other item has `rejudge: null`. A rejected claim whose span is still in its file
+        gets `since_rejection` (0.33.0): `rejected_at`, its `source_file`, `new_text` (the paragraphs of that file
+        written or rewritten since it was rejected, whatever their words, those that share its words first) with
+        `new_text_total`, and the rule: a passage there that states it grounds it, as `support_span`, and its span
+        moves there once a second grounder confirms it; null when there is none, for every other edge, and while a
+        verdict is held on it (its `confirm` has `move: true`, the passage and the `was_span` it moves from). Text
+        is egress-scrubbed with the session's placeholders. Read-only, except that a request is recorded."""
         return engine.kg_ground_item(target_id, kind, terms)
 
     @mcp.tool()

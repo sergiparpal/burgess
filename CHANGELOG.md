@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.33.0 — 2026-12-03
+
+A rejected claim can now be grounded on a sentence its file gained after the rejection. The rules for a new verdict
+do not change.
+
+### Added
+
+- **A sentence you write after a rejection reaches the rejected claim.**
+  - A rejection judges the sentence the claim was extracted from. When you then write, elsewhere in the same file,
+    the sentence that does state the claim (a caveat next to the figure it is about, say), nothing could pick it up.
+    The grounder that judged the claim again because its file changed saw only the claim's own section, so it never
+    saw your sentence and rejected the claim again on the old one; and an extractor cannot write a judged claim a
+    second time. In a field run, a grounder's report asked for exactly such a sentence, and the next pass rejected
+    the claim again.
+  - Now the grounder of a rejected claim sees the paragraphs its file gained since the rejection, whether the claim
+    comes back because the file changed or because you named it with `/burgess:kg-ground --rejudge`. "Since the
+    rejection" counts from the verdict that rejected it, so a later pass that kept the rejection without seeing your
+    sentence does not hide it.
+  - When one of those paragraphs states the claim, the grounder grounds it there. That overturns another grounder's
+    rejection on a sentence nobody judged, so a second grounder, launched in the same pass, confirms it or rejects
+    the claim again. Once confirmed, the claim cites your sentence, and the one it was rejected on stays in its notes.
+  - The report lists each such claim and what became of it.
+- **Checked live** on a copy of the field project, with the outcome of each claim declared before the run: the field
+  claim was grounded on the sentence written next to the figure, confirmed by a second grounder in the same pass,
+  and now cites it. A control, a sound rejection whose file gained a related sentence that does not state it, was
+  rejected again. Nothing else in the graph changed.
+
+### Not changed
+
+- **A sentence right after the claim's own**, which completes it where it stands, and a sentence in another file of
+  your notes, are judged as before. So is a claim that is not rejected, and a rejected claim whose own sentence you
+  rewrote, which already moves to the new wording (0.27.0).
+- **A rejection is still never turned into a claim waiting for a source.**
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+- A rejected claim whose file already gained the sentence that states it, and that a pass has rejected again since,
+  comes back with `/burgess:kg-ground --rejudge <its id>`, or the next time its file changes.
+
 ## 0.32.0 — 2026-12-02
 
 `/burgess:kg-ground --rejudge` judges a rejected claim again too, when you name it. The rules for a new verdict do not

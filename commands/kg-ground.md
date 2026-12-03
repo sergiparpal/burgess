@@ -208,8 +208,11 @@ verdicted items on its own: these flags are how they come back up, and since 0.2
      text). `files` (0.22.3) names the sources with such a paragraph.
 2. **Do not re-check them yourself.** The plan already holds the rejected ones, every one rather than the 50
    the list shows, as items marked `re-examine` (`queue.reexaminable`, 0.22.4), and the Stage 1 grounders judge
-   them with the sections of the source that flagged them (`kg_ground_item`'s `reexamine`). This command never
-   calls `kg_ground`. Tell the user in a line how many come back for a second look, and why.
+   them with the sections of the source that flagged them (`kg_ground_item`'s `reexamine`). A rejected edge whose
+   own file changed also comes with `since_rejection` (0.33.0), the paragraphs that file gained since the
+   rejection: its grounder may ground it on one that states it, which moves the claim's span there once a second
+   grounder confirms it. This command never calls `kg_ground`. Tell the user in a line how many come back for a
+   second look, and why.
    - When `advisory.reexaminable_held` is present (0.22.2), part of the list is held back, and the plan's
      `queue.reexaminable_held` counts it too: no source is usable under the project's policy, or (0.22.3)
      every source that flagged an item is one the policy does not accept now. No re-check could change those
@@ -270,7 +273,11 @@ An item marked re-examine that is not grounded was rejected before and is judged
 a node the user asked to have judged again, or an item a source changed under since its verdict, which then
 comes with reexamine, the sections of that source that share its words. Judge it on those as well, and stamp
 your verdict even though its `from` is that rejection: a rejection again is a verdict too, and it answers the
-re-examination. An item marked span gone has lost its passage: the user deleted or rewrote the sentence its span
+re-examination. A rejected edge may also come with since_rejection, the paragraphs of its file written or rewritten
+since it was rejected, whatever their words: if one of them states the claim, ground it with that passage as
+support_span, verbatim; the engine holds that grounding for a second grounder and moves the claim's span there once
+it is confirmed, so report it as held. If none does, judge it on its span as before. An item marked span gone has
+lost its passage: the user deleted or rewrote the sentence its span
 quotes, and kg_ground_item gives span_gone, the sections of its file as it reads now that share the claim's words,
 and new_text, the paragraphs of its file written or rewritten since it was last judged, whatever their words. If a
 passage there states the claim, ground it with that passage as support_span (the engine moves its span there). If
@@ -287,12 +294,16 @@ its only statement is a report of another work, or lies only in sources the proj
 grounding with kg_ground(verdict "unverified", note "reported: <the cited work>" or the usable support it lacks),
 never with kg_record_unsupported. A rejection or a withdrawal answers needs_confirmation: report it as held. An item
 marked rejudge whose rejudge.was is rejected is a rejected claim the user named (0.32.0), its notes and its old lead
-left out: ground it if its span states it, which answers needs_confirmation (report it as held), or reject it again
-with the reason and, for wrong-relation or wrong-node, the lead. Never unverified: a rejection is not lifted, so one
-whose only statement is a report of another work is rejected again with a note that says so. An item marked confirm
-whose confirm.rejudge is true is such a held verdict, and you are its second grounder: judge the claim on its span
-and context, give the same verdict to confirm it, or ground it again to decline it; when confirm.was is rejected the
-held verdict is a grounding, and you decline it by rejecting the claim. Then apply ONE verdict with
+left out: ground it if its span states it, or a passage of its since_rejection does (with that passage as
+support_span), which answers needs_confirmation (report it as held), or reject it again with the reason and, for
+wrong-relation or wrong-node, the lead. Never unverified: a rejection is not lifted, so one whose only statement is a
+report of another work is rejected again with a note that says so. An item marked confirm whose confirm.rejudge is
+true is such a held verdict, and you are its second grounder: judge the claim on its span and context, give the same
+verdict to confirm it, or ground it again to decline it; when confirm.was is rejected the held verdict is a
+grounding, and you decline it by rejecting the claim. An item marked confirm whose confirm.move is true is a grounding
+another grounder gave a rejected claim on another passage of its file (0.33.0): confirm it by grounding the claim
+with that passage as support_span, verbatim (the claim's span moves there), or decline it by rejecting the claim,
+with the reason and, for wrong-relation or wrong-node, the lead. Then apply ONE verdict with
 mcp__plugin_burgess_burgess__kg_ground(target_id, verdict, kind, note, lead), per your contract:
   - grounded: span_in_source is true, the excerpt shows the span stating THIS relation in this direction,
     between what the two nodes name, as your contract's relation table defines it, and the relation is
@@ -344,7 +355,8 @@ an item drops out of it once it has a verdict, so its `batches` are exactly the 
 those. A re-examined item drops out once a grounder has given it a new verdict, whatever it is (0.22.4), and an
 item marked span gone once its span has moved or it is obsolete (0.27.0). A claim judged again on request drops out
 once its grounder has grounded it again, or comes back marked confirm when its verdict is held (0.31.0); a rejected
-one drops out once it is rejected again, or comes back marked confirm when its grounding is held (0.32.0). A
+one drops out once it is rejected again, or comes back marked confirm when its grounding is held (0.32.0), and so
+does a rejected claim grounded on another passage of its file, re-examined or named (0.33.0). A
 `[diverge]` pin a grounder left `unverified` for want of support drops out of the plan once the
 grounder records it with `kg_record_unsupported`, and is counted in `queue.unsupported_waiting`; since 0.22.0
 so does a claim whose only support lies below the project's required level, and since 0.29.5 one whose only
@@ -363,7 +375,10 @@ this includes a claim whose passage left its file, moved to a passage its ground
 second grounder confirms the move or marks the claim obsolete. Since 0.31.0 it includes the rejection or the
 withdrawal of a claim judged again on request (`--rejudge`): a grounding overturned by one grounder's reading would
 undo another's, so a second grounder confirms it or grounds the claim again. Since 0.32.0 it includes the grounding
-of a rejected claim judged again on request: a second grounder confirms it or rejects the claim again.
+of a rejected claim judged again on request: a second grounder confirms it or rejects the claim again. Since 0.33.0
+it includes the grounding of a rejected claim on another passage of its file than its span (`confirm.move`), on
+request or because its file changed: a second grounder confirms it, and the claim's span moves to that passage, or
+rejects the claim again, and its span stays.
 
 ## Stage 2 — Attack the hubs (kg-adversarial-grounder)
 
@@ -484,6 +499,12 @@ ended (say so). The lead of a rejection judged again is the one its grounder gav
 lead was withdrawn only when a grounder reports the `lead_withdrawn` its verdict answered, which names it; a claim
 whose rejection had no lead has none to withdraw. `leads_pending` counts only the leads no edge has taken yet, so a lead given again that an edge
 already takes does not raise it.
+
+List apart every rejected claim a grounder grounded on a passage of its file other than its span (0.33.0, a passage
+of `since_rejection`): confirmed by a second grounder (the rejection is overturned and the claim's span moved to that
+passage: quote it, and the span it moved from); declined (the second grounder rejected it again, so the rejection and
+its span stand); or still held, waiting for its second grounder when the pass ended (say so). This is how a sentence
+the user wrote after a rejection, elsewhere in the same file, reaches the claim.
 
 List apart every item a grounder recorded as a report (0.29.5), with the work its passage names: a passage of an
 outside text that reports what another work found supports nothing, since the finding and its level are that
