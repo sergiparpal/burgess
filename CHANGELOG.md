@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.34.1 — 2026-12-03
+
+One fix from the first field use of `/burgess:kg-build --again` on 0.34.0: a long section is no longer sent twice
+to its extractor. The field's section that prompted it is still too long for one answer, even sent once, so its
+extractor still reads it from the file Claude Code saves.
+
+### Fixed
+
+- **`--again` sends a section's text once.**
+  - Since 0.26.0 the extractor of a section read again gets the section's text and, beside it, the paragraphs no
+    earlier extraction read. Under `--again` that is every paragraph, so the section went to the extractor twice.
+    For the field note's source cards, 44 KB, the answer came to about 95,000 characters, more than a tool may
+    return: the extractor got an error instead of its section and had to read the answer back from the file
+    Claude Code had saved. It managed, in the field and in 0.34.0's live check, but with extra steps.
+  - Now, when every paragraph of the section is new, as always under `--again`, the engine says so instead of
+    repeating them, and the extractor reads the section's text as the new text. A section with only some
+    paragraphs new still gets those listed, as before.
+- **Checked live** on a copy of the field project, with what the run should give declared beforehand:
+  - `--again` on the field note read its three sections in one round, and no extractor wrote again a claim it had
+    already written.
+  - The source cards' answer went from 94,880 characters to 50,062: the text once, plus the claims already written
+    and the concepts it names. That is still past the limit of the Claude Code used for the check (2.1.316, on
+    WSL), so its extractor again read the answer from the saved file, against what was declared.
+  - A second check on Windows (Claude Code 2.1.336) sent answers of other sizes. One of 45,695 characters reached
+    the model whole, and one of 50,030 was saved to a file, so the field's section does not fit there either.
+  - So under `--again`, a section now reaches its extractor whole up to about twice the length that did through
+    0.34.0, but not the field's section.
+
+### Not changed
+
+- What the extractor writes from a section read again: the claims its new text states, and none it already wrote.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.34.0 — 2026-12-03
 
 The extractor now writes a limit your notes set against a claim as an attack when the passage names both, as the

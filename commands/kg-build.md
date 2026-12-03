@@ -197,8 +197,9 @@ complete `kg_write` payload, and reports its dispositions back to you. When its 
 pack's types can carry, it writes no edge and records the section with `kg_record_edgeless_section` (0.14.0),
 which takes it out of later plans. It records the section too when every relation the section states is an
 edge the canon already holds with a verdict, which `kg_write` quarantines (0.14.1). A changed section's extractor
-(0.26.0) gets from `kg_section` the text no extraction read (`changed.new`) and the claims already written from
-the section (`changed.written`), and writes only what is new. Its `kg_write` records the section's text as read,
+(0.26.0) gets from `kg_section` the text no extraction read (`changed.new`, or `changed.whole` when that is all
+of it, as under `--again`: the section's text, not sent twice, 0.34.1) and the claims already written from the
+section (`changed.written`), and writes only what is new. Its `kg_write` records the section's text as read,
 or, when the new text holds nothing new, its `kg_record_edgeless_section` does.
 
 **Only the extractor that read a section records it.** Never call `kg_record_edgeless_section` yourself, and
@@ -248,9 +249,9 @@ that your section names: reuse a known node's id only for the same concept, and 
 unless it is marked untyped and your section defines it. Declare in nodes[] every other node your edges name.
 
 If kg_section returns `changed`, the section was extracted before and its text changed since (your contract, «A
-section read again»): write only the claims `changed.new` states, reading `text` for their context, and leave out
-every claim `changed.written` already holds. When `changed.new` states nothing new to write, record the section
-as below, with a note that says so.
+section read again»): write only the claims `changed.new` states (all of `text` when it says `changed.whole`),
+reading `text` for their context, and leave out every claim `changed.written` already holds. When that new text
+states nothing new to write, record the section as below, with a note that says so.
 
 Follow your system contract: declared node_types (compression, primitive, claim, metric, operation, failure)
 and edge_types (grounds, attacked_by, reconciles_with, bridges, collapses_into, confounded_by, approximates,

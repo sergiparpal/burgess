@@ -3595,9 +3595,10 @@ class KGEngine:
         **A section read again (0.26.0).** A covered section that holds units (paragraphs, list items, table rows)
         no read record of its file holds gets ``changed`` (``_changed_view``): ``new``, those units, and
         ``written``, the claims already written from the section, so its extractor writes what is new.
-        ``again=True`` (`/kg-build --again`) hands every unit as new. An uncovered section gets no ``changed``:
-        it is extracted whole, as ever, and so is one recorded as holding no edge that ``--again`` brings back
-        (0.34.0): no claim was written from it."""
+        ``again=True`` (`/kg-build --again`) makes every unit new, and a view where every unit is new says
+        ``whole: true`` in place of ``new``, since that text is ``text`` itself (0.34.1). An uncovered section
+        gets no ``changed``: it is extracted whole, as ever, and so is one recorded as holding no edge that
+        ``--again`` brings back (0.34.0): no claim was written from it."""
         if construction or source is not None:
             if not construction or not source:
                 return {"ok": False, "error": "construction and source go together: name the second "
@@ -3877,7 +3878,13 @@ class KGEngine:
         """`changed` for kg_section (0.26.0): for a covered section that holds units no read record of its file
         holds (or every unit, under ``again``), those units and the claims already written from the section,
         so its extractor writes what is new. None for an uncovered section (a whole extraction, as ever), for a
-        section with nothing new, and for a file the ledger holds nothing of (the plan lays its baseline)."""
+        section with nothing new, and for a file the ledger holds nothing of (the plan lays its baseline).
+
+        When every unit is new, as always under ``again``, the view says ``whole: true`` in place of ``new``
+        (0.34.1): the new text is the section's ``text`` itself, which the answer already holds. Through 0.34.0
+        ``new`` repeated it unit by unit, so the answer held the section twice. In the field, on 2026-12-03,
+        a 44 KB section read with ``--again`` came to about 95,000 characters, past the tool's output limit, and
+        its extractor had to read the answer from the file the harness saved."""
         texts = self.source_set().texts
         named, anywhere = self._covered_spans(texts)
         norm = normalize_text(s.text)
@@ -3901,12 +3908,16 @@ class KGEngine:
                     written.append(e)
         written.sort(key=lambda e: e.id)
         scrub = lambda t: self.kg_scrub(t)["scrubbed"] if t else t  # noqa: E731 — the session scrub, as for text
-        return {"again": again, "since": reads["at"] if reads else None,
-                "new": [scrub(u) for u in new],
-                "written": [{"id": e.id, "source": e.source, "relation": e.relation, "target": e.target,
-                             "epistemic_state": e.epistemic_state.value, "span": scrub(e.span)}
-                            for e in written[:WRITTEN_LIMIT]],
-                "written_more": max(0, len(written) - WRITTEN_LIMIT)}
+        view = {"again": again, "since": reads["at"] if reads else None}
+        if len(new) == len(units):
+            view["whole"] = True        # 0.34.1: the new text is `text` itself, never sent twice
+        else:
+            view["new"] = [scrub(u) for u in new]
+        view["written"] = [{"id": e.id, "source": e.source, "relation": e.relation, "target": e.target,
+                            "epistemic_state": e.epistemic_state.value, "span": scrub(e.span)}
+                           for e in written[:WRITTEN_LIMIT]]
+        view["written_more"] = max(0, len(written) - WRITTEN_LIMIT)
+        return view
 
     def _spans_gone(self, names, edges) -> "dict | None":
         """The live claims whose span the plan's files no longer hold (0.26.0): a sentence was deleted or
@@ -8570,9 +8581,10 @@ def _register(mcp, engine: KGEngine) -> None:
         under claims they rejected, each with that span.
         A section extracted before whose text has changed since adds `changed`: `new`, the paragraphs, list
         items and table rows no earlier extraction read, and `written`, the claims already written from the
-        section. Write claims from `new` only, and none already in `written`. `again=true` (for
-        `/burgess:kg-build --again`) hands the whole section as `new`; a section with no edge written from it
-        (one recorded as holding none, which `--again` brings back) gets no `changed`: extract it whole.
+        section. Write claims from `new` only, and none already in `written`. When every unit is new, as always
+        with `again=true` (for `/burgess:kg-build --again`), `changed` says `whole: true` instead of `new`: the
+        new text is `text` itself, not sent twice. A section with no edge written from it (one recorded as
+        holding none, which `--again` brings back) gets no `changed`: extract it whole.
         `construction` + `source` (for /burgess:kg-perturb, the same two values as on every kg_write of that
         second construction) serve section `section` of that construction's source document instead
         (`source_file` is its basename), cut and scrubbed by the construction so its kg_write restores the
