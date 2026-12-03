@@ -213,6 +213,21 @@ grounder also asks once with words of its own (`terms`, ranked over that file wh
 refuses `obsolete` with `terms-not-asked` until it has (0.28.3, `_obsolete_terms_not_asked`). A move found that way
 is held for a second grounder, as support found after any request is (below).
 
+**A rejected claim stated elsewhere in its file (0.33.0).** A rejection judges the claim's own span, and the user may
+later write the sentence that states it elsewhere in the same file, while the old span stays. `kg_ground_item` gives
+such a claim `since_rejection` (`_since_rejection_view`): the paragraphs of its file written or rewritten since it was
+rejected, counted as `new_text` is but from the audit record that put the claim in its state (`AuditIndex.entered`),
+since a re-confirmation keeps its state and time (0.10.2) and its grounder may never have seen them. `grounded` with a
+`support_span` that verifies in the claim's own file and does not hold its span is a move (`_rejected_move`): it is
+held for a second grounder (`_hold_move`, or the 0.32.0 hold on request, which carries the passage), who confirms it
+by grounding the claim on the held passage (`move-held-needs-passage` otherwise) or declines it with `rejected`.
+Confirmed, the claim's span and `source_file` move there as a re-anchor does, the old span stays as a `span was:`
+segment, and the audit records `rejected` → `grounded`. The plan queues the held item `confirm` and not again as a
+re-examination. A passage that holds the span (span and next sentence), one of another file (a `support:` segment),
+a claim that is not rejected, and a rejected claim whose span is gone (which moves at once, above: its own sentence
+was rewritten) keep their rules. Through 0.32.0 such a claim, judged again because its file changed, saw only its own
+span's section (`reexamine.context` is null for a span-file flag), and the sentence never reached it.
+
 **External sources (0.21.0, `evidence.py`).** Through 0.20.2 every verdict was judged against the configured
 sources, the user's own notes, so `grounded` meant "my notes say it", and the only outside support was a
 `support_note` the engine could not check. `kg_source_add` registers an outside text: the engine fetches the

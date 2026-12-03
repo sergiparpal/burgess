@@ -354,6 +354,28 @@ named (`kg_rejudge`, §1.38) takes the verdict the contract gives it now, every 
 - `verdict="unverified"` is refused on it (`withdraw-not-allowed`, with a hint): a rejection is never lifted to
   unverified, since that erases negative memory (§1.7), and the reconciler restores a rejection it finds reset.
 
+**A rejected claim stated elsewhere in its file (0.33.0, `KGEngine._rejected_move`).** `grounded` with a
+`support_span` that verifies in the rejected claim's own file and does not hold its span is a move: the passage the
+claim is stated in now, which the rejection never judged. Every check above runs first, the move's support included.
+- With nothing held, it is held for a second grounder (`KGEngine._hold_move`; on request, the 0.32.0 hold): a `hold`
+  record with `move: true`, `verdict: "grounded"`, `state: "rejected"`, the passage as its `span` with its file, the
+  span it moves from (`from_span`), and the first grounder's note (kept, never shown). The answer is `{ok, held: true,
+  needs_confirmation: true, kind, target_id, verdict, move: true, hint}`, with `rejudge: "held"` on request.
+- The second grounder's `grounded` with that passage as `support_span` applies it: the claim's `span` moves to the
+  passage (`reanchored`), the old one stays in its notes as a `span was:` segment, it gets a new
+  `verdict_by`/`verdict_at`, its lead is withdrawn as on any change of state, the audit records `rejected` →
+  `grounded`, and the notes gain `confirmed by a second grounder (0.33.0): grounded on a passage of its file other
+  than the span it was rejected on, where its span moved` (or the 0.32.0 line on request). Any other grounding is
+  refused while the move is held (`move-held-needs-passage`, with `held_span`), and a move offered to confirm a
+  grounding held on the claim's own span is refused too (`move-not-held`). Its `rejected` declines it: the
+  rejection and the span stand.
+- No move: a passage that holds the claim's span (its span and the sentence next to it), a passage of another file
+  (a `support:` segment beside the span, 0.22.0), a claim that is not rejected, and a rejected claim whose span left
+  its file (0.27.0, which moves at once: its own sentence was rewritten) keep the rules they had.
+
+Through 0.32.0 a rejected claim judged again because its file changed saw only its own span's section, and a
+grounding on a passage elsewhere in its file would have left its span on the passage judged not to state it.
+
 Through 0.30.0 a grounded claim was judged again only when its passage left its file (0.27.0): `--reexamine` queued
 nodes only, and for a claim today's rules leave waiting the only verdict on offer was `rejected`, permanent
 negative memory for a claim no source contradicts.
@@ -1223,7 +1245,9 @@ was saved to a file, and was read with scripts that auto mode stopped on permiss
   as `{id, kind, confirm: true}`, so no grounder judges its own hold in the same launch. It leaves the plan once a
   verdict or an unsupported record answers it. With nothing usable, the held items are counted in `blocked`. An
   item is queued while it is unverified or grounded, and since 0.28.3 an obsolete claim too: one that came back and
-  whose move its grounder found after asking. Through 0.28.2 such a hold kept the claim out of every plan.
+  whose move its grounder found after asking. Through 0.28.2 such a hold kept the claim out of every plan. A rejected
+  claim is queued while a grounding of it is held: one judged again on request (0.32.0), or one grounded on another
+  passage of its file (0.33.0); a re-examination flag on it waits meanwhile, and is not queued as well.
 - **`queue.leads_pending` (0.9.0):** the leads rejected claims carry that no edge has taken yet (§1.19),
   for `/burgess:kg-build --leads`. The whole canon's, whatever the focus.
 - **`queue.spans_gone` (0.27.0):** the claims whose passage left their file (`KGEngine._span_gone`: the file is
@@ -1358,6 +1382,14 @@ a `terms` request is recorded (0.24.6).
   `terms` request ranks the sections of that file, whatever its level, instead of the usable sections of every
   source: `requested_context` then carries `files: [<its file>]`, and the request is due before the claim is marked
   obsolete (§1.4). That file is where the claim can move to; an external copy is not.
+- `since_rejection` (0.33.0, `KGEngine._since_rejection_view`) — for a rejected claim whose span is still in its
+  file: `{rejected_at, source_file, new_text, new_text_total, rule}`, the paragraphs of that file written or
+  rewritten since the claim was rejected, counted as `new_text` is above, except that "since" is the audit record
+  that put the claim in its state (`AuditIndex.entered`), not its last one: a re-confirmation keeps a claim's state
+  and time (0.10.2), and its grounder may never have seen that text. `null` when there is no such paragraph, when the
+  ledger holds no record of the file, for every other edge, and while a verdict is held on the claim (its `confirm`
+  shows the held passage). Its grounder grounds the claim on a passage there that states it, as `support_span`,
+  which moves its span there once a second grounder confirms it (§1.4).
 - `span_source` (0.21.0) — where the span lies: a configured source's label (`class: "own"`, `file`, its
   `level` and `level_name` from the policy, `role`, `marks`, `usable`), a registered external source's label
   (`class: "external"`, the same plus `title`, `url`, `published`, `build`), `{"class": "none"}` when no file holds
@@ -1437,7 +1469,9 @@ a `terms` request is recorded (0.24.6).
   judges.
 - `confirm` carries `verdict` since 0.25.0. `grounded` is the 0.24.6 hold. `failed` is a held refutation of a pin:
   `{verdict, refuted_by, span, context, held_at, rule}`, the counter-edge the adversarial grounder wrote, its span,
-  and the section around it.
+  and the section around it. A grounding held on a rejected claim on another passage of its file (0.33.0) is
+  `{verdict: "grounded", move: true, span, was_span, context, held_at, rule}`, plus `rejudge: true` and `was` on
+  request: the passage it would move to, the span it was rejected on, and the section around the passage.
 - `grounded_on` (0.24.7) — for a grounded node a promotion grounded: `{spans, citations, rule}`, each span with
   its `source_file` and `context` (the section around it, as an edge's span gets). It is what its grounder judges
   when the user asks for the grounding to be judged again.

@@ -249,7 +249,9 @@ failed claim, which is negative memory and stays so.
 **A rejected claim judged again.** A rejected item your batch marks `re-examine` because its file changed
 (0.22.4) may come with `span_gone` too: its file no longer holds its span. It is negative memory, and stays so
 unless a passage states it. When one does, ground it on that passage as above, and its span moves there. When none
-does, stamp `rejected` again with a note on what you read. Never mark it obsolete: the engine refuses it.
+does, stamp `rejected` again with a note on what you read. Never mark it obsolete: the engine refuses it. When its
+span is still in its file, it may come with `since_rejection` instead, the text the file gained since the claim was
+rejected (0.33.0): **A rejected claim stated elsewhere in its file**.
 
 **An obsolete claim judged again.** An item your batch marks `re-examine` whose state is `obsolete` comes back
 because its sentence is in its file again, or because a build read new text of its file that shares its words.
@@ -322,6 +324,38 @@ You cannot ask for passages with `terms` (`terms-not-allowed`): judge it on its 
 given. It is never `obsolete`, since its passage is in its file, and never `failed`: a refutation is not yours to
 give.
 
+When it comes with `since_rejection`, read that first: **A rejected claim stated elsewhere in its file**, below.
+
+## A rejected claim stated elsewhere in its file (0.33.0)
+
+A rejection judges the claim's own span: the passage it was extracted from does not state it. The user may then
+write, elsewhere in the same file, the sentence that does: a caveat moved next to the figure it is about, a relation
+spelled out in the paragraph that names both ends. When your item is a rejected claim whose span is still in its file
+(marked `re-examine` because that file changed, 0.22.4, or `rejudge` because the user named it, 0.32.0), and the file
+has text written or rewritten since the claim was rejected, `kg_ground_item` gives `since_rejection`: `rejected_at`,
+its `source_file`, and `new_text`, those paragraphs, whatever their words, those that share the claim's words first,
+at most six (`new_text_total` counts them all).
+
+Read them before you judge the claim on its span:
+- **A passage there states it** (this relation, in this direction, between what the two nodes name, specific and
+  defeasible, by the rules you judge any span by): ground it on that passage,
+  `kg_ground(target_id=<id>, verdict="grounded", support_span="<the passage, verbatim from new_text>", note=…)`.
+  Cite the sentence or the two that state the claim, not a whole paragraph that also says other things. The verdict
+  overturns another grounder's rejection on a passage that grounder never judged, so the engine holds it for a second
+  grounder (`held: true, needs_confirmation: true, move: true`) and changes nothing: report it as held, with the
+  passage, and do not call `kg_ground` on it again. Once confirmed, the claim's span moves to that passage and the
+  old one stays in its notes (`span was:`).
+- **None does:** judge the claim on its span and `context` as its batch mark says (**A rejected claim judged
+  again**, **A rejected claim judged again on request**).
+
+A passage that holds the claim's span (its span and the sentence next to it, **A relation the next sentence
+completes**) completes the span where it stands and moves nothing, and a passage in another file of the notes is
+support beside the span: both are judged as before. Only a rejected claim moves this way; one whose span left its
+file is judged as such (**A claim whose passage left its file**). Through 0.32.0 a rejected claim judged again
+because its file changed came with its own section only, so its grounder never saw the new sentence: on 2026-12-03 a
+user wrote a caveat next to the figure it was about, as a grounder's report had asked, and the claim was rejected
+again on the old span.
+
 ## The edge.id format (target_id)
 
 Edge ids are deterministic, derived from the triple by the engine (`model.edge_id`):
@@ -365,7 +399,8 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
     each with its level and `usable`) and `context`, the usable sections of those files that share the most of
     its words, ranked as a node's `source_context` is. Its usual evidence comes too, but that is what it was
     judged against before; `reexamine.context` is what is new. An edge flagged because its own span's file
-    changed has `context: null` there: judge its span in its own `context`, which is that file's text now.
+    changed has `context: null` there: judge its span in its own `context`, which is that file's text now, and
+    read `since_rejection` when it comes (0.33.0), the text that file gained since the claim was rejected.
   - For an item your batch marks `span gone` (0.27.0): `span_in_source` is `false`, `context` is `null`, and
     `span_gone` holds what you judge it on: the old `span` and its `source_file`, the `sections` of that file now
     that share the most of the claim's words, `new_text` (the paragraphs of that file written or rewritten since
@@ -375,6 +410,9 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
     `requested_at` (when the user asked) and the rule, and `notes: null`. See **A grounded claim judged again on
     request**. A rejected one (0.32.0) has `was: rejected` and `rejected_at` instead: see **A rejected claim judged
     again on request**.
+  - For a rejected edge whose span is still in its file, when the file has text written or rewritten since the claim
+    was rejected (0.33.0): `since_rejection`, with `rejected_at`, `source_file`, `new_text` and `new_text_total`.
+    See **A rejected claim stated elsewhere in its file**.
   - **Every source has a level (0.21.0, 0.22.0).** Each excerpt and section carries `source`: `class` is
     `own` (the user's notes) or `external` (an outside text the user registered with `/burgess:kg-sources`,
     copied by the engine), with its `level` (1 reviewed, 2 institutional, 3 editorial, 4 author or community,
@@ -457,6 +495,18 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
       the claim is live again.
     - **It does not:** reject it, with the reason and, for `wrong-relation` and `wrong-node`, the lead, which
       declines the grounding: the rejection stands.
+
+    Never leave it unverified, and never confirm a verdict you were held on yourself.
+  - **A `confirm` with `move: true` (0.33.0)** is a grounding another grounder gave a rejected claim on another
+    passage of its file, and you are the second grounder. It holds that passage (`span`), the section around it, and
+    the span the claim was rejected on (`was_span`), never the first grounder's reason; it also has `rejudge: true`
+    when the user named the claim (0.32.0). Judge whether that passage, read in its section, states the claim, by
+    **A rejected claim stated elsewhere in its file**:
+    - **It does:** ground the claim with that passage as `support_span`, verbatim, which confirms it
+      (`confirmed: true`, `reanchored`): the rejection is overturned and the claim's span moves there. The engine
+      refuses any other grounding (`move-held-needs-passage`).
+    - **It does not:** reject it, with the reason and, for `wrong-relation` and `wrong-node`, the lead, which
+      declines it: the rejection stands and the span stays.
 
     Never leave it unverified, and never confirm a verdict you were held on yourself.
 - **The check is the excerpt, not a file.** You do not `Read` or `Grep` the source to verdict an item:
@@ -758,6 +808,8 @@ concept as another node, `get_node` the id you suspect.
    held, and why; for a `confirm` with `rejudge`, whether you confirmed it, declined it, or answered it with the
    other overturning verdict. For a rejected one (0.32.0), say whether you rejected it again (with your lead, or
    none) or your grounding was held, and why; for its `confirm`, whether you confirmed the grounding or declined it.
+   For each rejected claim you grounded on a passage of `since_rejection` (0.33.0), name the passage and say the
+   grounding was held; for a `confirm` with `move`, whether you confirmed it (its span moved there) or declined it.
    When the verdict's answer carries `lead_withdrawn`, name that lead: the engine withdrew it.
    Name every item you asked for passages with your own `terms` (0.24.6), with the words: say which one you
    grounded and was held (verdict `held`, with the span), and for a `confirm` item whether you confirmed or
@@ -787,7 +839,8 @@ concept as another node, `get_node` the id you suspect.
   falsification counter counts it, and the claim comes back if its sentence does.
 - **An earlier verdict is no evidence** (0.31.0). A claim judged again on request, grounded or (0.32.0) rejected, is
   judged as if it were new, by this contract; a verdict that overturns it waits for a second grounder. A rejection
-  is overturned only by a grounding, never lifted to unverified.
+  is overturned only by a grounding, never lifted to unverified. A grounding of a rejected claim on another passage
+  of its file waits for a second grounder too, and moves its span there (0.33.0).
 - **Rejections are negative information, never deletion.** Your `rejected` verdicts persist and surface in
   `kg_context.falsification_counters` — they teach the graph what not to re-propose (§1.4/§1.7). Note the
   reason precisely; the note is the memory.

@@ -482,6 +482,14 @@ which confirms it (the claim is live again) or rejects it (the rejection stands)
 into a claim waiting for a source. A refuted claim is not judged again this way, nor a rejected one into a node
 that was itself rejected, nor one whose sentence lies only in sources your project does not accept.
 
+**A rejected claim can be grounded on a sentence you wrote after the rejection** (0.33.0). A rejection judges the
+sentence the claim was extracted from. If you then write, elsewhere in the same file, the sentence that does state
+it (a caveat next to the figure it is about, say), the grounder judging the claim again sees the paragraphs your file
+gained since the rejection, whether the claim comes back because the file changed or because you named it with
+`--rejudge`. When one of them states the claim, its grounding waits for a second grounder, and once confirmed the
+claim cites that sentence instead of the old one, which stays in its notes. A sentence added right after the claim's
+own, or one in another file, is judged as before.
+
 A proposed node comes in one batch with the proposals that touch it, such as a compression with its star,
 so one grounder judges them together. Once a proposed node is rejected, no proposal into it is grounded.
 On 2026-11-15 two grounders running in parallel rejected a compression and grounded an edge into it in the
@@ -559,7 +567,8 @@ Judge two grounded claims again under today's rules:
 /burgess:kg-ground --rejudge e_cold-water__decreases__resting-heart-rate e_quiet-room__grounds__careful-verdicts
 ```
 
-Judge a rejected claim again (0.32.0):
+Judge a rejected claim again (0.32.0), on its sentence or, since 0.33.0, on one your file gained after the
+rejection:
 
 ```text
 /burgess:kg-ground --rejudge e_night-shift__grounds__slower-reactions
