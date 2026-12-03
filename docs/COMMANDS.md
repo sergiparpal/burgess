@@ -250,8 +250,10 @@ these sections apart (`sections_edgeless`). Through 0.13.6 every build launched 
 again, to read the same text and find nothing. Since 0.14.1 the extractor also records a section whose only
 relations are edges the graph has already judged, from another section's span: the engine quarantines a claim
 it already holds with a verdict, so a new read has nothing to add. Only the extractor that read a section
-records it, and the engine refuses a record no read of the section stands behind. To have the recorded
-sections extracted once more, delete `.kg-edgeless-sections.jsonl` from the project folder.
+records it, and the engine refuses a record no read of the section stands behind. To have one file's recorded
+sections extracted once more, after an update that changed what the extractor writes, say, run
+`/burgess:kg-build --again <file>` (0.34.0); to have every recorded section extracted once more, delete
+`.kg-edgeless-sections.jsonl` from the project folder.
 
 **A section you edit after its build is read again.** Since 0.26.0 the engine keeps a record of the text each
 extraction read, paragraph by paragraph, in `.kg-read-sections.jsonl` in the project folder. When you add or
@@ -262,7 +264,8 @@ deleted one bring nothing new to extract. Through 0.25.2 such a section was neve
 added to it never reached the graph. A project built before 0.26.0 has no record of the text its sections were
 read at: the first build after the update takes their text at that moment as the starting point, so an edit
 made before it goes unseen. `/burgess:kg-build --again <file>` reads a file you edited since its build again,
-whole. The plan also counts the claims whose sentence is no longer in your notes (`spans_gone`), and the next
+whole. Since 0.34.0 it also reads again the sections of that file an extractor found nothing to write in, which
+no other build reads while their text and the pack's types stay the same. The plan also counts the claims whose sentence is no longer in your notes (`spans_gone`), and the next
 `/burgess:kg-ground` judges each one again.
 
 **It asks before joining one concept written under two ids.** The extractors of one wave run side by side, each

@@ -10,7 +10,8 @@ On 2026-12-02 the first sampled `--rejudge` in the field (the notes project, 20 
 drawn from a caveat, and the second grounder confirmed it because the span «does not say» the TAIL defeats the HEAD,
 «which is what attacked_by asserts»: the reading 0.29.1 ruled out. A rejection is permanent, and no command judges a
 rejected claim again, so the grounders now carry the annotators' rule, word for word where the two contracts share
-their vocabulary. The rule sits outside the shared relation-roles block: the extractor reads what it read before.
+their vocabulary. The rule sits outside the shared relation-roles block: the extractor read what it read before,
+until 0.34.0 gave it the rule too (test_fix_extractor_attack_rule.py).
 """
 from __future__ import annotations
 
@@ -76,14 +77,14 @@ def test_the_rule_follows_the_relation_table_and_keeps_the_end_rule():
         in _paragraph(GROUNDER)
 
 
-def test_the_rule_stays_outside_the_shared_block_so_the_extractor_reads_what_it_read():
+def test_the_rule_stays_outside_the_shared_block():
     # Scope of 0.31.1: the verdicts, not what the extractor writes. The shared block is pinned identical in the
-    # three contracts by test_fix_relation_rules.py; the rule is in none of those blocks and not in the extractor's.
+    # three contracts by test_fix_relation_rules.py, and the rule is in none of those blocks. 0.34.0 gave the
+    # extractor the rule too, after its own block, as here (test_fix_extractor_attack_rule.py).
     for path in (GROUNDER, ANNOTATOR, EXTRACTOR):
         text = _read(path)
         block = text[text.index("<!-- relation-roles:begin"):text.index("<!-- relation-roles:end")]
         assert HEADING not in block, path.name
-    assert HEADING not in _read(EXTRACTOR)
 
 
 def test_the_rules_example_gives_no_verdict_of_a_graph_away():

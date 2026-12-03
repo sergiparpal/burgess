@@ -3406,7 +3406,11 @@ class KGEngine:
         and a covered section holding a unit no record of its file holds carries ``changed`` (``{new_units, of,
         since}``) and is extracted again, for what is new (``kg_section``'s ``changed``). ``sections_changed``
         counts these, and ``waves`` covers them and the uncovered ones. ``--again`` marks every covered section
-        of the subset ``changed`` (``{again: true, units}``). A file the ledger holds no record of (built before
+        of the subset ``changed`` (``{again: true, units}``), and since 0.34.0 every section of it an extraction
+        recorded as holding no edge too (``{again: true, units, was_edgeless}``, the record's time), unless the
+        plan leaves it out (``skip_reason``, which ``--all`` lifts): the record holds while the text and the pack's
+        types do, so a change in what the extractor's contract reads as a relation reached such a section only
+        through ``--again``. Its extractor reads it whole, as a section never built. A file the ledger holds no record of (built before
         0.26.0, or the ledger lost) gets a ``baseline``: the plan records its covered sections' current text as
         the text their extraction read, so an edit made before that moment goes unseen. That record is the only
         thing the plan writes, with the non-blocking lease: a held lease leaves it for the next plan or the first
@@ -3496,16 +3500,22 @@ class KGEngine:
                         if new:
                             row["changed"] = {"new_units": new, "of": len(units), "since": file_reads["at"]}
                 record = None if row["covered"] else records.get((name, section_digest(s.text), vocabulary))
-                if record:
+                # a reference list, a publisher's back matter or a section with no text below its heading (0.23.1)
+                why = "" if row["covered"] or args.every else skip_reason(s.title, s.text)
+                if record and args.again and not why:
+                    # 0.34.0: `--again` reads again a section an extraction recorded as holding no edge, as it reads
+                    # a covered one. The record is keyed on the text and the pack's types alone, so a reading the
+                    # extractor's contract has since changed (an attack that does not refute, 0.34.0) never reached
+                    # it otherwise. Its time only: the record's note stays out of the plan, as out of the brief.
+                    row["changed"] = {"again": True, "units": len(section_units(s.text)), "was_edgeless": record["at"]}
+                elif record:
                     row["edgeless"] = dict(record)
-                elif not row["covered"] and not args.every:
-                    # a reference list, a publisher's back matter or a section with no text below its heading (0.23.1)
-                    why = skip_reason(s.title, s.text)
-                    if why:
-                        row["skipped"] = why
+                elif why:
+                    row["skipped"] = why
                 rows.append(row)
             total += len(rows)
-            uncovered += sum(1 for r in rows if not r["covered"] and "edgeless" not in r and "skipped" not in r)
+            uncovered += sum(1 for r in rows if not r["covered"] and "edgeless" not in r and "skipped" not in r
+                             and "changed" not in r)
             edgeless += sum(1 for r in rows if "edgeless" in r)
             left_out += sum(1 for r in rows if "skipped" in r)
             changed += sum(1 for r in rows if "changed" in r)
@@ -3519,7 +3529,8 @@ class KGEngine:
                 "sections_uncovered": uncovered, "sections_edgeless": edgeless,
                 # left out by `buildplan.skip_reason` (0.23.1); `--all` as the first word plans them too
                 "sections_skipped": left_out,
-                # covered sections holding text no extraction read, or every covered one under `--again` (0.26.0)
+                # covered sections holding text no extraction read, or every covered one under `--again` (0.26.0),
+                # and under `--again` the sections recorded as holding no edge (0.34.0)
                 "sections_changed": changed, "waves": -(-(uncovered + changed) // wave)}
         if args.again:
             plan["again"] = True
@@ -3585,7 +3596,8 @@ class KGEngine:
         no read record of its file holds gets ``changed`` (``_changed_view``): ``new``, those units, and
         ``written``, the claims already written from the section, so its extractor writes what is new.
         ``again=True`` (`/kg-build --again`) hands every unit as new. An uncovered section gets no ``changed``:
-        it is extracted whole, as ever."""
+        it is extracted whole, as ever, and so is one recorded as holding no edge that ``--again`` brings back
+        (0.34.0): no claim was written from it."""
         if construction or source is not None:
             if not construction or not source:
                 return {"ok": False, "error": "construction and source go together: name the second "
@@ -3947,7 +3959,8 @@ class KGEngine:
         text no extraction read (`changed`), and when that new text holds nothing new to write, its extractor
         records it here all the same. Such a section is covered, so it never goes in the edgeless ledger: its
         read goes in the read ledger (``canon.READ_SECTIONS``, ``recorded: "read"``), and the plan stops offering
-        it until its text changes again.
+        it until its text changes again. A section recorded here that `/kg-build --again` brought back (0.34.0),
+        whose new read again found nothing, is recorded once more: a new line, of which the plan reads the newest.
 
         **A record needs a read (0.14.1).** It is refused unless a ``kg_section`` call (not a leads read)
         served the section's current text since this engine started. A record says that a read of that text,
@@ -8264,7 +8277,9 @@ def _register(mcp, engine: KGEngine) -> None:
         extraction read (text added or rewritten after it was built): it is extracted again, for what is new,
         and `sections_changed` counts these. `sections_uncovered` counts the uncovered sections to extract, and
         `waves` both. `--again <file>` first on the line marks every covered section of the named files
-        `changed`, to read them again whole. `baseline` (once per file) says the plan took the current text of
+        `changed`, to read them again whole, and every section of them recorded `edgeless` too, unless the plan
+        leaves it out (`changed.was_edgeless`, the record's time: its extractor reads it whole, as never built).
+        `baseline` (once per file) says the plan took the current text of
         a file's covered sections, built before such records existed, as the text their extraction read.
         `spans_gone` counts the claims whose span no longer verifies against these files (a sentence deleted
         or rewritten after they were written), `grounded` ones by id; the next /burgess:kg-ground judges them
@@ -8556,7 +8571,8 @@ def _register(mcp, engine: KGEngine) -> None:
         A section extracted before whose text has changed since adds `changed`: `new`, the paragraphs, list
         items and table rows no earlier extraction read, and `written`, the claims already written from the
         section. Write claims from `new` only, and none already in `written`. `again=true` (for
-        `/burgess:kg-build --again`) hands the whole section as `new`.
+        `/burgess:kg-build --again`) hands the whole section as `new`; a section with no edge written from it
+        (one recorded as holding none, which `--again` brings back) gets no `changed`: extract it whole.
         `construction` + `source` (for /burgess:kg-perturb, the same two values as on every kg_write of that
         second construction) serve section `section` of that construction's source document instead
         (`source_file` is its basename), cut and scrubbed by the construction so its kg_write restores the

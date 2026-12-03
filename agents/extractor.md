@@ -186,6 +186,19 @@ TAIL possible is `enables`. A remedy the source adopts or recommends against a t
 the fatigue scores»). A bias of a figure is `confounded_by`.
 <!-- relation-roles:end -->
 
+**An attack does not have to refute (0.34.0).** `attacked_by` holds when the span sets a more specific case,
+condition or claim against the HEAD: a word turns it against the HEAD (*but*, *against*, «pero», «en contra», a
+caveat that limits it) or a header says so. A limit the source states is such an attack, the case its TAIL,
+even though the HEAD still holds elsewhere: «Watering every day keeps a lawn green, but in a heatwave it browns
+anyway» states `daily-watering attacked_by heatwave`. Write such an edge: whether the TAIL defeats or refutes
+the HEAD is not what `attacked_by` asserts, and never a reason to leave it out. Under a header that sets its items
+against a claim, each item that limits that claim is such an attack, and a list of them is not, for being a list,
+a section with nothing to write. It is the wrong relation when the span relates the two another way: the TAIL
+supports the HEAD, explains it, or is a part of it. Every other rule holds for an attack, and each end must still
+be the concept its span names. The annotators who measure your edges (0.29.1) and the grounders who judge them
+(0.31.1) read an attack by the same rule. (Through 0.33.0 only their contracts said so. In the field, on
+2026-12-03, a section that set limits and evidence against claims was recorded as holding nothing to write.)
+
 ### Do NOT reach for a region-spanning relation when the prose says something narrower
 - an instance/example offered as **evidence** for a claim → `grounds` (the example is the HEAD), never
   `bridges`/`approximates`. A bare taxonomic **is-a** with no evidential role has no pack relation — drop it.
@@ -312,11 +325,17 @@ your read, and the plan stops offering the section until its text changes again.
 (Through 0.25.2 a built section was never read again. On the end-to-end run of 2026-11-25 a claim added to a
 built section never reached the graph, and the build said there was nothing to build.)
 
+Under `--again` a section an earlier extraction recorded as holding no edge comes back too (0.34.0), with
+`again: true` in your brief. `kg_section` gives it no `changed`, since no claim was written from it: extract it
+whole, as a section never built, under the contract you hold now. When it again holds nothing to write, record
+it as the next section says.
+
 ## A section that states no relation (`/kg-build`, 0.14.0)
 
 Some sections state no relation the pack's types can carry: a list of sources, a glossary, a checklist, a
 timeline. Write no edge from such a section, and do not force one: an edge the text does not state is rejected
-at grounding. When you finish a `/kg-build` section having written no edge from it, whether you wrote nodes or
+at grounding. A list of limits or evidence set against a claim is not one of them (**An attack does not have to
+refute**, above). When you finish a `/kg-build` section having written no edge from it, whether you wrote nodes or
 nothing at all, record it:
 
 ```
