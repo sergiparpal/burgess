@@ -1084,7 +1084,11 @@ ledger.
   an unverified one was rejected by its grounder.
 - **`--again` first on the line (0.26.0)** marks every covered section of the subset `changed`
   (`{again: true, units}`), and the plan carries `again: true`. It needs a subset (else `ok: false`), and it does
-  not go with `--leads`.
+  not go with `--leads`. Since 0.34.0 it marks too every section of the subset an extraction recorded as holding
+  no edge, unless the plan leaves it out (`skip_reason`; `--all` lifts that): `{again: true, units,
+  was_edgeless}`, the record's time. Its extractor reads it whole, as a section never built. A record holds while
+  the section's text and the pack's types do, so through 0.33.0 a change in what the extractor reads as a
+  relation never reached such a section.
 - `wave_size_from` — `argument`, `option`, or `default` (nothing usable at the chosen level: unset, an
   unfilled placeholder, not a whole number, below 1). Validation and clamping (1–10, default 6) are
   `waves.explain_wave_size`'s.
@@ -1178,7 +1182,8 @@ launched by `/burgess:kg-build` extracts from (0.5.0). `source_file` is a basena
   - `since` and `again`.
 
   The extractor writes what `new` states and nothing `written` holds. `again=True` (`/burgess:kg-build --again`)
-  hands every unit as `new`. An uncovered section never carries it: it is extracted whole, as ever.
+  hands every unit as `new`. An uncovered section never carries it: it is extracted whole, as ever, and so is a
+  section recorded as holding no edge that `--again` brings back (0.34.0).
 
 `ok: false` with `error` for a file that is not a configured source file (`files[]` lists the configured
 basenames), or a section number that is not 1…`of`. The session scrub is serialized (a lock), so a wave of

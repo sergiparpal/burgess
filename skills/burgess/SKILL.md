@@ -55,7 +55,8 @@ afterward. The portico moved from the door of imagination to after generation.
    `wave_size`), and each extractor fetches its own section with `kg_section` and emits one `kg_write`
    payload. No shell and no file reads, so auto mode never stops it on a prompt. Output edges land
    `unverified`. A built section whose text changed since is read again for what is new (0.26.0: `changed`;
-   `--again <file>` reads a file's built sections again, whole).
+   `--again <file>` reads a file's built sections again, whole, and since 0.34.0 the ones recorded as holding
+   no edge).
 2. **`/burgess:kg-ground [--reexamine] [node_or_query]`** (or **`--rejudge <edge-ids>`** / **`--rejudge before=<date>`**,
    0.31.0: grounded claims judged again under today's rules; a rejected one named by id too, 0.32.0, and grounded on a
    sentence its file gained after the rejection, held for a second grounder, 0.33.0) — adjudicate

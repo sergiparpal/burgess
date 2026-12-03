@@ -4866,3 +4866,102 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_feat_rejected_new_passage.py`, 16 tests. Against main 12 fail; the other four pin what
   main already did: a passage that holds the claim's span, a passage of another file, a claim that is not rejected,
   and a rejected claim whose span is gone keep their rules.
+
+## The extractor reads an attack as the others do, and `--again` reads a section recorded as holding no edge (2026-12-03)
+
+- **What it answers:** the first build of a second note in the new notes project, on 2026-12-03 (0.33.0). The note
+  holds one card per source, each ending with its limits, and closes with a synthesis whose last two lists, under
+  their own headers, set evidence against the notes' claims and their gaps. Three extractors in one wave wrote four
+  effect edges, all from the cards, and no limit. The synthesis's extractor wrote one edge, which `kg_write`
+  quarantined (`collapses-into-known-verdict`), and recorded the section as holding no edge, as its contract allows:
+  «the rest is figures and caveats with no pack relation». By my reading, one of those items, under «Lagunas», sets
+  a limit against a claim the graph holds. Asked what to do, I offered the attack rule for the extractor and a way
+  for `--again <file>` to read a recorded section again; the user approved both on 2026-12-03 («Sí, prepáralo»).
+  The live check below found that the rule does not reach that item: the adversarial grounder wrote it.
+- **What happened:**
+  - 0.29.1 put the rule «an attack does not have to refute» in the annotators' contract, and 0.31.1 in the grounders'
+    (its scope: «the verdicts, not what the extractor writes»). The extractor kept the shared relation table alone,
+    whose worked example says that a more specific claim, when it holds, defeats a vaguer one.
+  - An edgeless record is keyed on the digests of the section's text and of the pack's types (0.14.0). A change in
+    the extractor's contract changes neither, so no build reads such a section again, and `--again` (0.26.0) marked
+    covered sections only. A fix to the extractor could never reach the field's synthesis.
+- **Decision:**
+  - `agents/extractor.md` gains the rule as the grounders' paragraph holds it, after the shared block and outside
+    it: the annotators' words up to the example, then «Write such an edge: whether the TAIL defeats or refutes the
+    HEAD is not what `attacked_by` asserts, and never a reason to leave it out», and that each item a header sets
+    against a claim and that limits it is such an attack, so a list of them is not, for being a list, a section with
+    nothing to write. The section on recording a section with nothing to write points to it. No field claim is named
+    (0.18.1).
+  - `kg_build_plan` under `--again`: a section of the subset with an edgeless record comes back as `changed`
+    (`{again: true, units, was_edgeless}`, the record's time) and counts in `sections_changed` alone, unless
+    `skip_reason` leaves it out, which `--all` lifts: a reference list recorded before 0.23.1 stays out, as the plan
+    would leave it out anyway. The record's note stays out of the plan and of the brief, so the new read does not
+    inherit the old reason. `kg_section` is unchanged: a section no claim was written from gets no `changed` view,
+    so its extractor reads it whole. A read that again finds nothing records it again (a new ledger line, the newest
+    wins); one that writes an edge from it makes it covered, and the record no longer applies.
+  - The command's text says the same in the argument list, the plan's fields, the edgeless paragraph, the progress
+    probe and the report; the extractor's section on a section read again says such a section comes back without
+    `changed`.
+- **Rejected alternatives:**
+  - *Key the record on the extractor's contract too* (a digest of `agents/extractor.md`): every edit of that file,
+    a wording fix included, would plan again every recorded section of every project at its next build, one
+    extractor each. The explicit `--again <file>` spends that where the user chooses.
+  - *A flag of its own for recorded sections* (without the covered ones): cheaper on a long file, but a second verb
+    for «read again what an extraction read». And the rule bears on covered sections too: the cards' limits sit in a
+    section that has edges.
+  - *Let `--all` lift the records:* `--all` plans what the plan leaves out by title, needs no subset, and would read
+    recorded sections across the whole source.
+  - *Clear the records when the extractor's contract changes,* as a step of the release: it would rewrite engine
+    state in every project behind the user's back.
+  - *Show the new extractor the record's note:* it would anchor the new read to the old reason.
+  - *Leave the extractor's reading as it was* (0.31.1's scope): the annotators would go on labeling such attacks
+    correct when an extractor wrote one, while the contract gave no extractor the rule to write it.
+- **Live check** (2026-12-03 17:51–17:58Z, WSL, Claude Code 2.1.316, Opus 5.5, auto mode, Write, Edit,
+  NotebookEdit and `kg_merge` refused, $4 cap per run; what each run should give declared in a scratch file before
+  it ran):
+  - *Field copy, two arms.* Two byte copies of the notes project as the user's build of the note left it (26 nodes,
+    17 edges, 13 of them grounded; the note's query log and synthesis recorded). Arm A had this branch as
+    `--plugin-dir`, arm B this branch with main's `agents/extractor.md`. Each ran `/burgess:kg-build --again` on the
+    note, and A then `/burgess:kg-ground`.
+    - The plans were as declared: the log and the synthesis came back `changed` with `was_edgeless`, the cards'
+      section `changed` without it, three extractors in one wave, each brief with `again: true` and no record's note.
+    - The log was recorded again in both arms. In both, the synthesis's extractor wrote the `grounds` edge the field
+      read had missed (the two practitioners' studies → «lo frecuente es la afirmación caducada»), with a new node
+      for the studies, and so did not record the section. B's old contract found it too: the read again brought it
+      back, not the rule.
+    - Neither arm wrote an attack, so the declared expectation for A, at least one `attacked_by` from «Evidencia en
+      contra y matices» or «Lagunas», failed. A's extractor: «Its caveats about weak measurement have no matching
+      pack relation, so I left them out». The lists set figures and caveats against the section's rates, which no
+      node holds, or limit a claim without naming it. The cards' extractors wrote two edges each and no limit; A's
+      re-emitted a judged edge, quarantined `collapses-into-known-verdict`.
+    - B's report said that two of the three sections had been recorded, as the command asks; A's left that count
+      out (declared gray).
+    - A's ground: six of the seven unverified edges grounded, the synthesis's new edge among them; the seventh,
+      `prompt-anti-hack decreases` a hack rate, rejected `wrong-node` (the same row shows the rate rising for
+      another model), with a lead naming the one model it fell for. The adversarial grounder then attacked the hub
+      the new edge had reopened with three counter-edges, left unverified for the next pass: the «Lagunas» item as
+      `attacked_by`, and the two audits' own caveats as `confounded_by`. That item reached the graph through Stage
+      2, not through the extractor.
+    - $1.13 (B), $1.07 (A's build), $1.44 (A's ground); no permission denial.
+  - *Made-up note, two arms.* A note written for the test (neither the field's text nor the contract's example), in
+    fresh projects, built with a plain `/burgess:kg-build`. «Argumento» states three claims; «Matices» restates each
+    with a limit in the same sentence: a study that measured only teams of more than ten, a cost of hours on a large
+    codebase (neither refutes its claim), and a case where the claim fails («salvo cuando …»). As declared, the
+    branch's contract wrote three `attacked_by` from «Matices», each with the claim's factor as HEAD and the limit
+    as TAIL, and none the other way round; main's wrote none, not even the failing case, and restated two of the
+    claims instead («The cost in "horas" doesn't change any quantity the notes name»). $0.60 and $0.51.
+  - Both made-up builds asked whether to merge one concept two extractors of the wave wrote under two ids (0.30.0):
+    two pairs on the branch, one on main's contract. It is that question's first sight live.
+  - Seen, not changed: under `--again` a covered section's `kg_section` answer holds its text twice (as `text` and
+    as `changed.new`). The cards' section, 44 KB, came to about 94,000 characters, past the tool's output limit, and
+    its extractor read it from the file the harness saved.
+- **Not done:** no rule makes the extractor write a caveat that limits a claim without naming it; on the field note
+  the adversarial grounder wrote it. The doubled `kg_section` answer under `--again`. The async-wave line (a wave
+  ends when all its agents have reported) and the adversarial grounder's two-passage line, both offered with one
+  field case each; a passing TLS failure (`truststore`).
+- **Pinned in:** `tests/test_feat_again_reads_edgeless.py`, 13 tests: against main 8 fail, and the other five pin what
+  main already did (a plain build still skips a recorded section, a section never recorded and one whose text changed
+  are extracted as before, `kg_section` serves the section whole, an edge written from it makes it covered).
+  `tests/test_fix_extractor_attack_rule.py`, 5 tests, all failing against main. In
+  `tests/test_fix_grounder_attack_rule.py`, the test that kept the rule out of the extractor's contract now keeps it
+  out of the shared block only.

@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.34.0 — 2026-12-03
+
+The extractor now writes a limit your notes set against a claim as an attack when the passage names both, as the
+grounders already judge it, and `/burgess:kg-build --again <file>` reads again the sections of that file an extractor
+found nothing to write in. A caveat that limits a claim without naming it is still left to the adversarial grounder.
+
+### Added
+
+- **A limit set against a claim is written as an attack.**
+  - Since 0.29.1 the annotators who measure the extractor, and since 0.31.1 the grounders, read `attacked_by` this
+    way: it holds when the text sets a more specific case, condition or claim against a claim, a caveat that limits
+    it among them, even where the claim still holds elsewhere. The extractor's instructions never said so. They kept
+    the relation table alone, whose example says that a more specific claim «defeats» a vaguer one.
+  - In a field build, a new note closed with a list, under its own header, of the evidence against its claims and of
+    their limits. Its extractor wrote nothing from that list and marked the section as holding nothing to write. The
+    extractor of the same note's source cards wrote none of the limits each card ends with either.
+  - Now the extractor's instructions hold the same rule, in the same words as the annotators' and the grounders'.
+    They also say that a list of limits or evidence set against a claim is not, for being a list, a section with
+    nothing to write.
+- **`--again` reads again the sections an extractor found nothing to write in.**
+  - A section an extractor found nothing to write in is marked, and no build reads it again while its text and the
+    pack's types stay the same. So a change in what the extractor writes, like the one above, never reached such a
+    section: `--again` read only the sections that already had claims.
+  - Now `/burgess:kg-build --again <file>` reads them again too, whole, under the extractor's current instructions.
+    A section the build leaves out anyway (a reference list, a publisher's back matter) stays out, unless `--all`
+    comes first too. When the new read finds nothing again, the section is marked again. When it writes a claim,
+    the section counts as built.
+  - The build says how many of the sections it read again were such sections, and what their extractors did. The
+    reason the earlier extractor gave for the mark is not shown to the new one.
+- **Checked live** on copies of the field project and on a short note made up for the test, with what each run should
+  give declared beforehand.
+  - On the field note, `--again` read both marked sections again. The new read of the synthesis found a claim the
+    first one had missed (the two practitioners' studies, given as evidence that an outdated claim, not a lie, is the
+    common case), and the next `/burgess:kg-ground` grounded it. The extractor's old instructions found it too, so
+    reading the section again is what brought it back.
+  - The new rule wrote no attack from that note. The synthesis's lists set figures and caveats against rates the
+    graph holds no node for, or limit a claim without naming it, and the extractor still left them out. During that
+    ground the adversarial grounder wrote three of them as counter-edges, which wait for the next one.
+  - On the short note, where each limit shares its sentence with the claim it limits, the new instructions wrote
+    three attacks: a study's scope, a cost, and a case where the claim fails. The old ones wrote none of them.
+
+### Not changed
+
+- A plain `/burgess:kg-build` still skips a marked section until its text or the pack's types change.
+- What the grounders and the annotators read is unchanged.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+- To have a section marked under the old instructions read under the new ones, run
+  `/burgess:kg-build --again <its file>`. It reads the file's built sections again too, so it costs one extractor per
+  section of the file.
+
 ## 0.33.0 — 2026-12-03
 
 A rejected claim can now be grounded on a sentence its file gained after the rejection. The rules for a new verdict

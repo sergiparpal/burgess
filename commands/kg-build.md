@@ -53,7 +53,10 @@ Do not split that line yourself: pass it to `kg_build_plan` exactly as it appear
 - **`--again` as the first word** (0.26.0) reads again, whole, every section of the named files that is already
   built: `/burgess:kg-build --again notes.md`. It needs a file, since without one it would read the whole source
   again. A build already offers again a built section whose text changed after its extraction; `--again` is for
-  a file edited before 0.26.0, whose earlier text the engine never recorded.
+  a file edited before 0.26.0, whose earlier text the engine never recorded. Since 0.34.0 it also reads again
+  the file's sections an extractor recorded as holding no edge, which no other build reads while their text and
+  the pack's types stay the same: after an update that changed what the extractor writes, it is the way to have
+  such a section read under the new rules.
 
 The two arguments:
 
@@ -109,8 +112,9 @@ mode**, below.)
 
 - `files[]`, one per file to build, in source order. Each has its `sections[]` (`section` number, `title`,
   `chars`, `covered`, `edgeless` on a section recorded as holding no edge, `skipped` on one the plan leaves
-  out, and `changed` on a covered section whose text changed since its extraction), its `heading_level` and
-  any `note`.
+  out, and `changed` on a covered section whose text changed since its extraction, or, under `--again`, on a
+  section recorded as holding no edge, which then carries `changed.was_edgeless` instead of `edgeless`), its
+  `heading_level` and any `note`.
   - `heading_level` is 2 for `## ` sections. It is 3 when the file's only `## ` heading is its title and its
     `### ` subsections carry the content (FALLO 4).
   - A file with no heading at that level is one section holding the whole file.
@@ -138,7 +142,10 @@ Under `--again`, `changed.again` is true and the whole section is read again. Sa
 section with `edgeless` (0.14.0) was extracted before, and its
 extractor wrote no edge from it and recorded that (`edgeless.note` says why). Its text and the pack's types
 are the ones that extraction read, so a new one would read the same text: skip it too, and say how many the
-plan holds. A section with `skipped` (0.23.1) is one no extractor needs to read: a reference list
+plan holds. Under `--again` (0.34.0) such a section of the named files comes back as `changed` with
+`changed.was_edgeless`, the time of its record: launch it like any section to extract. `kg_section` gives it no
+`changed`, since no claim was written from it, so its extractor reads it whole, as a section never built. Say how
+many of the changed sections are these. A section with `skipped` (0.23.1) is one no extractor needs to read: a reference list
 (`reference-list`), a publisher's back matter such as Rights and permissions, Cite this article, Author
 information or Funding (`back-matter`), or a section with no text under its heading (`empty`), as a heading
 followed at once by its subheadings. A short section is not one of them: a one-line note can state a claim. On
@@ -287,8 +294,8 @@ planned_at>"`, and once more after the last wave: steps 3 and 4 read that last p
 the ledgers of edgeless and read sections (it never projects): its `covered` flags show which sections already
 carry a span-present edge, `edgeless` which ones an extractor recorded as holding none, and `changed` which
 covered ones still hold text no extraction read. Re-launch only the sections still to extract (re-writes are
-idempotent anyway). Under `--again` every covered section stays `changed`, so probe with the plan without
-`--again`, or count the extractors that reported back. A section stays to extract after its launch when its
+idempotent anyway). Under `--again` every covered section stays `changed`, and so does every section recorded
+as holding no edge, so probe with the plan without `--again`, or count the extractors that reported back. A section stays to extract after its launch when its
 extractor wrote no span-present edge and recorded nothing (every edge REJECTED, or the record left out):
 re-launch such a section at most once, then report it instead of looping. `kg_status()` stays available for
 node and edge counts and the grounding queue.
@@ -323,9 +330,11 @@ Summarize the build back to the user:
 - **What was built** — the files and sections from the plan, the wave size and where it came from, and any
   section still to extract at the end (with its extractor's reason).
 - **Edgeless sections** — `sections_edgeless` from the last plan: the sections this build or an earlier one
-  recorded as holding no edge, which no build extracts again until their text or the pack's types change.
+  recorded as holding no edge, which no build extracts again until their text or the pack's types change, or
+  `--again` names their file (0.34.0).
 - **Changed sections** (0.26.0) — how many built sections were read again because their text changed, and what
-  their extractors wrote from the new text. Say so plainly when the plan laid a `baseline`, and name the claims
+  their extractors wrote from the new text. Under `--again`, how many of them were sections recorded as holding
+  no edge (`changed.was_edgeless`), and what their extractors wrote, or that they recorded them again. Say so plainly when the plan laid a `baseline`, and name the claims
   of `spans_gone`, as in step 0.
 - **Dispositions** — summed across all section launches: ACCEPTED / DEMOTED / QUARANTINED / REJECTED, and for any
   REJECTED, the reason from `details[]` (`no-supporting-span`, `span-not-in-source`, `write-lane-hypothesis`,

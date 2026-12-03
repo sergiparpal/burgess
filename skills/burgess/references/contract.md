@@ -336,7 +336,8 @@ Anything outside these lists QUARANTINES as undeclared-type (§3). Use these in 
 - An expectation states no effect, so no `increases` or `decreases` edge rests on it; the reason a text gives for
   its own hypothesis is `grounds` to that hypothesis (0.29.7).
 - An attack does not have to refute: a limit the source sets against a claim is `attacked_by`, the case its TAIL
-  (the annotators since 0.29.1, the grounders since 0.31.1).
+  (the annotators since 0.29.1, the grounders since 0.31.1, the extractor since 0.34.0, which also learned that a
+  list of such limits is not a section with nothing to write).
 
 ---
 

@@ -43,7 +43,8 @@ class BuildArguments:
     read as one subset, and the plan stops on it. ``leads`` is true for ``--leads``: write the leads
     grounders recorded instead of extracting the uncovered sections (0.9.0). ``every`` is true for ``--all``:
     plan the sections `skip_reason` leaves out too (0.23.1). ``again`` is true for ``--again``: read the covered
-    sections of the named files again, whole, as if each had changed (0.26.0)."""
+    sections of the named files again, whole, as if each had changed (0.26.0), and the ones an extraction
+    recorded as holding no edge (0.34.0)."""
     subset: str
     wave_size: str
     problem: str = ""
@@ -58,8 +59,9 @@ _LEADS_FLAG = re.compile(r"--leads(?:\s+|$)", re.IGNORECASE)
 
 
 _ALL_FLAG = re.compile(r"--all(?:\s+|$)", re.I)
-# `--again` first on the line (0.26.0): read the covered sections of the named files again. It needs a subset:
-# with none it would launch one extractor per covered section of the whole source.
+# `--again` first on the line (0.26.0): read the covered sections of the named files again, and since 0.34.0 the
+# ones recorded as holding no edge. It needs a subset: with none it would launch one extractor per section read
+# before, in the whole source.
 _AGAIN_FLAG = re.compile(r"--again(?:\s+|$)", re.I)
 AGAIN_NEEDS_A_FILE = ("--again reads again the sections of the files it names: give one, as in "
                       "/burgess:kg-build --again notes.md")
@@ -123,8 +125,8 @@ def parse_arguments(raw: "str | None") -> BuildArguments:
       file, folder or glob.
     - ``--leads`` as the first word asks for the leads mode (0.9.0); the rest of the line reads as above.
     - ``--all`` as the first word (0.23.1) plans every section, the ones `skip_reason` leaves out included.
-    - ``--again`` as the first word (0.26.0) plans the covered sections of the subset's files again, whole. It
-      needs a subset, and it does not go with ``--leads``.
+    - ``--again`` as the first word (0.26.0) plans the covered sections of the subset's files again, whole, and
+      since 0.34.0 the ones recorded as holding no edge. It needs a subset, and it does not go with ``--leads``.
     """
     line = (raw or "").strip()
     m = _LEADS_FLAG.match(line)

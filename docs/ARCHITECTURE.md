@@ -520,7 +520,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   out (0.23.1: a reference list, a publisher's back matter, an empty section; `--all` plans them), the
   covered sections whose text changed since their extraction (0.26.0: `changed`, any paragraph, list item
   or table row no record of the read-section ledger holds; `--again <file>` marks every covered section
-  of the file; a file built before the ledger gets a `baseline`, its current text taken as the text its
+  of the file, and since 0.34.0 every section of it recorded as holding no edge that the plan does not
+  leave out, read whole as a section never built (`was_edgeless`); a file built before the ledger gets a `baseline`, its current text taken as the text its
   extraction read), the claims whose span the source no longer holds (`spans_gone`), the wave size; it
   reads the typed arguments and the option text it is handed, so the command needs no shell; with
   `--leads`, the sections holding the leads rejected claims carry; 0.30.0: every plan carries
@@ -765,8 +766,10 @@ new type. 0.8.0 added `enables` this way, and 0.29.0 the two signed effect relat
 the reason a text gives for its own hypothesis is `grounds` to that hypothesis (0.29.7): the line is drawn in the
 relation table the extractor, the grounder and the annotator share. An attack does not have to refute: a limit
 the source sets against a claim is `attacked_by`, the case its TAIL, even where the claim still holds elsewhere.
-The annotators have read an attack this way since 0.29.1 and the grounders since 0.31.1, in one rule each of
-their contracts holds after the shared table, so the extractor's reading is unchanged.
+The annotators have read an attack this way since 0.29.1, the grounders since 0.31.1 and the extractor since
+0.34.0, in one rule each of the three contracts holds after the shared table. A change in the extractor's
+contract changes no digest that keys an edgeless-section record, so `/burgess:kg-build --again <file>` reads that
+file's recorded sections again, under the contract as it stands (0.34.0).
 `python -m kg_engine.pack validate pack/pack.yaml [source]` checks the contract and, with a
 source, coverage in both directions (did the pack capture the source's defined terms; is the
 glossary grounded in the source). Schema detail: `skills/burgess/references/pack-schema.md`;
