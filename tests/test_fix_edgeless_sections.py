@@ -313,7 +313,7 @@ def test_the_extractor_records_a_section_it_wrote_no_edge_from():
 
 def test_the_build_brief_asks_for_the_record_and_the_leads_brief_does_not():
     build, leads = (_flat(part.split('"""\n)', 1)[0])
-                    for part in CMD.split('subagent_type: "kg-extractor"')[1:3])
+                    for part in CMD.split('subagent_type: "burgess:kg-extractor"')[1:3])
     assert "mcp__plugin_burgess_burgess__kg_record_edgeless_section(source_file:" in build
     assert "Do not record a section whose edges kg_write rejected." in build
     assert "Say in your report whether you recorded it." in build

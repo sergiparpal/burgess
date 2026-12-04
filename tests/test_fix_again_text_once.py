@@ -144,7 +144,7 @@ def test_the_extractor_reads_text_as_the_new_text_under_whole():
 
 
 def test_the_brief_and_the_reference_say_so():
-    brief = _flat(CMD.split('subagent_type: "kg-extractor"', 1)[1].split('"""\n)', 1)[0])
+    brief = _flat(CMD.split('subagent_type: "burgess:kg-extractor"', 1)[1].split('"""\n)', 1)[0])
     assert "write only the claims `changed.new` states (all of `text` when it says `changed.whole`)" in brief
     flat = _flat(CMD)
     assert "or `changed.whole` when that is all of it, as under `--again`: the section's text, not sent twice" in flat

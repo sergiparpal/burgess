@@ -227,7 +227,7 @@ If its first line exits 1, the engine is not provisioned yet: leave the `lightra
 Launch the **kg-evaluator** subagent via the **Task** tool. It owns blinding, context assembly, and idea
 generation; this command never sees which arm is which until the JSON comes back keyed by condition.
 
-`Task(subagent_type: "kg-evaluator", description: "blind ideation experiment", prompt: …)` — give it the
+`Task(subagent_type: "burgess:kg-evaluator", description: "blind ideation experiment", prompt: …)` — give it the
 saved prompt file's path (`prompts_path`), the rag folder (`rag_dir`), the LightRAG answers file
 `lightrag-<run>.json` beside them only if Step 1b wrote it, and the output path (`outputs_path`). The evaluator has no shell: it reads
 with Read, writes its one file with Write, and reaches the graph through its three MCP tools. Instruct it to:
@@ -420,12 +420,14 @@ from the prompt cache (two field runs, 2026-11-11). Tell the user so before laun
      on one document only. No packet is written.
    - **On a failure:** rewrite those controls once and call the step again. If it fails a second time, skip
      the judges, record the judge as "not measured: the controls failed their checks", and go to Step 4.
-3. **Launch the judges.** Make one `Task(subagent_type: "kg-judge", …)` call per entry of `judges`, all in one
+3. **Launch the judges.** Make one `Task(subagent_type: "burgess:kg-judge", …)` call per entry of `judges`, all in one
    message so they run in parallel. Give each judge only its packet path and its verdict path:
    `Packet: <packet>. Verdict file: <verdict>.`
    - Never tell a judge which arm is which, what the experiment tests, or that controls exist.
    - Never put anything from `<judge_dir>/private/` into a judge's prompt.
-4. **Aggregate**, once every judge has returned:
+4. **Aggregate**, once every judge has returned (0.36.1: its call's own result, or, when the call answered that
+   the judge runs in the background («Async agent launched»), its completion notice; a launch is not a return, and
+   a verdict a judge has not written yet drops its prompt from the score):
    `mcp__plugin_burgess_burgess__kg_experiment(step="judge_score", run="<run>")`, which saves
    `judge_score-<run>.json`.
 

@@ -139,10 +139,10 @@ mode**, below.)
   and `grounded_ids`.
 - `skipped`, when a file of the folder could not be read as UTF-8 text.
 
-Tell the user in a line or two what you are about to build: the files, the number of sections, and the wave
-size and where it came from. When a file has `long_sections`, name them, and say how many of their pieces are to
-extract: a long section built whole before 0.36.0 is covered piece by piece now, so each piece no claim quotes is
-extracted as a section never built, one extractor each. A section whose `covered` is `true` already has
+Tell the user in a line or two what you are about to build, in the line that ends the first wave's message (step
+1): the files, the number of sections, and the wave size and where it came from. When a file has `long_sections`,
+name them, and say how many of their pieces are to extract: a long section built whole before 0.36.0 is covered
+piece by piece now, so each piece no claim quotes is extracted as a section never built, one extractor each. A section whose `covered` is `true` already has
 span-present edges, from an earlier or interrupted build: skip it, unless it has `changed`. A section with
 `changed` (0.26.0) was extracted before, and its text changed since: `changed.new_units` of its `changed.of`
 paragraphs, list items or table rows hold text no extraction read. Its extractor writes what is new, and nothing
@@ -236,11 +236,31 @@ auto-creates a placeholder node for an edge's `source`, and a `target` may refer
 creates, so edges across waves resolve regardless of which wave lands first. Keep **one section per subagent**
 (never batch sections into one launch — see the span-isolation note below).
 
+**A launch is not a return (0.36.1).** A `Task` (Agent) call may answer at once that the agent was launched and
+runs in the background («Async agent launched»). That extractor has not finished. Its report comes later as a
+completion notice: a `<task-notification>` with `<status>completed</status>` and the launch's description in its
+summary, in a message of its own or attached while you work. An extractor has returned when its report is back:
+the call's own result, or its first notice (a later notice of the same agent adds nothing). So:
+
+- Once a wave's calls are made, end your message with one line naming the wave (which of how many, and its
+  sections), and call nothing else. The first wave's line also says what you are building, as the plan's line
+  above asks: the files, the number of sections, the wave size and where it came from, and any long sections.
+- Each notice wakes you. Answer it in a line at most, and launch nothing until every extractor of the wave has
+  returned. Then probe (below) and launch the next wave.
+- Never put a later section in the place of an extractor that has returned while the rest of its wave runs. The
+  wave is the unit the plan counts and the probe reads, and a later wave's extractors see in `known_nodes` the ids
+  every earlier wave wrote.
+
+In the field builds of 2026-12-03 and 2026-12-04 (Claude Code 2.1.332 and 2.1.336) the orchestrator launched later
+sections as extractors reported, never waiting for a wave, and gave no line on what it was building. Its report
+then said the sections ran in waves of 6. On 2.1.330 the same text waited for each wave. A line asked for before
+the first calls was skipped in one of two checks; the line that ends a wave's message never was.
+
 Exact Task invocation (one per section — repeat across the wave, with each section's file, number and title):
 
 ```
 Task(
-  subagent_type: "kg-extractor",
+  subagent_type: "burgess:kg-extractor",
   description: "Extract §1 Compression and the cost of generality",
   prompt: """
 You are extracting ONE section of the source document into the canon via mcp__plugin_burgess_burgess__kg_write.
@@ -300,7 +320,9 @@ extractor copied them.
 
 **Resume / progress probe (projection-free).** Between waves — or to recover after a transport hiccup or a
 cancelled request — call `kg_build_plan` again with the same two arguments, plus `since: "<the first plan's
-planned_at>"`, and once more after the last wave: steps 3 and 4 read that last plan. It reads the **canon** and
+planned_at>"`, and once more after the last wave: steps 3 and 4 read that last plan. Probe once every extractor
+launched so far has returned: a section whose extractor has not returned still reads as to extract, and is never
+re-launched while that extractor runs. It reads the **canon** and
 the ledgers of edgeless and read sections (it never projects): its `covered` flags show which sections already
 carry a span-present edge, `edgeless` which ones an extractor recorded as holding none, and `changed` which
 covered ones still hold text no extraction read. Re-launch only the sections still to extract (re-writes are
@@ -399,11 +421,13 @@ the next `/burgess:kg-ground` judges it like any other.
    `leads_total` 0 → report "no pending leads" and stop. Otherwise tell the user in a line how many leads, in
    how many sections, at what wave size.
 2. **Launch one extractor per section,** `wave_size` launches in a single message, as for a build, and wait for
-   each wave. Give each one its section and its leads' ids, and nothing else: it fetches the spans itself.
+   each wave: launch nothing more until every extractor of it has returned, its result or its completion notice
+   (step 1's «A launch is not a return»). Give each one its section and its leads' ids, and nothing else: it
+   fetches the spans itself.
 
    ```
    Task(
-     subagent_type: "kg-extractor",
+     subagent_type: "burgess:kg-extractor",
      description: "Write the leads of §1 Mecanismos",
      prompt: """
    You are writing the LEADS of ONE section into the canon via mcp__plugin_burgess_burgess__kg_write (leads

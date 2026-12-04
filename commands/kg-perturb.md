@@ -75,7 +75,7 @@ Exact Task invocation for `mode: "source"` (substitute the plan's `construction`
 
 ```
 Task(
-  subagent_type: "kg-extractor",
+  subagent_type: "burgess:kg-extractor",
   description: "Build second construction",
   prompt: """
 Build a SECOND CONSTRUCTION of a source document into a NAMED alternate canon (NOT the primary graph),
@@ -158,7 +158,7 @@ keeps a passage that holds in the graph's sources and drops one that does not, a
 shows the grounder the one it kept.
 
 ```
-Task(subagent_type: "kg-generator", description: "Phrase exo edges", prompt: """
+Task(subagent_type: "burgess:kg-generator", description: "Phrase exo edges", prompt: """
   Candidates from kg_generate(ensemble): <paste candidates[]>. Phrase each as one falsifiable sentence,
   keeping source/target/relation verbatim, copy each candidate's `passage` onto its edge unchanged, and tag
   each note with `perturbation=external` (imported from a second construction, not internal elaboration).

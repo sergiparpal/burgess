@@ -201,6 +201,8 @@ Leave this at `structure_only`. It has no bearing on `/burgess:kg-diverge`, whos
 | **`6`** *(default)* | A 19-section document builds in four waves: 6 + 6 + 6 + 1 |
 | `8`–`10` | Faster on long sources, with more rate-limit and lock pressure |
 
+A wave starts once every extractor or grounder of the one before has reported back: its result, or its completion notice when Claude Code runs it in the background (0.36.1).
+
 A wave size typed after `/burgess:kg-build` (a trailing whole number, as in `/burgess:kg-build notes.md 4` or `/burgess:kg-build 4`) overrides the configured one for that run. Values are clamped to `1`–`10`; non-numeric values or values below `1` fall back to `6`.
 
 ### Verify configuration
@@ -259,7 +261,7 @@ In the spirit of both donors, honestly:
 ## Tests
 
 <!-- test-count:begin -->
-The suite currently reports: **3094 passed, 3 skipped** (`uv run --extra dev pytest tests/`).
+The suite currently reports: **3108 passed, 3 skipped** (`uv run --extra dev pytest tests/`).
 <!-- test-count:end -->
 
 This line is generated from pytest output, never hand-written. Run it yourself:

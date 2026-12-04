@@ -227,7 +227,7 @@ def test_the_orchestrator_never_records_a_section():
 
 
 def test_the_build_brief_names_the_quarantine_and_the_report_its_reasons():
-    build = _flat(CMD.split('subagent_type: "kg-extractor"')[1].split('"""\n)', 1)[0])
+    build = _flat(CMD.split('subagent_type: "burgess:kg-extractor"')[1].split('"""\n)', 1)[0])
     assert ("If every edge you wrote comes back QUARANTINED as collapses-into-known-failure or "
             "collapses-into-known-verdict, the canon already holds it with a verdict: do not retry it, and "
             "record the section too, naming that edge's id in the note.") in build

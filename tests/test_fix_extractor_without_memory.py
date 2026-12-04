@@ -77,7 +77,7 @@ def test_the_brief_still_carries_what_the_extraction_needs():
     # the premise: the pack's vocabulary, the span rule and the record rules reach the extractor through its
     # contract and the build's brief, so dropping the project's notes takes nothing an extraction needs
     cmd = (REPO / "commands" / "kg-build.md").read_text(encoding="utf-8")
-    brief = _flat(cmd.split('subagent_type: "kg-extractor"')[1].split('"""\n)', 1)[0])
+    brief = _flat(cmd.split('subagent_type: "burgess:kg-extractor"')[1].split('"""\n)', 1)[0])
     assert "declared node_types (compression, primitive, claim, metric, operation, failure)" in brief
     assert "MUST carry a verbatim \"span\" that is a substring of the section text" in brief
     assert "record that with mcp__plugin_burgess_burgess__kg_record_edgeless_section" in brief

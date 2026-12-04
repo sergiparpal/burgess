@@ -36,11 +36,11 @@ def _between(text: str, start: str, end: str) -> str:
 
 
 def _grounder_template() -> str:
-    return _between(CMD, 'subagent_type: "kg-grounder"', '"""\n)')
+    return _between(CMD, 'subagent_type: "burgess:kg-grounder"', '"""\n)')
 
 
 def _adversarial_template() -> str:
-    return _between(CMD, 'subagent_type: "kg-adversarial-grounder"', '"""\n)')
+    return _between(CMD, 'subagent_type: "burgess:kg-adversarial-grounder"', '"""\n)')
 
 
 # ---- the grounder ------------------------------------------------------------------------------------
