@@ -394,9 +394,10 @@ or every one that has was attacked with nothing grounded and no new text read th
 found against an idea. Otherwise launch the
 `kg-adversarial-grounder` over them. For each hub it
 constructs the strongest counter-edges and falsifying questions, types each counter-edge by the weapon its
-span states (`attacked_by`: a more specific claim defeats a vaguer one; `confounded_by`: a confound biases a
-figure; `collapses_into`: the claim reduces to a known failure; all declared in `pack/pack.yaml`), and marks
-any existing claim it genuinely falsifies as `failed`.
+span states (`attacked_by`: a more specific case, condition or claim set against it, a limit the source states
+among them, which need not refute it, 0.35.1; `confounded_by`: a confound biases a figure; `collapses_into`: the
+claim reduces to a known failure; all declared in `pack/pack.yaml`), and marks any existing claim it genuinely
+falsifies as `failed`.
 This is bounded by a per-run cap so a vague hub cannot spawn unbounded attacks, and the mark on each
 counter-edge keeps a later pass from attacking the same hub again before it gains a new grounded claim, or a
 build reads text that bears on it (0.35.0). A hub
