@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.36.0 — 2026-12-04
+
+A long section of your notes, such as a list of source cards under `###` headings, is now built card by card, one
+extractor each, instead of by one extractor for the whole list. One extractor over a long list wrote a few claims
+from it and left the rest, the cards' caveats included. Your next build extracts, once, the cards of such a section
+that no claim quotes yet, so it launches more extractors than before.
+
+### Changed
+
+- **A long section is planned at its subsections.**
+  - Through 0.35.2 a `##` section went to one extractor however long it was. In the field, a note's «Fuentes
+    (fichas)», 44K characters holding 38 source cards, gave 4 claims from 2 cards and none of the cards' caveats.
+    The section then counted as built, because one claim quoted it, so the other cards never came back.
+  - Measured on copies of that note: one extractor over the whole section wrote 4 and 6 claims, from 4 cards; the
+    same text in three parts of about 15K wrote 6 and 8; one extractor per card wrote 14 claims from 9 of the first
+    17 cards, 4 of them caveats, where the others wrote 3 or 4 there and no caveat.
+  - Now a `##` section of 20,000 characters or more whose body holds two or more `###` subsections is planned at
+    those subsections: each is a section of its own, with its own extractor, titled «section › subsection». Text
+    before the first `###` is a section titled as the long one. A file whose only `##` is its title was already
+    planned at its `###` subsections; this does the same for one long section.
+  - The build names such sections and says how many of their pieces it will extract.
+  - A section longer than what Claude Code shows of a tool's answer (about 50 KB) reached its extractor only through
+    a file Claude Code saves. Three sections of the field notes were past that (69K, 77K and 101K); cut, no piece of
+    them passes 27K.
+- **The extractor reads a saved answer whole.** When a section is still too long to show, Claude Code saves the
+  answer to a file. The extractor's instructions now say to read that file whole, with `allow_large` when `Read`
+  asks for it, and never to extract from the preview. In a check, an extractor did so by itself on a 70K section;
+  nothing asked it to.
+- **Checked live** on copies of the field note, with what the runs should give declared beforehand: a build and a
+  `/burgess:kg-ground` with this version, and the same with 0.35.2.
+  - With this version the plan had 40 sections, the 38 cards among them, and every one reached its extractor
+    inline (the largest answer was 9,753 characters). The build wrote 30 claims from 21 cards, 7 of them caveats.
+    The ground grounded 26 of them. Of the 4 it rejected, 3 named a relation the card does not state and 1 was a
+    vague caveat. The adversarial grounder wrote 2 more caveats against one card's findings, left for the next pass.
+    Build $3.22, ground $1.82, no permission denial.
+  - With 0.35.2 one extractor read the whole list and wrote 4 claims from 4 cards, and no caveat; the ground
+    grounded all 4 (and 1 from the synthesis). Build $0.61, ground $0.61.
+  - So 5.3 times the build's cost, for 6.5 times the grounded claims from the cards (26 against 4).
+
+### Not changed
+
+- A section under 20,000 characters, or a long one with fewer than two `###` subsections, is planned as before.
+- A `###` subsection is never cut further, however long.
+- What a claim, a span or a verdict is: a piece is a section like any other.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+- In a project with such a section built before, the next `/burgess:kg-build` extracts the cards no claim quotes yet,
+  one extractor each. In the field projects that is 33 cards in the notes project and 27 in the first test project.
+
 ## 0.35.2 — 2026-12-04
 
 A grounder's lead, the relation a rejected claim's passage states instead, now names the node your graph already has

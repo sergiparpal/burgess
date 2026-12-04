@@ -90,16 +90,46 @@ def split_sections(text: str, *, include_heading: bool = False,
             for heading, title, lines in _chunks(text, 2)]
 
 
+# A `##` section this long (heading line and body, in characters) whose body holds two or more `###` subsections is
+# planned at those subsections, one extractor each (0.36.0, `_long_section_parts`). Measured on 2026-12-04, on copies
+# of the field notes' 44K list of 38 source cards (Sonnet extractors):
+# - one extractor over the whole section wrote 4 and 6 claims, from 4 cards, and none of the cards' caveats (the
+#   field build of 2026-12-03 wrote 4);
+# - the same text in three `##` parts of about 15K wrote 6 and 8, from 5 or 6 cards;
+# - one extractor per card wrote 14 from 9 of the first 17 cards, 4 of them caveats, where the others wrote 3 or 4
+#   there and no caveat.
+# A section also counted as covered once one claim quoted it, so its other cards never came back. And past about
+# 50 KB Claude Code saves a tool's answer to a file instead of showing it (past 25,000 tokens, about 52,000
+# characters of those notes, with an error): three sections of the field notes were there (69K, 77K and 101K), and
+# after the cut no piece of them passes 27K. 20,000 leaves the notes' shorter lists whole: 13 of their 819 sections
+# pass it, 22 would pass 15,000. The cost is one extractor per subsection.
+LONG_SECTION_CHARS = 20_000
+# Between a cut subsection's parent title and its own (0.36.0): «Fuentes (fichas) › E12. OpenAI — …».
+SUBSECTION_SEPARATOR = " › "
+
+
 @dataclass(frozen=True)
 class PlannedSection:
     """One section of a /kg-build plan: the unit ONE extractor receives (0.5.0, kg_build_plan and
     kg_section). ``index`` is 1-based among the file's headed sections at its section_level; ``text``
     is the heading line plus the body, verbatim (before the egress scrub); ``body`` drops the heading.
-    The title ``""`` marks a file with no heading at that level, which is one whole-file section."""
+    The title ``""`` marks a file with no heading at that level, which is one whole-file section.
+
+    ``parent`` (0.36.0) is the title of the long `##` section a `###` subsection was cut from
+    (``LONG_SECTION_CHARS``); the subsection's ``title`` is then ``parent › its own heading``, and the
+    text the section held before its first `###`, when it holds any, is a section of its own titled
+    ``parent``. ``""`` for every other section."""
     index: int
     title: str
     text: str
     body: str
+    parent: str = ""
+
+    @property
+    def heading_title(self) -> str:
+        """The section's own heading text: its ``title``, without the parent's for a cut subsection (0.36.0)."""
+        prefix = self.parent + SUBSECTION_SEPARATOR
+        return self.title[len(prefix):] if self.parent and self.title.startswith(prefix) else self.title
 
 
 def section_level(text: str) -> int:
@@ -114,6 +144,32 @@ def section_level(text: str) -> int:
     return 3 if h3 >= 2 else 2
 
 
+def _long_section_parts(section: str) -> "list[tuple[str | None, str, str]] | None":
+    """A long `##` section cut at its `###` subsections (0.36.0): ``(heading text or None, text, body)`` per piece,
+    in order, or None when the section stays whole (shorter than ``LONG_SECTION_CHARS``, or with fewer than two
+    `###` subsections outside fenced code). The first piece, whose heading is None, is the `##` heading line with
+    the text before the first `###`; it is left out when nothing but blank lines follows that heading. Every other
+    line of the section lands in exactly one piece, verbatim, by the fence-aware rule ``_chunks`` cuts files by."""
+    if len(section) < LONG_SECTION_CHARS:
+        return None
+    chunks = _chunks(section, 3)
+    if sum(1 for heading, _t, _l in chunks if heading is not None) < 2:
+        return None
+    parts: "list[tuple[str | None, str, str]]" = []
+    for heading, title, lines in chunks:
+        if heading is None:
+            # the `##` heading line and any text before the first `###`: lines[0] is that heading line
+            if any(ln.strip() for ln in lines[1:]):
+                parts.append((None, "\n".join(lines), "\n".join(lines[1:])))
+            continue
+        parts.append((title or "(untitled)", "\n".join([heading] + lines), "\n".join(lines)))
+    if section.endswith("\n"):
+        # `splitlines` drops the final line break, which the section's own text keeps: give it back to the last piece
+        title, piece, body = parts[-1]
+        parts[-1] = (title, piece + "\n", body + "\n")
+    return parts
+
+
 def plan_sections(text: str) -> "tuple[int, list[PlannedSection]]":
     """``(level, sections)``: what /kg-build extracts from one file, one extractor per section.
 
@@ -122,15 +178,28 @@ def plan_sections(text: str) -> "tuple[int, list[PlannedSection]]":
     is usually a title and a byline. A file with no heading at that level is one section holding the
     whole file, so a headingless note still gets built. ``kg_build_plan`` numbers sections and
     ``kg_section`` serves them through this one function, so a plan's section N is always the text an
-    extractor asking for N receives."""
+    extractor asking for N receives.
+
+    **A long section is planned at its subsections (0.36.0).** In a file whose sections are `##` sections, one of
+    ``LONG_SECTION_CHARS`` or more whose body holds two or more `###` subsections gives one section per subsection,
+    titled ``parent › subsection`` with ``parent`` set, as a file whose only `##` is its title gives its `###`
+    subsections (``section_level``); the text before its first `###`, when there is any, is a section titled
+    ``parent``. A `###` subsection is never cut further, and a file planned at `###` is not cut at all."""
     level = section_level(text)
     sections: "list[PlannedSection]" = []
     for heading, title, lines in _chunks(text, level):
         if heading is None:
             continue
         # An empty heading (`## ` alone) is still a section of its own; only the whole-file case is "".
-        sections.append(PlannedSection(len(sections) + 1, title or "(untitled)", "\n".join([heading] + lines),
-                                       "\n".join(lines)))
+        name = title or "(untitled)"
+        whole = "\n".join([heading] + lines)
+        parts = _long_section_parts(whole) if level == 2 else None
+        if parts is None:
+            sections.append(PlannedSection(len(sections) + 1, name, whole, "\n".join(lines)))
+            continue
+        for sub, piece, body in parts:
+            piece_title = name if sub is None else name + SUBSECTION_SEPARATOR + sub
+            sections.append(PlannedSection(len(sections) + 1, piece_title, piece, body, parent=name))
     if not sections and text.strip():
         whole = text[1:] if text.startswith("﻿") else text
         sections.append(PlannedSection(1, "", whole, whole))

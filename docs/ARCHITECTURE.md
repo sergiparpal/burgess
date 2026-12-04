@@ -39,7 +39,7 @@ verdict path.
 | `envconfig.py` | Stdlib-only leaf: env-value cleaning + project/data/source/pack resolution rules |
 | `atomicio.py` | Stdlib-only leaf: crash-safe atomic writes (temp + fsync + replace) |
 | `graphio.py` | Version-robust NetworkX node-link (de)serialization for `graph.json` |
-| `sources.py` | `SourceSet`: resolve a file/dir/glob of `.md`/`.txt` into ordered `{basename → text}`, source-aware span verification, `##` section splitting |
+| `sources.py` | `SourceSet`: resolve a file/dir/glob of `.md`/`.txt` into ordered `{basename → text}`, source-aware span verification, `##` section splitting, and the sections a build plans (`plan_sections`: a file whose only `##` is its title at its `###` subsections, and since 0.36.0 a `##` section of `LONG_SECTION_CHARS` or more with two or more `###` subsections at those subsections, titled «section › subsection» with `parent`) |
 | `evidence.py` | Sources and levels (0.21.0, 0.22.0): the level/role/marks vocabulary, the engine's own fetch and fixed HTML→text rule, the `evidence/` registry with its integrity check, the project `Policy` (required level, the notes' levels, building from notes), the `support:` segment, and the level veto on `failed` |
 | `scrub.py` | Egress PII/secret scrubbing (§1.9) with consistent placeholders |
 | `pack.py` | Domain-pack contract/loader/coverage |
@@ -525,7 +525,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   status + section coverage, where a span counts toward the file its edge's `source_file` names, as
   span verification does, and so does each `also stated:` passage an edge written again keeps beside its
   first one (0.23.1), + the engine-resolved `source`), `kg_build_plan` (the `/burgess:kg-build` plan:
-  files, sections at each file's heading level, per-section coverage, the sections an extraction
+  files, sections at each file's heading level, a long `##` section at its `###` subsections (0.36.0, listed in
+  `long_sections`), per-section coverage, the sections an extraction
   recorded as holding no edge while their text and the pack's types are unchanged, the sections it leaves
   out (0.23.1: a reference list, a publisher's back matter, an empty section; `--all` plans them), the
   covered sections whose text changed since their extraction (0.26.0: `changed`, any paragraph, list item
@@ -538,7 +539,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   `planned_at`, and one given the build's first as `since` lists `possible_duplicates`, the pairs of
   nodes two extractors of one wave wrote under near-identical names, neither able to see the other's,
   for the user to merge or keep apart), `kg_section`
-  (one planned section, cut and egress-scrubbed for the extractor that asks for it, with the canon
+  (one planned section, cut and egress-scrubbed for the extractor that asks for it, with `parent` on a piece of a
+  long section (0.36.0), with the canon
   nodes the section names, so the extractor can reuse their ids, on request its pending leads
   with their spans, and for a changed section the units no extraction read and the claims already written
   from it, or, 0.34.1, `whole` in place of those units when every one is new, as under `--again`, so the
@@ -796,8 +798,9 @@ divergence templates ship as pack fragments under `pack/domains/`.
   `/burgess:kg-generate`, `/burgess:kg-perturb`, `/burgess:kg-query`, `/burgess:kg-eval`, `/burgess:kg-experiment`, `/burgess:kg-view`,
   `/burgess:kg-diverge`. Each reads its arguments from `$ARGUMENTS` (see *Environment contract*).
 - **Subagents** (8): `kg-extractor` (one per planned section, whose text it fetches with
-  `kg_section`; emits `kg_write` payloads, and records a section it wrote no edge from with
-  `kg_record_edgeless_section`),
+  `kg_section`, a piece of a long section included (0.36.0); emits `kg_write` payloads, and records a section it
+  wrote no edge from with `kg_record_edgeless_section`; an answer Claude Code saved to a file for its size it reads
+  whole, with `allow_large` when `Read` asks),
   `kg-grounder` (verdicts on the merits), `kg-adversarial-grounder` (tries to falsify survivors;
   counter-edges typed `attacked_by`, `confounded_by` or `collapses_into`, plus `failed` verdicts),
   `kg-generator` (phrases structural candidates — language only, never structure),

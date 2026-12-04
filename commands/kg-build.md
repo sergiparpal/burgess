@@ -117,6 +117,12 @@ mode**, below.)
   `heading_level` and any `note`.
   - `heading_level` is 2 for `## ` sections. It is 3 when the file's only `## ` heading is its title and its
     `### ` subsections carry the content (FALLO 4).
+  - A `## ` section of 20,000 characters or more whose body holds two or more `### ` subsections is planned at
+    those subsections (0.36.0): each is a section of its own, with its own extractor, titled «section ›
+    subsection», and the text before its first `### `, when it holds any, is a section titled as the long one. The
+    file's `long_sections[]` lists each such section: its `title`, its `chars` and `sections`, the first and last
+    section numbers its pieces took. One extractor over the field's list of 38 source cards wrote a few claims
+    from it and none of the cards' caveats, and the list counted as built once one card was quoted.
   - A file with no heading at that level is one section holding the whole file.
   - The text before a file's first heading (usually a title and a byline) is not a section.
 - `wave_size`, and `wave_size_from`: `argument`, `option` or `default`.
@@ -134,10 +140,13 @@ mode**, below.)
 - `skipped`, when a file of the folder could not be read as UTF-8 text.
 
 Tell the user in a line or two what you are about to build: the files, the number of sections, and the wave
-size and where it came from. A section whose `covered` is `true` already has span-present edges, from an
-earlier or interrupted build: skip it, unless it has `changed`. A section with `changed` (0.26.0) was
-extracted before, and its text changed since: `changed.new_units` of its `changed.of` paragraphs, list items
-or table rows hold text no extraction read. Its extractor writes what is new, and nothing it already wrote.
+size and where it came from. When a file has `long_sections`, name them, and say how many of their pieces are to
+extract: a long section built whole before 0.36.0 is covered piece by piece now, so each piece no claim quotes is
+extracted as a section never built, one extractor each. A section whose `covered` is `true` already has
+span-present edges, from an earlier or interrupted build: skip it, unless it has `changed`. A section with
+`changed` (0.26.0) was extracted before, and its text changed since: `changed.new_units` of its `changed.of`
+paragraphs, list items or table rows hold text no extraction read. Its extractor writes what is new, and nothing
+it already wrote.
 Under `--again`, `changed.again` is true and the whole section is read again. Say how many sections changed. A
 section with `edgeless` (0.14.0) was extracted before, and its
 extractor wrote no edge from it and recorded that (`edgeless.note` says why). Its text and the pack's types

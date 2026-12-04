@@ -54,7 +54,7 @@ from .buildplan import (WRITTEN_LIMIT, edgeless_records, parse_arguments, read_r
                         related_nodes, resolve_subset, section_digest, section_units, twin_names, unit_digest,
                         vocabulary_digest)
 from .scrub import Scrubber, placeholders_in
-from .sources import SourceSet, plan_sections, split_sections
+from .sources import LONG_SECTION_CHARS, SourceSet, plan_sections, split_sections
 from .evidence import (CITATION_MARK, COUNTER_RELATIONS, NOTES_NONE, OWN, REFUTED_BY_MARK, VETO_HINTS as _VETO_HINTS,
                        EvidenceRegistry, Policy, evidence_dir, failed_veto, label as evidence_label,
                        level_unusable, load_policy, load_registry, note_label, registry_signature,
@@ -3422,6 +3422,15 @@ class KGEngine:
         text and the pack's types are still the ones that extraction read. ``sections_uncovered`` counts the
         uncovered sections to extract, not edgeless, and ``sections_edgeless`` the others.
 
+        **A long section is planned at its subsections (0.36.0).** A `##` section of ``LONG_SECTION_CHARS`` characters
+        or more whose body holds two or more `###` subsections gives one row, and one extractor, per subsection, titled
+        ``section › subsection``; the file's ``long_sections`` lists each such section with the section numbers its
+        pieces took (``_long_sections``). On the field notes' 44K list of 38 source cards (the field build of 2026-12-03
+        and copies of it), one extractor wrote 4 to 6 claims and none of the cards' caveats, and the list counted as
+        covered once one card was quoted, so the others never came back; one extractor per card wrote several times as
+        many. A section built whole before is covered piece by piece now: a piece no claim quotes is offered as a
+        section never built.
+
         **A covered section whose text changed (0.26.0).** Through 0.25.2 a covered section was never extracted
         again, so a claim added to it after its build never reached the graph (end-to-end run of 2026-11-25).
         Each extraction now leaves a record of the units it read (``_record_reads``, ``canon.READ_SECTIONS``),
@@ -3522,8 +3531,9 @@ class KGEngine:
                         if new:
                             row["changed"] = {"new_units": new, "of": len(units), "since": file_reads["at"]}
                 record = None if row["covered"] else records.get((name, section_digest(s.text), vocabulary))
-                # a reference list, a publisher's back matter or a section with no text below its heading (0.23.1)
-                why = "" if row["covered"] or args.every else skip_reason(s.title, s.text)
+                # a reference list, a publisher's back matter or a section with no text below its heading (0.23.1);
+                # a subsection of a long reference list is left out with it (0.36.0)
+                why = "" if row["covered"] or args.every else skip_reason(s.heading_title, s.text, s.parent)
                 if record and args.again and not why:
                     # 0.34.0: `--again` reads again a section an extraction recorded as holding no edge, as it reads
                     # a covered one. The record is keyed on the text and the pack's types alone, so a reading the
@@ -3546,6 +3556,13 @@ class KGEngine:
                 entry["note"] = "the sections are this file's ### subsections: its only ## heading is its title"
             elif len(secs) == 1 and not secs[0].title:
                 entry["note"] = "no heading to split at: the whole file is one section"
+            long_sections = self._long_sections(secs)
+            if long_sections:
+                # 0.36.0: a long ## section is planned at its ### subsections, one extractor each
+                entry["long_sections"] = long_sections
+                entry["note"] = (f"a ## section of {LONG_SECTION_CHARS:,} characters or more with ### subsections is "
+                                 "planned at those subsections, one extractor each: their titles read «section › "
+                                 "subsection»")
             files.append(entry)
         plan = {**out, "ok": True, "files": files, "sections_total": total,
                 "sections_uncovered": uncovered, "sections_edgeless": edgeless,
@@ -3571,6 +3588,23 @@ class KGEngine:
             plan["skipped"] = skipped
             plan["note"] = "skipped files could not be read as UTF-8 text"
         return self._scrub_egress(self._with_twins(plan, since))
+
+    @staticmethod
+    def _long_sections(secs) -> "list[dict]":
+        """``long_sections`` of one file in ``kg_build_plan`` (0.36.0): each long `##` section planned at its `###`
+        subsections, by title, with the first and last section numbers its pieces took and their length together
+        (``chars``, the section's length less an empty stretch between its heading and its first `###`)."""
+        out: "list[dict]" = []
+        for s in secs:
+            if not s.parent:
+                continue
+            last = out[-1] if out else None
+            if last is not None and last["title"] == s.parent and last["sections"][1] == s.index - 1:
+                last["sections"][1] = s.index
+                last["chars"] += len(s.text) + 1
+            else:
+                out.append({"title": s.parent, "chars": len(s.text), "sections": [s.index, s.index]})
+        return out
 
     def _with_twins(self, plan: dict, since: "str | None") -> dict:
         """A plan that came out ``ok`` with ``planned_at``, and, given ``since``, the ``possible_duplicates``
@@ -3610,6 +3644,10 @@ class KGEngine:
         A read without ``leads`` is what ``kg_record_edgeless_section`` asks for (0.14.1): the engine keeps the
         digest of the text it served, and records only a section whose current text was served. A leads read
         writes a rejected claim's leads, not the section, so it never stands behind a record.
+
+        **A piece of a long section (0.36.0).** A `##` section of ``LONG_SECTION_CHARS`` characters or more whose body
+        holds two or more `###` subsections is planned at those subsections (``sources.plan_sections``). Each piece
+        comes with ``parent``, the long section's title, and a subsection's ``heading_level`` is 3.
 
         ``construction`` and ``source`` (0.19.0, together, as on the kg_write calls that build it) serve a
         section of `/kg-perturb`'s second construction instead: see ``_construction_section``.
@@ -3654,10 +3692,14 @@ class KGEngine:
             self._sections_read.add((name, section_digest(s.text)))
         self._note_seen(name, s)
         scrubbed = self.kg_scrub(s.text)
-        out = {"ok": True, "source_file": name, "section": idx, "of": len(secs), "heading_level": level,
+        # 0.36.0: a `###` subsection cut from a long `##` section sits at level 3 in a level-2 file
+        out = {"ok": True, "source_file": name, "section": idx, "of": len(secs),
+               "heading_level": 3 if s.parent and s.heading_title != s.title else level,
                "title": self.kg_scrub(s.title)["scrubbed"] if s.title else "(whole file)",
                "text": scrubbed["scrubbed"], "redactions": scrubbed["redactions"],
                "categories": scrubbed["categories"], "sensitivity": scrubbed["sensitivity"]}
+        if s.parent:
+            out["parent"] = self.kg_scrub(s.parent)["scrubbed"]
         out.update(self._known_nodes(s.text))
         if leads:
             out["leads"] = self._section_leads(name, idx, texts)
@@ -6607,7 +6649,8 @@ class KGEngine:
         titles = self._read_titles(own)
         rows: "list[tuple]" = []
         for s in plan_sections(vs.for_file(own))[1]:
-            read_section = (s.title or "(whole file)") in titles
+            # 0.36.0: a piece of a long section counts as read when the section was read whole before it was cut
+            read_section = (s.title or "(whole file)") in titles or bool(s.parent and s.parent in titles)
             for u in section_units(s.text):
                 d = unit_digest(u)
                 if d in fresh or (read_section and d not in held):
@@ -8396,7 +8439,9 @@ def _register(mcp, engine: KGEngine) -> None:
         a file's covered sections, built before such records existed, as the text their extraction read.
         `spans_gone` counts the claims whose span no longer verifies against these files (a sentence deleted
         or rewritten after they were written), `grounded` ones by id; the next /burgess:kg-ground judges them
-        again.
+        again. A `##` section of 20,000 characters or more with two or more `###` subsections is planned at those
+        subsections, one section and one extractor each, titled «section › subsection»: the file's
+        `long_sections` lists each such section with the first and last section numbers its pieces took.
         `ok: false` means do not build; `error`/`problems` say why. With `--leads` first on the line, the
         plan is `mode: "leads"`: `leads[]`, the sections holding the leads rejected claims carry, one
         extractor per section. Every plan carries `planned_at`: keep the first plan's and pass it as `since`
@@ -8693,6 +8738,9 @@ def _register(mcp, engine: KGEngine) -> None:
         with `again=true` (for `/burgess:kg-build --again`), `changed` says `whole: true` instead of `new`: the
         new text is `text` itself, not sent twice. A section with no edge written from it (one recorded as
         holding none, which `--again` brings back) gets no `changed`: extract it whole.
+        A piece of a long `##` section, which the plan cuts at its `###` subsections, adds `parent`, that
+        section's title; extract from the piece alone, as from any section. An answer too long to show inline
+        is saved to a file by Claude Code: Read that file whole (allow_large if Read asks), never the preview.
         `construction` + `source` (for /burgess:kg-perturb, the same two values as on every kg_write of that
         second construction) serve section `section` of that construction's source document instead
         (`source_file` is its basename), cut and scrubbed by the construction so its kg_write restores the
