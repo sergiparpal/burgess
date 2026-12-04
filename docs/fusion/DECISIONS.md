@@ -5308,3 +5308,90 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   constants stubbed); the other 6 pin what must not change: a short section, a long one with one `###` and one with
   none stay whole, a file planned at `###` is not cut, `split_sections` reads the long section whole, and the
   fixture is long.
+
+## A wave waits for its agents' reports, and a launch names its agent in full (2026-12-04)
+
+- **What it answers:** the field builds of 2026-12-03 and 2026-12-04, read from their transcripts, and the
+  headless check runs of 0.36.0.
+  - In current Claude Code a Task (Agent) call can answer at once «Async agent launched»: the agent runs in the
+    background, and its report comes later as a `<task-notification>`, in a message of its own or attached while the
+    orchestrator works. The launch's own text, identical in 2.1.330, 2.1.332 and 2.1.336, tells the model to
+    «continue other work or respond to the user in the meantime». `commands/kg-build.md` said to «wait for that
+    whole wave to finish», which a launch that has answered seems to satisfy.
+  - 2026-12-03, ledger, Claude Code 2.1.332, Opus 5.5, wave size 6, 9 sections: 6 launches, a 7th once 4 of them had
+    reported, then 2 more after a notice. At most 3 extractors ran at once.
+  - 2026-12-04, ledger, 2.1.336, 33 pieces: launch messages of 6, 4, 4, 4, 4, 4, 4 and 3, each made once as many
+    earlier extractors had reported. One probe at the start and one at the end, and the report said «tandas de 6».
+    Every Agent call streams a brief of about 2,700 characters, about 7 s, so at most 2 extractors ran at once.
+  - Both builds gave no line on what they were building, though the command asks for one.
+  - The 2026-11-22 and 11-23 builds in the n1 project (2.1.330, Opus 5.5, 138 and 69 extractors) waited for each
+    wave: 6 launches, the notices, the end of the turn, then the next 6. The wave text is unchanged since then.
+  - The eight headless check runs of 0.36.0 (WSL, 2.1.316, Sonnet orchestrators) waited for each wave too. In
+    each, the first launch used the template's bare `kg-extractor` and was refused («Agent type 'kg-extractor' not
+    found»), then launched again as `burgess:kg-extractor`. In the field all 1,175 launches since 2026-11-20 used
+    the full name.
+  - When I re-verified the open items on 2026-12-04 I counted 0.36.0's live check among the slips. A script that
+    read only the transcripts' notices missed the stream's `task_notification` events; I corrected it to the user.
+  - The user approved the change on 2026-12-04 («Sí, prepáralo»).
+- **Decision:**
+  - `kg-build.md` step 1 gets «A launch is not a return (0.36.1)». An extractor has returned when its report is
+    back: the call's own result, or its first completion notice. After a wave's calls the orchestrator ends its
+    message with a line naming the wave, and launches nothing until every extractor of it has returned. It never
+    puts a later section in the place of an extractor that has returned while the rest of its wave runs. The
+    progress probe waits for every extractor launched, and a section whose extractor runs is never re-launched.
+    `--leads` waits the same way.
+  - The first wave's line also says what the build is building: the plan's line (files, sections, wave size and
+    where it came from, long sections). The first text asked for that line before the first calls; the live check
+    gave it in one of two runs, while the line that ends a wave's message came in every run, so the two were joined.
+  - `kg-ground.md` gets the same rule for its waves and its probe. Stage 2 takes its hubs from a probe made once the
+    last wave's grounders have returned.
+  - `kg-eval.md` 7.1 (both passes before α), `kg-experiment.md` step 4 (every judge before the score) and
+    `kg-sources.md` find step 2 (every scout) wait for a return, not a launch.
+  - Every `subagent_type` in the commands carries the plugin's name, as `kg-sources.md` has since 0.24.0.
+- **Rejected alternatives:**
+  - *Bless the rolling launches* (at most `wave_size` running, one launched as each returns): no slower, and each
+    new extractor sees more nodes. But it changes what a wave is, which the plan counts (`waves`), the option
+    describes and the probe reads. It would also bound nothing an orchestrator writing launches faster could not
+    pass. The waves the text has always described stay.
+  - *Leave it, since nothing broke:* a probe made while an extractor runs reads its section as still to extract,
+    a hub search made before the last grounder returns counts claims with no verdict yet, and a judge score taken
+    before a judge writes drops its prompt. The report also described waves that never ran.
+  - *Have the engine enforce the waves* (`kg_section` refusing a later wave's section until the earlier ones are
+    written or recorded): the engine cannot tell a slow extractor from a lost one, and a build resumed after a
+    cancelled request would be blocked.
+- **Live check:** headless runs on Windows, 2026-12-04 from 22:18:51 to 22:37:54Z.
+  - Setup: Claude Code 2.1.337 (the field's terminal client), `--model opus`, the user's settings, auto mode, with
+    Write, Edit, NotebookEdit and `kg_merge` refused. Each arm had its plugin tree as `--plugin-dir` (this branch,
+    or main at 0.36.0), a copy of the installed venv, and a fresh project in a temporary folder. What the runs should
+    give was declared in a scratch file first, and added to before each new pair.
+  - Inputs: the 7-section test note of the end-to-end runs at wave size 2, and cards E1–E13 of the field note
+    `frente-E.md`, each turned into a `##` section, at wave size 6.
+  - Main, note: it waited for each wave, said nothing before its launches, and probed only at the start and the
+    end. 17 edges, $1.02.
+  - This branch, note (first text): it said what it would build before its launches, named each wave («Oleada 1 de
+    4 en marcha: secciones 1 y 2 de `source.md`»), waited, and probed between waves. 18 edges, $1.12.
+  - Main, cards: it waited for each wave and wrote its own wave lines, but said nothing before its launches. 11
+    edges, $1.58.
+  - This branch, cards (first text): it waited, named each wave and probed between waves, but wrote no line before
+    its first calls. 16 edges, $1.72. The text was revised here (above).
+  - This branch, cards again (revised text, fresh project): the first wave's message ended with «Voy a construir
+    `fichas.md` (en tu carpeta `notas`): 13 secciones, ninguna construida antes, en olas de 6 extractores a la vez (6
+    lo diste tú en el comando), así que son 3 olas. No hay secciones largas que trocear. / Ola 1 de 3 en marcha:
+    secciones 1 a 6 (E1 a E6).» It waited and probed between waves. 16 edges, $1.69.
+  - This branch, `/burgess:kg-ground` in the revised cards' project: its two grounders went as one wave in one
+    message, which ended «Tanda 1 lanzada (lotes 1 y 2): espero a que vuelvan los dos verificadores». When one
+    returned it said it was still waiting for the other. Once both had returned it probed, and only then launched
+    the adversarial grounder on the hub `gpt-5-thinking`. 12 grounded, 4 rejected, 1 counter-edge left unverified;
+    $2.34.
+  - $9.47 for the six runs.
+  - Every run used `burgess:kg-extractor` with no refusal; no permission denial.
+  - **Why headless runs cannot show the slip.** In `-p` mode a message's Agent calls start together once the
+    message is written: the cards' six results came at 22:25:02, after calls written 6 s apart from 22:24:31. So no
+    extractor reports while the orchestrator writes its wave, and main waited too. In the field each call started as
+    it was written (its result came 35–60 ms after it), so by the time the sixth was written four had reported, and
+    their notices reached the orchestrator's next step. The waiting under that condition is first seen in the user's
+    next interactive build.
+- **Not done:** a command that launches one agent and needs its report to go on keeps its text: the evaluator, the
+  generator, a single annotator pass. It cannot go on without the report, and no slip was seen there.
+- **Pinned in:** `tests/test_fix_waves_wait_for_agents.py`, 14 tests, all of which fail on main. Twelve older test
+  files that cut a brief out of a command at its `subagent_type` line now cut it at the full name.

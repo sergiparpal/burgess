@@ -138,7 +138,9 @@ and left unverified because no usable source supports them. It proposes; the use
    for, and `openalex_searches_today`. With no `items`, say the result's `note` and stop.
 2. Launch `burgess:kg-scout` subagents with the Task tool, **in one message** so they run in parallel, three items
    per scout. Give each scout its items as JSON exactly as `kg_source_find` returned them, and `required_level`.
-   Tell it nothing else about the project: not its folder, not its name. Wait for every scout.
+   Tell it nothing else about the project: not its folder, not its name. Wait for every scout to return: its
+   call's own result, or, when the call answered that the scout runs in the background («Async agent launched»),
+   its completion notice. A launch is not a return (0.36.1).
 3. Show the candidates, numbered across the whole run, item by item:
    - the item: its id and the first line of its `text`;
    - each candidate: its number, title, its authors when the scout's candidate carries them (`authors`, which

@@ -248,7 +248,7 @@ def test_the_grounder_passes_the_lead_to_kg_ground():
     flat = _flat("agents/grounder.md")
     assert 'lead = "<head-id> <relation> <tail-id>"' in flat          # the verdict path's signature
     assert 'lead="tests-protegidos defends_against manipulacion-de-tests"' in flat
-    template = " ".join(_flat("commands/kg-ground.md").split('subagent_type: "kg-grounder"', 1)[1]
+    template = " ".join(_flat("commands/kg-ground.md").split('subagent_type: "burgess:kg-grounder"', 1)[1]
                         .split('"""', 2)[1].split())
     assert "pass the edge the span does state as kg_ground's `lead`" in template
 

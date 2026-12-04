@@ -110,7 +110,7 @@ LANGUAGE layer: it phrases each candidate as a one-sentence idea, supplies a `la
 commitments to audit" notes (§5). It does **not** invent structure and does **not** set verdicts.
 
 ```
-Task(subagent_type: "kg-generator", description: "Phrase + label candidates", prompt: """
+Task(subagent_type: "burgess:kg-generator", description: "Phrase + label candidates", prompt: """
   Here are the structural candidates from kg_generate: <paste candidates[]>.
   For each: (a) phrase it as one falsifiable sentence keeping source/target/relation verbatim;
   (b) for kind:"node" (compression/primitive) supply a SPECIFIC label + a one-paragraph body whose

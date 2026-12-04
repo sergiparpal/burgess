@@ -1,5 +1,70 @@
 # Changelog
 
+## 0.36.1 — 2026-12-04
+
+A build now waits for each wave of extractors to report back before it launches the next one, as its instructions
+always meant, also when Claude Code runs them in the background. The ground does the same for its grounders, and
+looks for hubs to attack only once the last of them has reported. Every command now launches its agents by their
+full name, and the build's first wave says what it is building.
+
+### Fixed
+
+- **A wave waits for its extractors' reports.**
+  - Claude Code can run an agent in the background: the launch answers at once («Async agent launched»), and the
+    agent's report comes later as a completion notice. `/burgess:kg-build` said to «wait for that whole wave to
+    finish», and a launch that has already answered seems to satisfy that.
+  - In the field builds of 2026-12-03 and 2026-12-04 (Claude Code 2.1.332 and 2.1.336), the build launched later
+    sections as soon as earlier extractors reported, never waiting for a wave. It checked its progress only at the
+    end, and its report said the sections ran in waves of 6. It also skipped the line on what it was about to build.
+    On Claude Code 2.1.330 (2026-11-22 and 11-23) the same instructions waited for each wave.
+  - Nothing broke: each launch takes about 7 seconds to write, so no more than two or three extractors ran at once.
+    The risk lies in the steps that read the extractors' work. A progress check made while an extractor runs shows its
+    section as still to extract.
+  - Now the instructions say when an extractor has returned: its result, or its first completion notice. After a
+    wave's launches the build ends its message with a line naming the wave, and launches nothing more until the
+    whole wave has returned. It checks progress only once every extractor launched has returned. `--leads` waits
+    the same way.
+- **The first wave's line says what the build is building**: the files, the number of sections, the wave size and
+  where it came from, and any long sections. A line asked for before the first launches was skipped in one of two
+  checks, and the line that ends a wave's message never was.
+- **The ground waits the same way.** Each wave of grounders returns before the next is launched. Hubs are taken
+  from a progress check made once the last grounder has returned, so no claim still being judged is counted.
+- **`/burgess:kg-eval`, `/burgess:kg-experiment` and `/burgess:kg-sources find`** compute agreement, score the
+  judges and show the candidates only once every agent they launched has returned. A judge score taken too early
+  drops the prompts whose verdict is not written yet.
+- **Agents are launched by their full name** (`burgess:kg-extractor`), as `/burgess:kg-sources` already did for its
+  scouts. In the eight headless check runs of 0.36.0 (Claude Code 2.1.316), the bare name in the instructions was
+  refused once in each, and launched again with the prefix. In the field every launch already used the full name.
+- **Checked live**, headless on Windows (Claude Code 2.1.337, Opus, as in the field), with what the runs should give
+  declared beforehand.
+  - A 7-section test note at wave size 2, and 13 source cards of the field note, one section each, at wave size 6.
+    Each was built once with 0.36.0 and once with this version, and the cards a second time after the line on what
+    is built moved into the first wave's line.
+  - Every run waited for each wave and launched by the full name. 0.36.0 said nothing before its launches and
+    checked progress only at the start and the end. This version named each wave as it launched it, checked
+    progress between waves, and, with the revised text, opened with «Voy a construir `fichas.md` (en tu carpeta
+    `notas`): 13 secciones, ninguna construida antes, en olas de 6 extractores a la vez (6 lo diste tú en el
+    comando), así que son 3 olas».
+  - Headless runs cannot show the field's slip. There, a message's launches start together once it is written, so
+    no extractor reports while the orchestrator writes its wave. In an interactive session each starts as soon as
+    its launch is written, and in the field 4 of 6 had reported by the time the sixth was written. Your next build
+    is the first to show the waiting there.
+  - A `/burgess:kg-ground` with this version on the cards' 16 claims launched its two grounders as one wave and
+    ended its message with a line naming it. When one returned it said it was still waiting for the other. Only
+    once both had returned did it check the queue and attack a hub. 12 claims grounded, 4 rejected, and 1
+    counter-edge left for the next pass.
+  - Builds $1.02 and $1.12 (the note), $1.58, $1.72 and $1.69 (the cards), ground $2.34; no permission denial.
+
+### Not changed
+
+- The wave size and what it bounds, and how many waves a plan counts.
+- A command that launches a single agent and needs its report to go on.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.36.0 — 2026-12-04
 
 A long section of your notes, such as a list of source cards under `###` headings, is now built card by card, one

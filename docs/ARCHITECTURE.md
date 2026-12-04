@@ -797,6 +797,9 @@ divergence templates ship as pack fragments under `pack/domains/`.
 - **Commands** (9): `/burgess:kg-build` (wave-parallel extraction), `/burgess:kg-ground` (the grounding loop),
   `/burgess:kg-generate`, `/burgess:kg-perturb`, `/burgess:kg-query`, `/burgess:kg-eval`, `/burgess:kg-experiment`, `/burgess:kg-view`,
   `/burgess:kg-diverge`. Each reads its arguments from `$ARGUMENTS` (see *Environment contract*).
+- A command launches a subagent by its full name (`burgess:kg-extractor`), and a step that reads its agents' work
+  (the next wave, a progress probe, Stage 2, an agreement or a judge score) waits until each of them has returned:
+  its call's result, or, when Claude Code runs it in the background, its completion notice (0.36.1).
 - **Subagents** (8): `kg-extractor` (one per planned section, whose text it fetches with
   `kg_section`, a piece of a long section included (0.36.0); emits `kg_write` payloads, and records a section it
   wrote no edge from with `kg_record_edgeless_section`; an answer Claude Code saved to a file for its size it reads

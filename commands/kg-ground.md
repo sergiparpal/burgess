@@ -239,9 +239,15 @@ prompt:** give each grounder its item ids and nothing else. Its contract holds t
 added to one batch's prompt makes that batch judge differently from the others. A rule recalled from an earlier
 session may also predate the contract: in 0.8.0's field pass, one told a grounder the pack had no `enables`.
 
+**A launch is not a return (0.36.1).** A `Task` (Agent) call may answer at once that the grounder was launched
+and runs in the background («Async agent launched»). It has returned only when its report is back: the call's own
+result, or its first completion notice (a `<task-notification>` with `<status>completed</status>`, in a message of
+its own or attached while you work). Once a wave's calls are made, end your message with one line naming the wave,
+and launch nothing more until every grounder of it has returned. Then probe and launch the next wave.
+
 ```
 Task(
-  subagent_type: "kg-grounder",
+  subagent_type: "burgess:kg-grounder",
   description: "Ground batch 1 of 14",
   prompt: """
 You are grounding ONE batch of the grounding queue (focus: <the focus, or none>).
@@ -357,8 +363,10 @@ full reproject because the reconciler re-attaches them (§1.8).
 
 **Progress probe.** Between waves, or after a hiccup, call `kg_ground_plan` again with the same two arguments:
 an item drops out of it once it has a verdict, so its `batches` are exactly the work left. Re-launch only
-those. A re-examined item drops out once a grounder has given it a new verdict, whatever it is (0.22.4), and an
-item marked span gone once its span has moved or it is obsolete (0.27.0). A claim judged again on request drops out
+those. Probe once every grounder launched so far has returned: an item whose grounder has not returned has no
+verdict yet, so it is listed again, and is never re-launched while that grounder runs. A re-examined item drops
+out once a grounder has given it a new verdict, whatever it is (0.22.4), and an item marked span gone once its
+span has moved or it is obsolete (0.27.0). A claim judged again on request drops out
 once its grounder has grounded it again, or comes back marked confirm when its verdict is held (0.31.0); a rejected
 one drops out once it is rejected again, or comes back marked confirm when its grounding is held (0.32.0), and so
 does a rejected claim grounded on another passage of its file, re-examined or named (0.33.0). A
@@ -387,7 +395,8 @@ rejects the claim again, and its span stays.
 
 ## Stage 2 — Attack the hubs (kg-adversarial-grounder)
 
-After the last wave returns, take the hub candidates from the **last progress probe** (its `hubs[]`, computed
+After every grounder of the last wave has returned (its result or its completion notice: a launch is not a
+return), take the hub candidates from the **last progress probe**, made after that (its `hubs[]`, computed
 once the claims are verdicted, so a rejected claim no longer counts) plus any Stage 0 advisory nodes not in
 its `attacked_hubs`, and the **ideas to attack**, its `pin_attacks` (0.25.0): `[diverge]` pins a registered
 source was found against. If there are none of either, skip this stage and say why: no node has 3 live claims,
@@ -408,7 +417,7 @@ such a hub was offered again on every pass.
 
 ```
 Task(
-  subagent_type: "kg-adversarial-grounder",
+  subagent_type: "burgess:kg-adversarial-grounder",
   description: "Attack hub candidates",
   prompt: """
     Hub candidates: <the last probe's hubs[] ids, plus the advisory nodes; "none" when there are none>.

@@ -200,7 +200,7 @@ def test_the_build_launches_and_reports_the_sections_again_brings_back():
     assert "or `--again` names their file (0.34.0)" in report
     assert "how many of them were sections recorded as holding no edge (`changed.was_edgeless`)" in report
     # The brief is the one every section gets: the plan's note never goes into it.
-    brief = _flat(CMD.split('subagent_type: "kg-extractor"', 1)[1].split('"""\n)', 1)[0])
+    brief = _flat(CMD.split('subagent_type: "burgess:kg-extractor"', 1)[1].split('"""\n)', 1)[0])
     assert "edgeless.note" not in brief and "was_edgeless" not in brief
 
 

@@ -96,7 +96,7 @@ are the vocabulary below — do not invent others. Fill in the three paths from 
 
 ```
 Task(
-  subagent_type: "kg-annotator",
+  subagent_type: "burgess:kg-annotator",
   description: "Label Stage-4 precision sheet",
   prompt: """
     Label the sheet at <sheets.labels> and write your labels to <labels.labels>. The source documents are
@@ -228,9 +228,13 @@ without the hypothesized proposals, so they cover the *identical* edges — exac
 separate Task calls (one per sheet); do not let pass B read pass A's output:
 
 ```
-Task(subagent_type: "kg-annotator", description: "Independent pass A", prompt: "<4.3 prompt, sheet = sheets.labels_a, labels = labels.labels_a>")
-Task(subagent_type: "kg-annotator", description: "Independent pass B", prompt: "<4.3 prompt, sheet = sheets.labels_b, labels = labels.labels_b>")
+Task(subagent_type: "burgess:kg-annotator", description: "Independent pass A", prompt: "<4.3 prompt, sheet = sheets.labels_a, labels = labels.labels_a>")
+Task(subagent_type: "burgess:kg-annotator", description: "Independent pass B", prompt: "<4.3 prompt, sheet = sheets.labels_b, labels = labels.labels_b>")
 ```
+
+Compute α only once both passes have returned (0.36.1). A pass has returned when its report is back: the call's own
+result, or, when the call answered that the annotator runs in the background («Async agent launched»), its
+completion notice. A launch is not a return.
 
 ### 7.2 Compute α
 

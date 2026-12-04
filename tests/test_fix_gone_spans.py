@@ -455,7 +455,7 @@ def test_the_command_routes_nothing_and_tells_the_user():
     assert '**Do not route them yourself.** The plan already holds every grounded or unverified claim' in stage
     assert "`files_missing`" in stage and "`queue.obsolete_returned`" in stage
     assert "kg_write({" not in stage and "`collapses-into-known-verdict`" in stage
-    brief = _flat(CMD.split('subagent_type: "kg-grounder"', 1)[1].split('"""\n)', 1)[0])
+    brief = _flat(CMD.split('subagent_type: "burgess:kg-grounder"', 1)[1].split('"""\n)', 1)[0])
     assert "- e_summer-menu__grounds__cold-brew-launch (edge, span gone)" in brief
     assert "An item marked span gone has lost its passage" in brief
     assert "- rejected: the span does not state the relation" in brief

@@ -300,7 +300,7 @@ def test_the_command_runs_the_judge_only_when_asked():
     assert "If the line holds the word `--judge` standing alone, take it out" in body
     step = _flat(text[text.index("## Step 3b"):text.index("## Step 4")])
     assert "Skip this step unless the arguments held `--judge`" in step
-    assert 'Task(subagent_type: "kg-judge"' in step
+    assert 'Task(subagent_type: "burgess:kg-judge"' in step
     # 0.28.0: the engine builds the packets and aggregates the verdicts (kg_experiment), no shell step
     assert 'step="judge_packets"' in step and 'step="judge_score"' in step
     # 0.13.3: the field's kg-judges, not the pilots' general-purpose judges (1.5 million), set the figure

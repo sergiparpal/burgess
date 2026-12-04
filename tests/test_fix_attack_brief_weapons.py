@@ -46,7 +46,7 @@ def _weapons() -> list[str]:
 
 
 def _brief() -> str:
-    return _flat(CMD.split('subagent_type: "kg-adversarial-grounder"', 1)[1].split('"""', 2)[1])
+    return _flat(CMD.split('subagent_type: "burgess:kg-adversarial-grounder"', 1)[1].split('"""', 2)[1])
 
 
 def test_the_contract_names_three_weapons_and_the_pack_declares_them():

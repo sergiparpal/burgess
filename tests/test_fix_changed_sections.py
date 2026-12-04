@@ -378,7 +378,7 @@ def test_the_build_extracts_the_changed_sections_and_says_so():
     assert "`sections_changed` (0.26.0), the covered ones to extract again" in flat
     assert "When the plan has `baseline`, say in a sentence" in flat
     assert "When it has `spans_gone`, say how many claims quote a sentence the notes no longer hold." in flat
-    brief = _flat(CMD.split('subagent_type: "kg-extractor"', 1)[1].split('"""\n)', 1)[0])
+    brief = _flat(CMD.split('subagent_type: "burgess:kg-extractor"', 1)[1].split('"""\n)', 1)[0])
     assert "again: false # true only when the plan has `again`" in brief
     assert "(adding again: true when the line above says so)" in brief
     assert "If kg_section returns `changed`" in brief and "leave out every claim `changed.written` already holds" in brief

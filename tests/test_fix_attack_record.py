@@ -213,7 +213,7 @@ def test_the_adversarial_contract_records_an_attack_with_no_counter_edge():
 
 
 def test_the_command_asks_for_the_record():
-    template = _flat(CMD.split('subagent_type: "kg-adversarial-grounder"', 1)[1].split('"""\n)', 1)[0])
+    template = _flat(CMD.split('subagent_type: "burgess:kg-adversarial-grounder"', 1)[1].split('"""\n)', 1)[0])
     assert "kg_record_attack(" in template
     stage2 = _flat(CMD.split("## Stage 2", 1)[1].split("## Stage 3", 1)[0])
     assert "kg_record_attack" in stage2
