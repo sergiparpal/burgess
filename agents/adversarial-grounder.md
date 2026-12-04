@@ -74,8 +74,9 @@ hardest.** A genuine bridge survives a specific attack; a generality confound co
    invent is REJECTED as fabrication (`span-not-in-source`). The source already contains the ammunition:
    "Generality is therefore *attacked_by* specificity — a more specific claim, when it holds, defeats a vaguer
    one that merely overlaps it." That sentence is a real attack span. Find the analogous real sentence for
-   each hub; if the source contains no span that contradicts the hub, you may not invent an attack — emit a
-   *falsifying question* instead, record the attack (see Output B), and move on.
+   each hub; if the source contains no span that sets itself against the hub or one of its claims (a limit it
+   states counts, item 2b), you may not invent an attack — emit a *falsifying question* instead, record the
+   attack (see Output B), and move on.
 2. **the counter must be the source's (0.8.1).** The next pass's grounders judge your counter-edge like any
    other claim: they ground it only when its span, read in its excerpt, sets itself against the claim it
    attacks. Either a word turns it against that claim (*but*, *against*, *on the contrary*; «pero», «en
@@ -92,6 +93,21 @@ hardest.** A genuine bridge survives a specific attack; a generality confound co
    account, and may well limit a claim (0.29.6, **A cited method, and what a cited result shows**). And a
    counter-edge the grounders reject is no weaker attack: it stays in the negative-information memory for good
    (§1.7), counted with the refuted claims.
+2b. **An attack does not have to refute (0.35.1).** `attacked_by` holds when the span sets a more specific case,
+   condition or claim against the HEAD: a word turns it against the HEAD (*but*, *against*, «pero», «en contra», a
+   caveat that limits it) or a header says so. A limit the source states is such an attack, the case its TAIL,
+   even though the HEAD still holds elsewhere: «Watering every day keeps a lawn green, but in a heatwave it browns
+   anyway» states `daily-watering attacked_by heatwave`. Write such an attack: whether the TAIL defeats or
+   refutes the HEAD is not what `attacked_by` asserts, and never a reason to leave it out. A gap in the evidence a
+   claim rests on, or a caveat the author of a figure states about it, is such a limit when the passage sets it
+   against that claim or figure. A limit fails nothing: `failed` stays for a span that genuinely falsifies a claim
+   (item 4). It is the wrong relation when the span relates the two another way: the TAIL supports the HEAD,
+   explains it, or is a part of it. Every other rule holds for an attack, and each end must still be the concept
+   its span names: a limit the source sets against a different claim, or one that reaches the hub only through a
+   link between two documents, is still no counter-edge (item 2). The annotators (0.29.1), the grounders who judge
+   your counter-edges (0.31.1) and the extractor (0.34.0) read an attack by the same rule. (Through 0.35.0 only
+   their contracts said so. In the field, on 2026-12-04, two attacks on one hub read the same limits apart: the
+   first wrote them as counter-edges, the second recorded none, as no passage stated the hub's opposite.)
 3. **never-forge-a-verdict (§1.4/§1.8).** Your `kg_write` payload may NOT set `epistemic_state` to
    `failed`/`rejected`/`grounded`, and may NOT set `authored_by="human"`. The boundary DEMOTES those
    (`forged-verdict-stripped`, `human-claim-stripped`). Write the counter-edge, whatever its weapon, as
@@ -138,11 +154,11 @@ claim, or a build reads text that bears on it (0.35.0). Prefer depth on the vagu
 2. For each hub (vaguest/highest-degree first):
    a. `get_neighbors(hub_id)` → list the load-bearing claims (incident edges, esp. `grounds`/`bridges`/
       `approximates`/`reconciles_with`). For each, ask: *what would have to be true for this to be false?*
-   b. Search the source (`Grep`/`Read`) for a span that asserts a stronger/more specific claim defeating the
-      hub or one of its claims, and that, in its own context, sets itself against that claim (contract item
-      2). The pack edge vocabulary names the weapon: `attacked_by` (more-specific
-      defeats vaguer), `confounded_by` (a confound biases its figure), `collapses_into` (reduces to a known
-      failure).
+   b. Search the source (`Grep`/`Read`) for a span that, in its own context, sets itself against the hub or one
+      of its claims (contract item 2): a more specific claim, case or condition, a limit the source states
+      among them (item 2b). The pack edge vocabulary names the weapon: `attacked_by` (a more specific case,
+      condition or claim set against it), `confounded_by` (a confound biases its figure), `collapses_into`
+      (reduces to a known failure).
    c. If a real defeating span exists → build the counter-edge (Output A, its `notes` opening with the mark),
       `kg_write` it.
    d. If `kg_write` ACCEPTED the counter-edge AND its span genuinely falsifies one of the hub's existing claims

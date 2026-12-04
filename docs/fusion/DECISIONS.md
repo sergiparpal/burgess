@@ -5120,3 +5120,55 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   and the three text pins. The other 8 pin what must not change: text that bears on nothing, text no build has
   read, text read before the attack was settled, a baseline, a source that may not refute, a counter-edge waiting
   for its verdict, the 0.8.0 rule and a focus.
+
+## The adversarial grounder reads an attack as the others do: it does not have to refute (2026-12-04)
+
+- **What it answers:** the same day's field and 0.35.0's live check.
+  - The user's focused attack on a hub (09:20Z) wrote two counter-edges from the new note: a gap in the evidence
+    (`attacked_by`) and an audit author's own caveats on the figure that supports the hub (`attacked_by`), each
+    noted «limits, does not refute».
+  - At 09:48Z, on a copy of the project as it stood before that attack, 0.35.0's live check brought the hub back
+    by its new text. Its adversarial grounder read the same passages and recorded the attack with no counter-edge,
+    because «neither states the opposite of the hub, so neither is a counter-span».
+  - `agents/adversarial-grounder.md` was the one contract without 0.29.1's rule. Its item 1 asked for a span that
+    «contradicts the hub», and its Procedure described `attacked_by` as «more-specific defeats vaguer». The brief in
+    `commands/kg-ground.md` said «a more specific claim defeats a vaguer one». The user approved the change on
+    2026-12-04 («Sí, prepárala»).
+- **Decision:**
+  - The contract gets item 2b, «An attack does not have to refute (0.35.1)», in the words the annotators', the
+    grounders' and the extractor's rules share.
+  - It adds what an adversarial pass needs:
+    - a gap in the evidence a claim rests on, or a caveat the author of a figure states about it, is such a limit
+      when the passage sets it against that claim or figure;
+    - a limit fails nothing;
+    - a limit set against a different claim, or one that reaches the hub only through a link between two
+      documents, is still no counter-edge (item 2, 0.8.1).
+  - Item 1 asks for a span that sets itself against the hub or one of its claims, a limit counting. The Procedure's
+    weapon sentence and the command's Stage 2 describe `attacked_by` as a more specific case, condition or claim set
+    against the claim, a limit among them.
+- **Rejected alternatives:**
+  - *Say it only in the command's brief:* the contract is what the subagent reads first and keeps.
+  - *Leave it, since the grounders judge limits by 0.31.1 anyway:* a limit no attack writes never reaches them.
+    Whether it did hung on the run.
+  - *Let a limit fail the claim:* `failed` is permanent negative memory, and a limit leaves the claim standing
+    elsewhere.
+- **Live check:** three headless `/burgess:kg-ground` runs, 2026-12-04 from 10:22:56 to 10:26:55Z.
+  - Setup: WSL, Claude Code 2.1.316, Opus 5.5, this branch as `--plugin-dir`. Two copies (a1, a2) of the project as
+    it stood before the user's focused attack, the input of 0.35.0's live check. Auto mode, with Write, Edit,
+    NotebookEdit and `kg_merge` refused. What the runs should give was declared in a scratch file first.
+  - In each copy the plan brought the hub back by its new text, and the adversarial grounder wrote limits from the
+    new note as `attacked_by` counter-edges, all ACCEPTED:
+    - a1 wrote three: the «Lagunas» gap in the evidence (on the hub), «Casi nadie separa mentira / afirmación
+      caducada / inferencia no verificada» (on the hub), and the audit author's caveats (on the figure's node).
+    - a2 wrote the first two.
+    - Neither marked a claim failed. Both reported the mismatch between the two notes and wrote no edge for it.
+  - A second run in a1 judged its three counter-edges. Its grounder grounded the gap in the evidence and the
+    author's caveats («a stated limit is an attack (0.31.1)»). It rejected the general gap in measurement as
+    `no-support`: it is not aimed at the hub, whose two audits do separate stale claims from lies.
+  - So the rule wrote one limit the grounders then turned down, and it went to negative memory. The other limits
+    were grounded.
+  - $0.91, $0.93 and $0.71, 61–85 s each, no permission denial. Main's run on the same input (0.35.0's live check)
+    wrote no counter-edge.
+- **Pinned in:** `tests/test_fix_adversarial_attack_rule.py`, 4 tests, all of which fail on main.
+  `tests/test_fix_attack_brief_weapons.py` lists the rule's three sentences among those whose subject is
+  `attacked_by` itself.

@@ -138,7 +138,11 @@ def test_no_text_says_the_counter_edges_are_attacked_by_alone():
 # The sentences of the attack's own texts that are about `attacked_by` itself.
 ABOUT_ATTACKED_BY = ("Generality is therefore *attacked_by* specificity",  # the source's own attack span
                      "`attacked_by` reads `HEAD attacked_by TAIL`",         # its direction
-                     "Counter-example you must NOT write")                   # a span-less edge
+                     "Counter-example you must NOT write",                   # a span-less edge
+                     # the attack rule (0.35.1, item 2b), whose subject is what `attacked_by` asserts
+                     "**An attack does not have to refute",
+                     "states `daily-watering attacked_by heatwave`",
+                     "is not what `attacked_by` asserts")
 
 
 def test_the_attack_texts_name_attacked_by_alone_only_when_it_is_the_subject():

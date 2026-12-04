@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.35.1 — 2026-12-04
+
+The adversarial grounder now writes a limit your notes set against a hub as a counter-edge. The grounders, the
+extractor and the annotators already read it that way: an attack does not have to refute. A limit set against
+another claim, and a mismatch between two notes, still go in the attack's report, not into an edge.
+
+### Fixed
+
+- **The adversarial grounder reads an attack as the others do.**
+  - Since 0.29.1 the annotators, since 0.31.1 the grounders and since 0.34.0 the extractor read `attacked_by` the
+    same way. It holds when the text sets a more specific case, condition or claim against a claim, including a
+    caveat that limits it, even where the claim still holds elsewhere. The adversarial grounder's whole job is
+    writing attacks, yet its instructions still asked for a passage that «contradicts» the hub, and described
+    `attacked_by` as a more specific claim that «defeats» a vaguer one.
+  - In the field, on 2026-12-04, two attacks on the same hub read the same passages apart. The user's attack wrote
+    a gap in the evidence and an audit author's own caveats as two counter-edges. 0.35.0's live check, on a copy of
+    the project as it stood before that attack, found the same passages and wrote none, because «neither states
+    the opposite of the hub».
+  - Now its instructions hold the same rule, in the same words. A limit fails nothing: the adversarial grounder
+    marks a claim failed only on a passage that genuinely falsifies it. A limit set against a different claim, or
+    one that reaches the hub only through a link between two documents, is still no counter-edge.
+- **Checked live** on two copies of the field project as it stood before the user's attack, with what the runs
+  should give declared beforehand. One `/burgess:kg-ground` in each.
+  - In each copy the hub came back by its new text, as in 0.35.0. This time the adversarial grounder wrote limits
+    from the new note as counter-edges: three in one copy and two in the other, where 0.35.0's run on the same input
+    wrote none. It marked no claim failed, and both reports kept the mismatch between the two notes out of the
+    graph.
+  - A second `/burgess:kg-ground` in the first copy judged its three counter-edges. The grounders grounded the gap
+    in the evidence and the audit author's caveats, and rejected the third, a general gap in how such claims are
+    measured, as not aimed at the hub.
+  - $2.55 for the three runs, no permission denial.
+
+### Not changed
+
+- What a counter-edge needs: a verbatim passage that, in its own context, sets itself against the claim it attacks.
+- When a claim is marked failed: only on a passage that genuinely falsifies it.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.35.0 — 2026-12-04
 
 `/burgess:kg-ground` now attacks a hub again by itself once a build has read new text that bears on it, such as a
