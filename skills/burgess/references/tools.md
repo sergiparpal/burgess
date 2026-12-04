@@ -1333,7 +1333,13 @@ was saved to a file, and was read with scripts that auto mode stopped on permiss
   0.10.2 a re-verdict that keeps an edge's state moves neither, so re-confirming a claim does not reopen its
   hub. An attack that wrote no counter-edge counts once the adversarial grounder records it with `kg_record_attack`
   (§1.23, 0.10.0), as a counter-edge judged at the time of the record. So each pass attacks the next hubs down the list, and Stage 2 ends
-  once every hub has been attacked. A `focus` skips this memory (and leaves `attacked_hubs` empty): naming a
+  once every hub has been attacked. An attacked hub comes back into `hubs` (0.35.0), its entry carrying
+  `new_text: {since, sections: [{source_file, section, title}]}`, when a build has read text that bears on it
+  since its attack was settled (`since`: the newest time among its marks; none while a counter-edge awaits a
+  verdict). That text is a paragraph an extraction read first after `since` (a baseline's never counts), in a
+  usable source, sharing 3 of the hub's own words (`BEARING_WORDS`, the bar a new source's wake uses); `sections`
+  lists where it is, at most 8. Through 0.34.1 only a newer grounded claim reopened a hub, so a note added after
+  its attack was never searched against it. A `focus` skips this memory (and leaves `attacked_hubs` empty): naming a
   concept is how a user asks for a second attack on it. Through 0.7.0 nothing recorded an attack and the
   degree counted every edge, so every pass offered the same five hubs and left ten new unverified
   counter-edges behind.
@@ -1525,7 +1531,8 @@ The mark an adversarial attack leaves when it writes no counter-edge (0.10.0), b
 sets itself against the hub or one of its claims. The adversarial grounder calls it once per such hub, with
 the falsifying question its attack ended with (its contract's Output B). `kg_ground_plan` (§1.21) counts the
 record like a counter-edge judged at the time of the record: the hub stays out of `hubs`, in
-`attacked_hubs`, until it gains a newer grounded claim. Through 0.9.0 such an attack left nothing behind, so
+`attacked_hubs`, until it gains a newer grounded claim, or a build reads text that bears on it (0.35.0, `new_text`).
+Through 0.9.0 such an attack left nothing behind, so
 the plan offered that hub to every later pass, and each attack searched the source for nothing again.
 
 **On an idea (0.25.0).** The adversarial grounder also calls it for a `[diverge]` pin from `pin_attacks` that it

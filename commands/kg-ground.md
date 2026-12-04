@@ -120,7 +120,10 @@ Find what is actually pending before spending any subagent budget.
      and `waves`.
    - `hubs[]`: the candidates for Stage 2, the nodes with the most live claims (refuted edges and counter-edges
      do not count). A node an earlier pass attacked, with no claim grounded since, is not among them: it is
-     listed in `attacked_hubs` instead, so each pass attacks the next hubs down the list. With a focus, the
+     listed in `attacked_hubs` instead, so each pass attacks the next hubs down the list. Such a node comes back
+     on its own (0.35.0), marked `new_text`, once a build has read text that bears on it since that attack: a note
+     added or edited since, which the attack could not search. `new_text.sections` names where that text is
+     (`source_file`, `section`, `title`), and `new_text.since` when the attack was settled. With a focus, the
      hubs it names are offered even if attacked before: that is how a user asks for a second attack. A hub
      still needs 3 or more live claims, focus or not.
    - `source`: the configured source files, for the adversarial grounder.
@@ -142,7 +145,7 @@ Find what is actually pending before spending any subagent budget.
 
 Stop and report "queue empty — nothing to ground" **only if** the plan has **no** `batches` **and** there are
 no hub candidates; when `attacked_hubs` is not empty, add that every hub has been attacked and none has gained
-a grounded claim since, and when `queue.leads_pending` is not 0, that that many leads wait for
+a grounded claim, or new text that bears on it, since, and when `queue.leads_pending` is not 0, that that many leads wait for
 `/burgess:kg-build --leads`. When `queue.unsupported_waiting` is not 0, say in either case that that many items
 wait for sources that support them (pinned ideas, and claims whose only statement is a report of another work or
 lies below the required level; a grounding withdrawn on `--rejudge` is one of these), and that naming one as the
@@ -386,7 +389,8 @@ After the last wave returns, take the hub candidates from the **last progress pr
 once the claims are verdicted, so a rejected claim no longer counts) plus any Stage 0 advisory nodes not in
 its `attacked_hubs`, and the **ideas to attack**, its `pin_attacks` (0.25.0): `[diverge]` pins a registered
 source was found against. If there are none of either, skip this stage and say why: no node has 3 live claims,
-or every one that has was attacked with nothing grounded since (it is in `attacked_hubs`), and no source was
+or every one that has was attacked with nothing grounded and no new text read that bears on it since (it is in
+`attacked_hubs`), and no source was
 found against an idea. Otherwise launch the
 `kg-adversarial-grounder` over them. For each hub it
 constructs the strongest counter-edges and falsifying questions, types each counter-edge by the weapon its
@@ -394,7 +398,8 @@ span states (`attacked_by`: a more specific claim defeats a vaguer one; `confoun
 figure; `collapses_into`: the claim reduces to a known failure; all declared in `pack/pack.yaml`), and marks
 any existing claim it genuinely falsifies as `failed`.
 This is bounded by a per-run cap so a vague hub cannot spawn unbounded attacks, and the mark on each
-counter-edge keeps a later pass from attacking the same hub again before it gains a new grounded claim. A hub
+counter-edge keeps a later pass from attacking the same hub again before it gains a new grounded claim, or a
+build reads text that bears on it (0.35.0). A hub
 it attacks without writing a counter-edge gets the same mark from `kg_record_attack` (0.10.0); through 0.9.0
 such a hub was offered again on every pass.
 
@@ -404,6 +409,10 @@ Task(
   description: "Attack hub candidates",
   prompt: """
     Hub candidates: <the last probe's hubs[] ids, plus the advisory nodes; "none" when there are none>.
+    Text new since a hub's last attack: <for each hub the probe marks new_text, its id and each of its
+    new_text.sections as `<source_file> §<section> «<title>»`; "none" when no hub is marked>. An earlier pass
+    attacked such a hub before a build read that text, so search those sections first; the attack before could
+    not read them.
     Ideas to attack: <the last probe's pin_attacks ids; "none" when there are none>. For each idea, follow your
     contract's "Attacking an idea": judge it on kg_ground_item's against_context; refute it only when a passage
     shows its own mechanism failing for its purpose or states its contrary, then write the counter-edge and call
@@ -471,7 +480,9 @@ Grounding pass complete.
 ```
 
 For each hub attacked without a counter-edge, give its falsifying question: it is for a human, and its
-record keeps the hub out of the next plan until the hub gains a newer grounded claim.
+record keeps the hub out of the next plan until the hub gains a newer grounded claim, or a build reads text that
+bears on it. For each hub attacked again because of new text (`new_text`), name the sections that brought it
+back.
 
 List every idea attacked (0.25.0) apart: refuted (held, then confirmed by a second grounder, and now `failed` for
 good), declined by the second grounder, or recorded as limited by the passage, each with what the passage does to
@@ -563,7 +574,9 @@ deliberate node-merge tool: it rewrites + dedups the colliding edges (negative i
   generality-confound rejections (§1.6).
 - An unfocused pass attacks each hub once until the hub gains a grounded claim: the counter-edges carry the
   hub's mark, and the plan leaves an attacked hub out of `hubs[]` (0.8.0). So the passes end; through 0.7.0
-  every pass attacked the same hubs again and left new unverified counter-edges behind.
+  every pass attacked the same hubs again and left new unverified counter-edges behind. Text a build reads after
+  the attack brings the hub back once, when a paragraph of it shares the hub's words (0.35.0): through 0.34.1 a
+  note added after the attack was never searched against it.
 - Rejected and failed edges are kept forever and reported as `falsification_counters.failed_or_rejected_edges`
   (§1.7); this command surfaces that count rather than pruning anything.
 

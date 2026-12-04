@@ -20,6 +20,9 @@ new has come since; and an excerpt cut out of a long table keeps the table's hea
 0.18.0: an edge with no span, a proposal, is judged against the source sections where both its ends are
 discussed, found by the spans of their other edges (`nearest_pair`, `pair_excerpts`).
 
+0.35.0: an attacked hub is offered again once a build has read text that bears on it since its attack was
+settled (`attack_settled_at`; the text itself is `KGEngine._hub_new_text`'s).
+
 Pure stdlib + `model`/`buildplan`; no I/O. `KGEngine.kg_ground_plan` / `kg_ground_item` assemble around these.
 """
 from __future__ import annotations
@@ -142,6 +145,24 @@ def already_attacked(marks: "list[tuple[str, str | None]]", newest_claim: "str |
     if any(state == EpistemicState.UNVERIFIED.value for state, _ in marks):
         return True
     return (newest_claim or "") <= max(at or "" for _, at in marks)
+
+
+def attack_settled_at(marks: "list[tuple[str, str | None]]") -> "str | None":
+    """When a hub's last attack was settled (0.35.0): the newest time among `already_attacked`'s marks, a
+    counter-edge's `verdict_at` or a ledger record's `at`. None when the hub has no mark, when one of its
+    counter-edges still waits for a verdict (that attack is not over, and its own grounders judge it), or when no
+    mark carries a time. Text a build read after this time is text the attack could not search, so a hub that
+    gains such text is offered again (`KGEngine._hub_new_text`).
+
+    A counter-edge's mark is its verdict, which comes after the attack that wrote it, so text read between the
+    attack and that verdict is not counted as new: the stricter reading, which never re-attacks a hub for text its
+    attack may already have searched. Through 0.34.1 only a newer grounded claim reopened a hub, and in the field
+    of 2026-12-04 a hub attacked the day before stayed closed after a new note brought text against it: a second
+    attack, asked for by naming it, wrote two counter-edges from that note."""
+    if not marks or any(state == EpistemicState.UNVERIFIED.value for state, _ in marks):
+        return None
+    times = [at for _, at in marks if at]
+    return max(times) if times else None
 
 
 def attack_record(hub: str, at: str, reason: str, question: str, sources: "list[str] | None" = None) -> str:
