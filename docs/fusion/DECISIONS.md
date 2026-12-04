@@ -5226,3 +5226,85 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
     `test_feat_rejected_new_passage.py` (0.33.0).
   - Without that, the refusal failed 20 of their tests and 15 at setup. That is the change working: each gave
     such a lead without the list.
+
+## A long section is planned at its subsections, one extractor each (2026-12-04)
+
+- **What it answers:** the long sections left open by 0.34.1 («Nothing cuts a section too long for one answer»), and
+  what studying them found on 2026-12-04, after the user asked for a study («Sí, estúdialo»).
+  - **The limit does not stop an extraction today.** Past about 50 KB Claude Code saves a tool's answer to a file and
+    shows a preview; past 25,000 tokens (about 52,000 characters of the field notes) it reports an error and saves
+    the file all the same. The section's text is one line of that file, and `Read` caps a read at 25,000 tokens but
+    offers `allow_large`. A probe told not to use it saw none of a 70K, 78K or 102K section. A real extractor on a
+    70K section (WSL, Claude Code 2.1.316) took the error, read the file with `allow_large`, saw the whole section and
+    wrote 6 claims. The field's 44K section, on 2026-12-03, took a plain `Read`. Nothing in the extractor's contract
+    asked for either.
+  - **What a long section loses is its claims.** On copies of the notes' «Fuentes (fichas)», 44K holding 38 source
+    cards under `###` headings (Sonnet extractors): one extractor over the whole section wrote 4 and 6 claims, from 4
+    cards, and none of the cards' caveats (the field build of 2026-12-03 wrote 4); three `##` parts of about 15K wrote
+    6 and 8, from 5 or 6 cards; one extractor per card (a 70K test note that the plan, by the file rule of
+    `section_level`, read card by card) wrote 14 from 9 of the first 17 cards, 4 of them caveats (`confounded_by`),
+    where the others wrote 3 or 4 there and no caveat. That is the reading 0.34.0's attack rule did not reach.
+  - **Coverage hid it.** A section counts as covered once one claim quotes it, so the cards no claim quoted never
+    came back to an extractor.
+  - **The notes.** Of the field notes' 819 sections, 13 pass 20,000 characters, 22 pass 15,000; three pass the
+    error line (69K, 77K, 101K), all with `###` subsections, and cut at them no piece passes 27K.
+  - The user approved the change on 2026-12-04 («Sí, prepárala»).
+- **Decision:**
+  - `sources.plan_sections` plans a `##` section of `LONG_SECTION_CHARS` (20,000) characters or more whose body holds
+    two or more `###` subsections (fence-aware, `_chunks`) at those subsections: one `PlannedSection` each, titled
+    «section › subsection», with `parent`. The text before the first `###` is a section titled as the long one when it
+    holds anything but blank lines. A `###` subsection is never cut further, and a file `section_level` plans at `###`
+    is not cut. It extends the file rule (FALLO 4: a file whose only `##` is its title is planned at its `###`) to one
+    section.
+  - Since `plan_sections` is the one rule `kg_build_plan` numbers by and `kg_section` serves by, coverage, edgeless
+    records, the read ledger, the twin check, leads and the ground views go piece by piece with no change of their
+    own. The plan's file entry lists `long_sections` (`{title, chars, sections}`) and its `note` says so;
+    `kg_section` adds `parent`, and a subsection's `heading_level` is 3; `skip_reason` reads a piece's parent, so the
+    subsections of a long reference list are left out with it; 0.28.3's view of new text counts a piece as read when
+    a record bears its parent's title (a section read whole before the cut).
+  - The extractor's contract says how to read a piece, and how to read an answer Claude Code saved to a file: whole,
+    with `allow_large` when `Read` asks, never from the preview. The command says to name the long sections and how
+    many of their pieces are to extract.
+- **Rejected alternatives:**
+  - *Serve a long section in parts, one extractor reading them all (paging in `kg_section`):* it fixes the delivery,
+    which Claude Code's saved file already gives, and not the claims: one extractor over the whole list is what
+    wrote 4 to 6.
+  - *Parts of about 15K as build units:* measured, 6 and 8 claims, against 14 from 17 cards one by one.
+  - *Groups of a few cards:* not measured; the one size measured that changed the yield is one card.
+  - *Cut every section with `###` subsections, whatever its length:* a short list costs one extractor per card for
+    little; 20,000 keeps 806 of the notes' 819 sections as they are.
+  - *Leave it to the contract (read a saved answer whole):* kept as the fallback for a long section without `###`,
+    but it does nothing for the claims.
+- **What the upgrade does to the field projects** (the plan on copies, with this engine and with 0.35.2, no model):
+  - The ledger project: 13 sections → 50. «Fuentes (fichas)» becomes 38 pieces: 5 covered by the claims written from
+    it, 33 to extract. The plan, which offered nothing, now has 33 sections to extract in 6 waves.
+  - The first test project: 93 sections → 126. `mecanismos-ia-clasica-sin-aprendizaje-automatico.md` §4 becomes 34
+    pieces: 7 covered, 27 to extract. Its plan answer grows from 16.7 KB to 24.7 KB.
+- **Live check:** two headless runs per arm, 2026-12-04 from 14:54:53 to 15:04:47Z.
+  - Setup: WSL, Claude Code 2.1.316, Sonnet 5.5 orchestrators, and the extractors (Sonnet) and grounders (Opus) their
+    frontmatter names. Two fresh projects, each holding a byte copy of the field note `frente-E.md`: arm A with this
+    branch as `--plugin-dir`, arm B with main (0.35.2) from a worktree. `/burgess:kg-build`, then
+    `/burgess:kg-ground`, in each. What the runs should give (E1–E7) was declared in a scratch file first; all held.
+  - Arm A: the first plan had 40 sections and `long_sections` [«Fuentes (fichas)», sections 2–39]. Every `kg_section`
+    answer came inline, 38 of them with `parent`; the largest was 9,753 characters. 40 extractors in 7 waves: 21 wrote
+    30 claims, all from cards (21 cards), 7 of them `confounded_by`; 19 recorded their piece as holding no edge, the
+    log and the synthesis among them. Nothing was quarantined or rejected at the boundary, and no merge question came
+    up. Build $3.22, 6 min 43 s.
+  - Its ground grounded 26 of the 30 and rejected 4: three `wrong-relation` (an association written as `increases`,
+    «overstates» written as `approximates`, an unclear denominator written as `confounded_by`) and one `vague`
+    caveat. The adversarial pass attacked the hub the E5 card's three findings made, and wrote two `attacked_by` from
+    that card's caveats, left for the next pass. Ground $1.82, 2 min 30 s.
+  - Arm B: 3 sections. One extractor read the cards' 44,468-character answer inline and wrote 4 claims from 4 cards
+    (E3, E5, E15, E29) and no caveat; the synthesis gave 1 more. Its ground grounded all 5. Build $0.61, ground $0.61.
+  - Against the expectations: 30 card claims against 4, from 21 cards against 4 (E2); 7 caveats against 0 (E3); 87% of
+    A's card claims grounded, 26 against 4 (E4); the build's cost 5.3 times B's (E6); no permission denial in any run.
+- **Not done:**
+  - A long section with no `###` is still served whole; past the limits its extractor reads Claude Code's saved file
+    (the contract now says how).
+  - `kg_status`'s `coverage` still counts `##` sections (`split_sections`), as it did for a file planned at `###`.
+  - A piece of a long section built whole before is offered as a section never built, at one extractor each; the
+    build says so before it launches them.
+- **Pinned in:** `tests/test_feat_long_section_subsections.py`, 19 tests. Against main 13 fail (with the two new
+  constants stubbed); the other 6 pin what must not change: a short section, a long one with one `###` and one with
+  none stay whole, a file planned at `###` is not cut, `split_sections` reads the long section whole, and the
+  fixture is long.

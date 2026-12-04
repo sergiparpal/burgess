@@ -1047,6 +1047,16 @@ ledger.
   when the file's only `## ` heading is its title and two or more `### ` subsections carry the content
   (FALLO 4); a `note` says so. The text before a file's first heading is not a section; a file with no
   heading at that level is one section titled `(whole file)`. Headings inside fenced code never count.
+- **A long section (0.36.0, `sources.LONG_SECTION_CHARS`)** — a `## ` section of 20,000 characters or more whose
+  body holds two or more `### ` subsections is planned at those subsections: one section, and one extractor, per
+  subsection, titled «section › subsection», and the text before its first `### `, when it holds any, is a section
+  titled as the long one. A subsection is never cut further, and a file planned at `###` is not cut. The file's
+  `long_sections[]` lists each such section as `{title, chars, sections}`, `sections` being the first and last
+  numbers its pieces took, and its `note` says so. A subsection of a long reference list is `skipped` with it.
+  Measured on 2026-12-04 on copies of the field notes' 44K list of 38 source cards: one extractor over the whole
+  section wrote 4 to 6 claims and none of the cards' caveats, three parts of 15K wrote 6 and 8, and one extractor per
+  card wrote 14 from 9 of the first 17 cards, 4 of them caveats; and the whole list counted as covered once one card
+  was quoted.
 - `covered` — a span-present edge quotes the section (heading included), counted the way the boundary
   verified the span: toward the file its edge's `source_file` names, or toward any file when it names none
   or an unknown one.
@@ -1158,6 +1168,12 @@ launched by `/burgess:kg-build` extracts from (0.5.0). `source_file` is a basena
   (`kg_scrub`, §1.2): consistent placeholders, recorded so `kg_write` restores a placeholder span to the
   original. Copy spans from it exactly, placeholders included.
 - `title` — scrubbed the same way, so its placeholders match the heading line's.
+- `parent` (0.36.0) — on a piece of a long `## ` section the plan cut at its `### ` subsections (§1.19): that
+  section's title. Its `title` reads «parent › subsection», and a subsection's `heading_level` is 3.
+- An answer past about 50 KB does not come inline: Claude Code saves it to a file and shows a preview, and past
+  25,000 tokens it says so as an error, the file saved all the same. The section's text is one line of that file,
+  so the extractor reads it whole with `Read` (`allow_large: true` when `Read` refuses it for its size), as one did
+  with a 70K section in a live check of 2026-12-04 (0.36.0: its contract now says so).
 - `redactions` / `categories` / `sensitivity` — `kg_scrub`'s, for this text.
 - `known_nodes` (0.6.0) — up to 60 canon nodes whose NAME the section mentions, as `{id, label,
   node_type}`, so the extractor can reuse an id another section wrote instead of coining a near-duplicate.

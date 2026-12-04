@@ -91,17 +91,20 @@ _BACK_MATTER_TITLES = re.compile(
 _ANY_WORD = re.compile(r"\w")
 
 
-def skip_reason(title: "str | None", text: str) -> str:
+def skip_reason(title: "str | None", text: str, parent: str = "") -> str:
     """Why a build leaves a section out (0.23.1), or "": `reference-list` (titled References, Bibliography,
     Referencias, Fuentes…), `back-matter` (a publisher's Rights and permissions, Cite this article, Author information,
     Funding, Competing interests…) or `empty` (no letter or digit below its heading, as a heading followed at once
     by its subheadings: nothing a verbatim span could quote). An extractor found no edge in any of them on the
-    field's papers; each cost a run. `--all` plans them anyway."""
-    head = (title or "").strip()
-    if _REFERENCE_TITLES.match(head):
-        return "reference-list"
-    if _BACK_MATTER_TITLES.match(head):
-        return "back-matter"
+    field's papers; each cost a run. `--all` plans them anyway.
+
+    ``title`` is the section's own heading text. A `###` subsection cut from a long section (0.36.0) passes that
+    section's title as ``parent`` too: every subsection of a long reference list is left out, as the list was."""
+    for head in ((parent or "").strip(), (title or "").strip()):
+        if head and _REFERENCE_TITLES.match(head):
+            return "reference-list"
+        if head and _BACK_MATTER_TITLES.match(head):
+            return "back-matter"
     body = text or ""
     first, _, rest = body.partition("\n")
     if first.lstrip().startswith("#"):

@@ -56,6 +56,16 @@ extract from it and nothing else. If its `title` is not the one in your prompt, 
 guess the text. (A caller may still hand you a section's verbatim text inline instead; then that inline text
 is the section, and you skip `kg_section`.)
 
+**A piece of a long section (0.36.0).** When `kg_section`'s answer has `parent`, your section is one `###`
+subsection of a long `##` section of that title (or the text before its first `###`): the build plans such a
+section at its subsections and gives each piece an extractor of its own. Its `title` reads «parent › your
+heading». Extract from your piece as from any section; the other pieces have their own extractors.
+
+**An answer too long to show.** When `kg_section`'s answer does not come inline, and Claude Code says it saved it
+to a file instead, read that file whole with `Read`. If `Read` refuses it for its size, call it again with
+`allow_large: true`, as its message says. That file is `kg_section`'s answer, your section's text included: never
+extract from the preview alone, and never record a section whose text you have not read.
+
 **`kg_section` also returns `known_nodes`** (0.6.0). These are up to 60 nodes already in the canon whose name
 your section mentions, most specifically named first, each as `{id, label, node_type}`; `known_nodes_more`
 counts the ones past the cap. They are how your section joins what other sections wrote:
