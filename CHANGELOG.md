@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.35.2 — 2026-12-04
+
+A grounder's lead, the relation a rejected claim's passage states instead, now names the node your graph already has
+for its concept, rather than a new id that no build can write the relation to. A lead given before this version
+stays as it was; to have one given again, judge its claim again with `--rejudge`.
+
+### Fixed
+
+- **A lead names a node the graph has.**
+  - When a grounder rejects a claim because its passage states the relation for another concept (`wrong-node`),
+    it gives a lead: the relation the passage does state, which `/burgess:kg-build --leads` writes. Through 0.35.1
+    a grounder saw only the claim's two nodes, and its instructions told it to make up a new id for a concept «the
+    graph lacks», with no way to see which concepts the graph has.
+  - In the field, on 2026-12-04, two grounders gave such a lead for a concept the graph already held under another
+    id, with that very relation already grounded. No build could write it as given: the extractor reuses the
+    existing node, the relation then repeats one the graph has judged and is set aside, and the lead stayed pending
+    in every report.
+  - Now a grounder can ask for the nodes that the passage's section names, the same list an extractor gets, and
+    names the one for the concept. The engine refuses a lead to a node the graph does not hold until the grounder
+    has asked, and a lead naming nodes the graph holds needs no asking.
+- **Checked live** on two copies of the field project as it stood with that pending lead, with what the runs should
+  give declared beforehand. In each, `/burgess:kg-ground --rejudge` was run on the rejected claim.
+  - With this version, the grounder asked for the passage's nodes before giving its lead, found the node the graph
+    has for the concept among them, and named it. The claim stayed rejected, and the pending lead went from 1 to 0:
+    the relation it names is already in the graph. $1.07, no permission denial.
+  - With 0.35.1, the grounder coined yet another new id for the same concept, and the lead stayed pending. $0.86.
+
+### Not changed
+
+- When a lead is given: only with a `wrong-relation` or `wrong-node` rejection.
+- A lead to a concept the graph really lacks still names a new id, which `--leads` writes as a new node.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.35.1 — 2026-12-04
 
 The adversarial grounder now writes a limit your notes set against a hub as a counter-edge. The grounders, the

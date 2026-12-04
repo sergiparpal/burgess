@@ -131,6 +131,7 @@ def test_a_claim_grounded_again_after_a_rejection_reopens_the_hub(eng):
 def test_resealing_a_rejected_edge_with_a_lead_keeps_its_time(eng):
     assert eng.kg_ground(_eid("a"), "rejected", note="wrong-node: t")["ok"]
     kept = _edge(eng, _eid("a"))
+    eng.kg_ground_item(_eid("a"), known_nodes=True)     # 0.35.2: a lead to a node the canon lacks needs the list
     out = eng.kg_ground(_eid("a"), "rejected", note="lead chosen by the user", lead="b grounds c")
     assert out["ok"] and out["lead"] == "b grounds c"
     edge = _edge(eng, _eid("a"))

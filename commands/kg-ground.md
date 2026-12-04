@@ -319,7 +319,9 @@ mcp__plugin_burgess_burgess__kg_ground(target_id, verdict, kind, note, lead), pe
     (`enables`) filed as `grounds` (note reason `wrong-relation`); it states the relation for a concept
     narrower or broader than one of the nodes (`wrong-node`); or the edge is true only by being vague
     (`vague`). For `wrong-relation` and `wrong-node`, pass the edge the span does state as kg_ground's
-    `lead`: "<head-id> <relation> <tail-id>". Never for an item whose passage is gone.
+    `lead`: "<head-id> <relation> <tail-id>". Never for an item whose passage is gone. Before a lead to a
+    node the canon does not hold, ask kg_ground_item again with known_nodes: true, and name the node it lists
+    for that concept when there is one; kg_ground refuses such a lead until you have (nodes-not-asked).
   - obsolete: only for an item whose passage is gone (span_in_source false, with span_gone) that no passage
     states any more, after your one request with terms, with a note on what the text says now.
   - a hypothesized item is grounded only with support (a support_span copied from the context, from

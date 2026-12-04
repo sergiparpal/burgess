@@ -53,6 +53,7 @@ def _engine_with_the_lead(vault: Path, tmp_path: Path) -> KGEngine:
     edge = {"source": "factoria-agentica", "target": CLAIM, "relation": "attacked_by", "span": SPAN,
             "source_file": "s.md"}
     assert eng.kg_write({"nodes": nodes, "edges": [edge]})["dispositions"]["ACCEPTED"] == 3
+    eng.kg_ground_item(REJECTED, known_nodes=True)      # 0.35.2: a lead to a node the canon lacks needs the list
     out = eng.kg_ground(REJECTED, "rejected", note="wrong-node: the critique targets the product, not the factory",
                         lead=f"{PRODUCT} attacked_by {CLAIM}")
     assert out["ok"], out

@@ -63,6 +63,7 @@ def eng(vault: Path, tmp_path: Path) -> KGEngine:
 
 
 def _reject_both(e: KGEngine) -> None:
+    e.kg_ground_item(TABLE_EDGE, known_nodes=True)      # 0.35.2: a lead to a node the canon lacks needs the list
     assert e.kg_ground(TABLE_EDGE, "rejected", note="wrong-node: the cell names test tampering",
                        lead="tests-protegidos defends_against manipulacion-de-tests")["ok"]
     assert e.kg_ground(PRE_EDGE, "rejected", note="wrong-relation: a precondition",
