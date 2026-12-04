@@ -738,6 +738,11 @@ class KGEngine:
         # nodes its extractor could see. A node another extractor wrote after that read is one it could not, and
         # its kg_write compares the two (`_note_twins`). Leads reads count too. Kept in memory like the reads above.
         self._seen_at_read: "dict[tuple[str, str], frozenset[str]]" = {}
+        # The edges whose grounder asked kg_ground_item for `known_nodes` (0.35.2): the canon's nodes the span's section
+        # names. A rejection's lead to a node the canon does not hold is refused until its grounder has seen them
+        # (`nodes-not-asked`), so a lead names the node the graph already has for its concept instead of a new id no
+        # build can write it to. Kept in memory like the reads above: after a restart a grounder asks again.
+        self._nodes_asked: "set[str]" = set()
         # The pairs `_note_twins` found, `{first, second, found_at}`, for kg_build_plan's `possible_duplicates`.
         self._twins: "list[dict]" = []
 
@@ -1645,6 +1650,23 @@ class KGEngine:
                                                   "would have no passage to write the lead from. Reject it "
                                                   "without a lead, and name in the note the edge the passage "
                                                   "states"}
+                # A lead to a node the canon does not hold (0.35.2): its grounder must first have seen the nodes the
+                # span's section names (kg_ground_item's `known_nodes`), so that it names the node the graph already
+                # has for the concept instead of a new id. A lead to a new id for a concept the canon holds is one no
+                # build writes as given: its extractor reuses the node, and the relation may then be one the graph
+                # holds with a verdict, which is quarantined, so the lead stays pending for good (field, 2026-12-04).
+                # The lead a held rejection already carries passed this check when its first grounder gave it.
+                if triple and edge.id not in self._nodes_asked:
+                    from .groundplan import parse_lead as _parse_lead
+                    known = self._canon_baseline()
+                    missing = [x for x in (triple[0], triple[2]) if x not in known]
+                    held = (self._open_holds().get(("edge", edge.id)) or {}).get("lead") or ""
+                    if missing and (not held or _parse_lead(held, self.pack.edge_types)[0] != triple):
+                        return {"ok": False, "error": "nodes-not-asked", "missing": missing,
+                                "hint": ("this lead names a node the canon does not hold. Ask "
+                                         "kg_ground_item(target_id, known_nodes=true) for the canon's nodes the "
+                                         "span's section names, and name the one that names the concept the span "
+                                         "states; a new id only when none of them does")}
                 # The level veto on a refutation (0.21.0): where the refuting span lies decides whether this
                 # claim may be stamped failed at all.
                 if state == EpistemicState.FAILED:
@@ -5918,8 +5940,13 @@ class KGEngine:
         return {**counts, "external_items": external_items, "unchecked_items": unchecked_items,
                 "on_unusable": on_unusable[:cap], "on_unusable_total": len(on_unusable)}
 
-    def kg_ground_item(self, target_id: str, kind: str = "edge", terms: str = "") -> dict:
+    def kg_ground_item(self, target_id: str, kind: str = "edge", terms: str = "", known_nodes: bool = False) -> dict:
         """Everything a grounder judges ONE queued item by (0.7.0), so it never reads a file.
+
+        `known_nodes` (0.35.2, an edge): also `known_nodes` and `known_nodes_more`, the canon's nodes that the section
+        holding the edge's span names (`_lead_nodes`), for a grounder about to give a lead: it names the node the graph
+        already has for the concept the span states, and a new id only when none of them does. Asking is recorded,
+        and `kg_ground` refuses a lead to a node the canon does not hold until it was (`nodes-not-asked`).
 
         Across languages (0.24.6, `_with_search_views`): an item a registered source was found for also gets
         `search_context`, that source's sections ranked by the words the scout searched for the item with. Words
@@ -6014,7 +6041,7 @@ class KGEngine:
         rejudge = self._open_rejudges().get(e.id)   # open only while the claim is in the state it was asked in
         hold = self._open_holds().get(("edge", e.id))
         hidden = rejudge is not None or bool(hold is not None and hold.get("rejudge"))
-        return self._with_search_views({"ok": True, "kind": "edge",
+        out = self._with_search_views({"ok": True, "kind": "edge",
                 "edge": {"id": e.id, "source": e.source, "relation": e.relation, "target": e.target,
                          "provenance": e.provenance.value, "authored_by": e.authored_by.value,
                          "epistemic_state": e.epistemic_state.value, "confidence": e.confidence,
@@ -6043,6 +6070,21 @@ class KGEngine:
                 "since_rejection": (self._since_rejection_view(e, nodes, scrub, vs)
                                     if e.epistemic_state == EpistemicState.REJECTED and has_span and hold is None
                                     and self._span_gone(e, vs) is None else None)}, "edge", e, scrub, terms)
+        if known_nodes and out.get("ok"):
+            out.update(self._lead_nodes(e, vs))
+            self._nodes_asked.add(e.id)
+        return out
+
+    def _lead_nodes(self, edge, vs: "SourceSet") -> dict:
+        """`{known_nodes, known_nodes_more}` for a grounder about to give a lead (0.35.2): the canon's nodes that the
+        section holding the edge's span names (`_known_nodes`, the list kg_section gives an extractor, the one that
+        writes the lead). Empty when the span lies in no section now. Through 0.35.1 a grounder saw only the edge's
+        two nodes, and in the field (2026-12-04) two grounders gave a lead to a new id for a concept the graph held
+        under another, with the relation already grounded: the lead stayed pending, since no build could write it."""
+        found = self._span_section(edge.span, edge.source_file, vs.texts, {}) if edge.span else None
+        if found is None:
+            return {"known_nodes": [], "known_nodes_more": 0}
+        return self._known_nodes(found[1].text)
 
     # ---- a grounding judged again (0.24.7) -------------------------------------------------------------------
 
@@ -8190,7 +8232,9 @@ def _register(mcp, engine: KGEngine) -> None:
         `source_file`, a node's 'grounding source:' paragraph). `lead`, with verdict='rejected' only: the edge
         the span does state instead, as '<head-id> <relation> <tail-id>' (a pack relation; a new node gets a
         new slug id), which `/burgess:kg-build --leads` writes from the rejected edge's span; a bad lead, or one
-        on an edge with no span (a proposal), is refused before any state change. A
+        on an edge with no span (a proposal), is refused before any state change. A lead to a node the canon
+        does not hold is refused as `nodes-not-asked` until kg_ground_item was asked for the edge's
+        `known_nodes` (0.35.2): name the node the graph already has for the concept, a new id only when none. A
         verdict that changes an edge's state without a lead withdraws the lead its notes held (`lead: none`,
         returned as `lead_withdrawn`). A verdict that keeps an edge's state re-confirms it: the edge keeps
         the time it entered that state, and its lead.
@@ -8405,7 +8449,7 @@ def _register(mcp, engine: KGEngine) -> None:
 
     @mcp.tool()
     @_tool_result
-    def kg_ground_item(target_id: str, kind: str = "edge", terms: str = "") -> dict:
+    def kg_ground_item(target_id: str, kind: str = "edge", terms: str = "", known_nodes: bool = False) -> dict:
         """Everything needed to judge ONE queued item, so a grounder never reads a file. For an edge: its
         fields and span, `span_in_source` (does the span still verify now), its two endpoint nodes, and
         `context`, the excerpt of the source that holds the span. An edge with no span (a proposal) gets
@@ -8459,9 +8503,13 @@ def _register(mcp, engine: KGEngine) -> None:
         written or rewritten since it was rejected, whatever their words, those that share its words first) with
         `new_text_total`, and the rule: a passage there that states it grounds it, as `support_span`, and its span
         moves there once a second grounder confirms it; null when there is none, for every other edge, and while a
-        verdict is held on it (its `confirm` has `move: true`, the passage and the `was_span` it moves from). Text
-        is egress-scrubbed with the session's placeholders. Read-only, except that a request is recorded."""
-        return engine.kg_ground_item(target_id, kind, terms)
+        verdict is held on it (its `confirm` has `move: true`, the passage and the `was_span` it moves from).
+        `known_nodes=true` (0.35.2, an edge) also returns `known_nodes`, the canon's nodes that the span's section
+        names (`{id, label, node_type}`, with `known_nodes_more`): before a lead to a node the canon does not hold,
+        ask for them and name the one that names the concept the span states, since kg_ground refuses such a lead
+        until you have (`nodes-not-asked`). Text is egress-scrubbed with the session's placeholders. Read-only,
+        except that a request is recorded."""
+        return engine.kg_ground_item(target_id, kind, terms, known_nodes)
 
     @mcp.tool()
     @_tool_result

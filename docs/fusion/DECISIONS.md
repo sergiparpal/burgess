@@ -5172,3 +5172,57 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_adversarial_attack_rule.py`, 4 tests, all of which fail on main.
   `tests/test_fix_attack_brief_weapons.py` lists the rule's three sentences among those whose subject is
   `attacked_by` itself.
+
+## A lead names the node the graph has for its concept (2026-12-04)
+
+- **What it answers:** the user's `--rejudge` of a grounded claim in the notes project (2026-12-04 12:39Z).
+  - Its first grounder rejected it as `wrong-node`, held, and a second grounder confirmed it.
+  - Both gave the lead `… grounds problema-dominante-caducidad-o-trazabilidad-no-mentira`: a new id for a concept the
+    graph held as `afirmacion-caducada-o-inverificable-es-lo-frecuente`, whose relation from the same node a build
+    had written and a ground grounded an hour before.
+  - `_pending_leads` counts a lead as written only by a `lead (from …)` mark or by its exact triple. So the lead
+    stayed pending in every plan, and `--leads` could not clear it: its extractor would reuse the existing node,
+    the relation would collapse into a known verdict and be quarantined, or else a duplicate node would be written.
+  - The grounder's contract said to use the canon's id «where the node exists (`kg_ground_item` shows the edge's
+    two nodes, and `get_node` checks another id), and a new slug id for a concept the canon lacks». A grounder had
+    no way to learn which concepts the canon holds. The user approved the change on 2026-12-04 («Sí, prepáralo»).
+- **Decision:**
+  - `kg_ground_item(…, known_nodes=true)`, for an edge, adds `known_nodes` and `known_nodes_more`: the canon's nodes
+    that the section holding the span names (`_lead_nodes` → `_known_nodes`, the list `kg_section` gives an
+    extractor). The request is remembered per engine session (`_nodes_asked`).
+  - `kg_ground` refuses a lead naming a node the canon does not hold with `nodes-not-asked` (`missing`, `hint`)
+    until the grounder has asked, before any state change. A lead whose two ends the canon holds needs no asking.
+    The lead a held rejection already carries passed the check when it was given, so its second grounder is not
+    asked again.
+  - The contract, the command's brief, both tool descriptions, the tool reference and ARCHITECTURE say so.
+- **Rejected alternatives:**
+  - *The list on every `kg_ground_item`:* leads are rare, and up to 60 nodes on every item of every batch is a cost
+    paid for nothing. On request it is one call, the way `terms` is.
+  - *Only the contract, with no refusal:* a step a grounder is left to choose is a step skipped. `terms-not-asked`
+    (0.28.2, 0.28.3) answered the same.
+  - *Let `_pending_leads` match a lead to an existing node by its name (`twin_names`):* the field's two names
+    shared no words, and only reading which concept a passage states tells them apart.
+  - *Mark a lead taken when its `--leads` write is quarantined as a known verdict:* it fixes the symptom after the
+    fact, with a new ledger, and still lets a duplicate node through when the extractor coins the id.
+- **Live check:** two headless runs, 2026-12-04 from 12:53:14 to 12:55:08Z.
+  - Setup: WSL, Claude Code 2.1.316, Opus 5.5. Two copies of the project as it stood with the pending lead. One
+    `/burgess:kg-ground --rejudge` of the rejected claim in each: arm A with this branch as `--plugin-dir`, arm B with
+    main (0.35.1) from a worktree. What the runs should give was declared in a scratch file first.
+  - Arm A: before its verdict the grounder asked `kg_ground_item` with `known_nodes: true`, which listed 15 nodes of
+    the span's section, among them `afirmacion-caducada-o-inverificable-es-lo-frecuente`. It rejected the claim again
+    as `wrong-node`, with the lead `… grounds afirmacion-caducada-o-inverificable-es-lo-frecuente`. That relation is
+    grounded already, so `leads_pending` went from 1 to 0. No `nodes-not-asked` refusal was needed. $1.07, 54 s, no
+    permission denial.
+  - Arm B: the grounder saw the edge's two nodes only, rejected the claim again as `wrong-node`, and coined another
+    new id, `… grounds problema-dominante-es-caducidad-o-trazabilidad-no-mentira`, so `leads_pending` stayed 1. Its
+    orchestrator's report warned that the lead would likely write a near-copy of the existing node. $0.86, 51 s.
+- **Not done:** a lead given before this version stays as it was. `--rejudge` of its rejected claim (0.32.0) gives
+  it again, and a rejection judged again without a lead withdraws the old one.
+- **Pinned in:** `tests/test_fix_lead_known_nodes.py`, 8 tests. Against main 6 fail; the other 2 pin that a lead
+  between nodes the canon holds, and a `wrong-relation` lead between the same two nodes, need no list.
+  - Five older files give a lead to a node the canon lacks, and now ask for `known_nodes` first, as a grounder
+    does: `test_fix_leads_path.py` (0.9.0), `test_fix_same_state_reverdict.py` (0.10.2),
+    `test_fix_overturned_lead.py` (0.11.1), `test_fix_claim_is_not_its_subject.py` (0.14.5) and
+    `test_feat_rejected_new_passage.py` (0.33.0).
+  - Without that, the refusal failed 20 of their tests and 15 at setup. That is the change working: each gave
+    such a lead without the list.

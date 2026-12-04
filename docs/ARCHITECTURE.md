@@ -228,6 +228,16 @@ a claim that is not rejected, and a rejected claim whose span is gone (which mov
 was rewritten) keep their rules. Through 0.32.0 such a claim, judged again because its file changed, saw only its own
 span's section (`reexamine.context` is null for a span-file flag), and the sentence never reached it.
 
+**A lead names a node the graph has (0.35.2).** A `wrong-node` or `wrong-relation` rejection carries a lead, the edge
+its span does state, which `/burgess:kg-build --leads` writes. A grounder sees the edge's two nodes; asked with
+`known_nodes`, `kg_ground_item` also lists the canon's nodes that the span's section names (`_lead_nodes`, the list
+`kg_section` gives an extractor). `kg_ground` refuses a lead to a node the canon does not hold until its grounder has
+asked (`nodes-not-asked`; remembered per engine session in `_nodes_asked`, and not asked again of the lead a held
+rejection already carries). A lead to a new id for a concept the graph holds under another one is a lead no build
+writes as given: its extractor reuses the node, the relation may already hold a verdict, its write is quarantined
+(`collapses-into-known-verdict`), and the lead stays pending (`_pending_leads`), as two grounders' lead did in the
+field on 2026-12-04.
+
 **External sources (0.21.0, `evidence.py`).** Through 0.20.2 every verdict was judged against the configured
 sources, the user's own notes, so `grounded` meant "my notes say it", and the only outside support was a
 `support_note` the engine could not check. `kg_source_add` registers an outside text: the engine fetches the

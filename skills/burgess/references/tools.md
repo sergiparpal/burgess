@@ -1357,10 +1357,20 @@ was saved to a file, and was read with scripts that auto mode stopped on permiss
   level 1 over level-4 notes and a level-4 preprint would otherwise have sent 119 pins to 10 grounders.
 - An item leaves the plan once it carries a verdict, so calling it again between waves is the progress probe.
 
-### 1.22 `mcp__plugin_burgess_burgess__kg_ground_item(target_id, kind="edge", terms="")`
+### 1.22 `mcp__plugin_burgess_burgess__kg_ground_item(target_id, kind="edge", terms="", known_nodes=false)`
 
 One queued item's evidence, so a grounder verdicts it without reading a file (0.7.0). **Read-only**, except that
 a `terms` request is recorded (0.24.6).
+
+**Known nodes for a lead (0.35.2).** `known_nodes=true` (an edge) adds `known_nodes` (`{id, label, node_type}`) and
+`known_nodes_more`: the canon's nodes that the section holding the edge's span names, the list `kg_section` gives an
+extractor (`buildplan.related_nodes`, at most 60). A grounder asks before it gives a lead to a node the canon does
+not hold, and names the node the graph already has for the concept the span states; a new id only when none of
+them names it. Asking is remembered for the engine's session, and `kg_ground` (§1.4) refuses a lead to a node the
+canon does not hold until it was asked (`nodes-not-asked`, with `missing` and a `hint`). The lead a held rejection
+already carries is not checked again when its second grounder confirms it. Through 0.35.1 a grounder saw only the
+edge's two nodes: in the field (2026-12-04) two grounders gave a lead to a new id for a concept the graph held
+under another, the relation already grounded, and the lead stayed pending, since no build could write it.
 
 ```json
 {"ok": true, "kind": "edge",

@@ -53,6 +53,7 @@ def _pending(e: KGEngine) -> int:
 
 
 def _reject_with_the_lead(e: KGEngine) -> None:
+    e.kg_ground_item(EDGE, known_nodes=True)            # 0.35.2: a lead to a node the canon lacks needs the list
     out = e.kg_ground(EDGE, "rejected", note="wrong-node: the row never names N4", lead=OVERTURNED)
     assert out["ok"] and out["lead"] == OVERTURNED, out
     assert _pending(e) == 1

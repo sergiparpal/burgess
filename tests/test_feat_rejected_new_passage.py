@@ -116,6 +116,7 @@ def rig(tmp_path: Path):
     out = eng.kg_write({"nodes": NODES, "edges": EDGES})
     assert out["dispositions"]["ACCEPTED"] == 8, out
     assert eng.kg_ground(FIG, "grounded", note="§Datos: the survey's figure is offered for it")["ok"]
+    eng.kg_ground_item(CLAIM, known_nodes=True)         # 0.35.2: a lead to a node the canon lacks needs the list
     assert eng.kg_ground(CLAIM, "rejected", lead=LEAD,
                          note="wrong-node: the caveat names the figures of Datos, never Ruiz's survey")["ok"]
     eng.kg_context()                                    # the projection that sees the notes once

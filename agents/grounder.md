@@ -748,9 +748,14 @@ concept as another node, `get_node` the id you suspect.
       **For a `wrong-relation` or `wrong-node` rejection, pass the edge the span does state as `lead`**
       (0.9.0): its head id, a pack relation and its tail id, as in `kg_ground(target_id=…, verdict="rejected",
       note="wrong-node: …", lead="tests-protegidos defends_against manipulacion-de-tests")`. Use the canon's id
-      where the node exists (`kg_ground_item` shows the edge's two nodes, and `get_node` checks another id), and a
-      new slug id for a concept the canon lacks. `/kg-build --leads` has an extractor write the lead with the same
-      span, and the next pass judges it like any other claim. A span that states no other edge gets no lead. The
+      where the node exists. `kg_ground_item` shows the edge's two nodes; for any other node, ask it again with
+      `known_nodes: true`, which lists the canon's nodes that the span's section names (0.35.2), and name the one
+      that names the concept the span states. A new slug id only for a concept none of them names: the engine
+      refuses a lead to a node the canon does not hold until you have asked (`nodes-not-asked`). A lead to a new
+      id for a concept the graph holds under another one is a lead no build writes as given: its extractor reuses
+      the node, and the relation may be one the graph already holds with a verdict. (In the field, on 2026-12-04,
+      two grounders gave such a lead, and it stayed pending.) `/kg-build --leads` has an extractor write the lead
+      with the same span, and the next pass judges it like any other claim. A span that states no other edge gets no lead. The
       engine refuses a lead whose relation the pack does not declare, before it changes anything: fix the lead
       and call again.
    c. **The relation is SPECIFIC, not generic (the generality confound, §1.6).** Reject an edge that is "true"
