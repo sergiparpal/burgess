@@ -537,7 +537,10 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   queue, every unverified edge and hypothesized node, as `{id, kind}` items in batches for parallel
   grounders, a queued node in one batch with the queued edges that touch it (0.17.1), plus the wave size and the hubs no adversarial pass has attacked since their last grounded
   claim, read from the `counter-edge (adversarial pass, hub <id>)` mark on each counter-edge and from the
-  attack ledger `kg_record_attack` writes, and the count of pending leads; a claim's time is its
+  attack ledger `kg_record_attack` writes, an attacked hub coming back marked `new_text` once a build has read
+  text that bears on it since its attack was settled (0.35.0: a paragraph an extraction read first after the
+  hub's newest mark, in a usable source, sharing `BEARING_WORDS` of its words, `_hub_new_text`), and the count of
+  pending leads; a claim's time is its
   `verdict_at`, when it entered its state, which a re-verdict that keeps the state keeps, 0.10.2; it leaves
   out a `[diverge]` pin recorded unsupported against the current sources and pin, 0.20.1, unless the record
   predates node evidence, 0.20.2; with `reexamine`, it also queues the rejected hypothesized nodes the focus
@@ -567,7 +570,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
 - **Write/ground (11):** `kg_write`, `kg_propose`, `kg_ground` (the verdict monopoly),
   `kg_rename` (strict), `kg_merge` (deliberate merge; negative information sticky), `kg_operate`,
   `kg_record_attack` (0.10.0: an adversarial attack that wrote no counter-edge, with its falsifying
-  question, so the plan stops offering that hub; it writes only the attack ledger and sets no state),
+  question, so the plan stops offering that hub until it gains a grounded claim or, since 0.35.0, new text
+  that bears on it; it writes only the attack ledger and sets no state),
   `kg_record_edgeless_section` (0.14.0: a `/burgess:kg-build` section whose extraction wrote no edge, with the
   extractor's note on why, keyed by the digests of the section's text and of the pack's types, so the build
   plan stops offering it while both are unchanged; since 0.14.1 also a section whose every relation is an

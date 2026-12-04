@@ -5031,3 +5031,92 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   already did, a view with only some units new still lists them. In `tests/test_fix_changed_sections.py`, the two
   tests that read `new` under `again`, and the pin of the contract's sentence, now read `whole` and the new
   wording.
+
+## An attacked hub is attacked again when new text bears on it (2026-12-04)
+
+- **What it answers:** the user's notes project (2026-12-03 and 04).
+  - An adversarial pass attacked a hub on 2026-12-03 at about 13:55Z. Its counter-edge was judged that day, and
+    its newest verdict, at 16:20:58Z, is the hub's latest mark. At 17:01Z the user added a second note, and a build
+    read it at 17:04Z. That note's synthesis bore on the hub.
+  - The note's claims on that passage never reached the hub.
+    - The build quarantined the one it wrote there (`collapses-into-known-verdict`).
+    - `--again` wrote one at 21:01Z, which was rejected as `wrong-node`. Its lead, written and grounded on
+      2026-12-04, went to a sibling node.
+    - So the hub gained no grounded claim, and since 0.8.0 that is the only thing that brings an attacked hub back.
+      It stayed in `attacked_hubs`, and no pass searched the new note against it.
+  - At 09:20Z the user asked for a second attack by naming the hub: a focus skips the memory. It wrote two
+    counter-edges from the new note, a gap in the evidence and an audit author's own caveats. Its report named a
+    mismatch between the two notes that no single span states: one note cites an audit for a finding that the
+    other note's card on that audit does not show.
+  - In 0.34.0's live check, on a copy of the same project, the `--again` claim was grounded on the hub itself.
+    That reopened the hub, and the attack that followed wrote three counter-edges from the new note. With the same
+    notes, whether the hub was attacked hung on a verdict about something else. The user approved the change on
+    2026-12-04 («Sí, prepáralo»).
+- **Decision:**
+  - `groundplan.attack_settled_at(marks)` gives when a hub's last attack was settled. It is the newest time among
+    `already_attacked`'s marks, a counter-edge's `verdict_at` or a ledger record's `at`. It is None while a
+    counter-edge waits for a verdict, or when no mark has a time.
+  - `KGEngine._hub_new_text` finds the text new to that attack.
+    - A unit counts when an extraction read it first after the attack was settled. This is `_read_after`, the rule
+      an obsolete claim comes back by since 0.27.0: a baseline never counts, and text no build has read has no time.
+    - It must lie in a usable source.
+    - A paragraph of it must share `BEARING_WORDS` of the hub's own words (`Projector._claim_words`), the bar a
+      re-examination flag and a new source's wake use.
+    - It returns the sections that hold such text, at most 8.
+  - `kg_ground_plan` takes such hubs out of `attacked_hubs`. Their entry in `hubs` carries `new_text: {since,
+    sections}`.
+  - `/burgess:kg-ground` names those sections in the adversarial grounder's prompt, under «Text new since a hub's
+    last attack», and its report names the sections that brought a hub back. The adversarial contract says to
+    search them first. What a counter-edge must be does not change.
+  - A new attack marks the hub again (a counter-edge waiting for its verdict, then that verdict, or a record), so a
+    hub comes back once for each new text.
+- **Rejected alternatives:**
+  - *Reopen on any change of a source file (its signature or mtime):* every edit anywhere would bring every hub
+    back. The word test keeps out a note that says nothing about the hub.
+  - *Count text no build has read, the units no record holds (as 0.28.3's `new_text` view does):* such text has no
+    time, so the hub would come back after every attack until a build read it.
+  - *Measure from the attack itself rather than from its marks:* a counter-edge carries no time of writing, only
+    the time of its verdict. The verdict is the stricter reading: text read between an attack and the verdict on
+    its counter-edge waits for a newer grounded claim, or for a focus.
+  - *Record every attack with the digests of the sources it searched, as 0.25.0 does for ideas:* the adversarial
+    grounder would have to record attacks that wrote counter-edges too. That is a contract change and a ledger
+    change, for the same answer.
+  - *Date a registered outside source by when it was registered:* the registry records no time.
+- **Field check, before the code** (read-only, a copy of the project's read ledger and notes):
+  - Since the hub's last mark, builds had read 287 of the new note's paragraphs. Two of them share three of the
+    hub's seven words, both in its synthesis.
+  - The other attacked hub shares three words with none of the text read since its attack, so it stays closed.
+  - The plan on the copy, as it stood before the user's focused attack, offers the first hub with `new_text` naming
+    the synthesis, and leaves the second in `attacked_hubs`. With that morning's counter-edges in place, both wait.
+- **Live check:** one headless `/burgess:kg-ground`, no focus, on 2026-12-04 from 09:47:57 to 09:49:12Z.
+  - Setup: WSL, Claude Code 2.1.316, Opus 5.5, this branch as `--plugin-dir`. The project was a copy as it stood
+    before the user's focused attack, with that attack's two counter-edges removed. Auto mode, with Write, Edit,
+    NotebookEdit and `kg_merge` refused. What the run should give was declared in a scratch file first.
+  - As declared:
+    - The first plan's queue was empty. Its `hubs` held the hub with `new_text` naming the new note's synthesis
+      (§3), since 16:20:58Z, and the other hub stayed in `attacked_hubs`.
+    - No grounder batch ran. The adversarial grounder's prompt named the section under «Text new since a hub's last
+      attack», and it read that section first.
+    - It found no span that sets itself against the hub, so it recorded the attack (`kg_record_attack`, `no-span`)
+      with a falsifying question and failed nothing. Its report named the mismatch between the two notes.
+    - The last plan listed both hubs in `attacked_hubs`. The graph was unchanged at 20 grounded and 1 rejected, and
+      the final report named the section that brought the hub back.
+    - $1.04, 71 s, no permission denial.
+  - Variance: the user's focused attack that morning wrote two counter-edges, from the same section's «Lagunas» and
+    from an audit's card. This run's adversarial grounder turned down the same limits as not stating the opposite of
+    the hub. `agents/adversarial-grounder.md` is the one contract that does not yet carry «An attack does not have
+    to refute»; the annotators have had it since 0.29.1, the grounders since 0.31.1, the extractor since 0.34.0.
+- **Not done:**
+  - Text no build has read brings nothing back, and neither does an outside source registered only as evidence.
+  - Text a build reads for the first time counts as new even when it was in the file before the attack, as in a
+    section no build had read. Such a hub is attacked once more for nothing new, and that attack marks it again.
+    `_obsolete_returns` accepts the same.
+  - The mismatch between two documents stays in the attack's report. A counter-edge still needs one span that sets
+    itself against the claim.
+  - The adversarial contract still lacks «An attack does not have to refute», so whether a limit in the new text
+    becomes a counter-edge varies from run to run (live check above). That is a decision of its own.
+- **Pinned in:** `tests/test_feat_hub_new_text.py`, 17 tests. Against main 9 fail: the helper, the hub brought back
+  by a new note and by an edit, the field case, a re-confirmed counter-edge keeping its time, the new attack's mark,
+  and the three text pins. The other 8 pin what must not change: text that bears on nothing, text no build has
+  read, text read before the attack was settled, a baseline, a source that may not refute, a counter-edge waiting
+  for its verdict, the 0.8.0 rule and a focus.

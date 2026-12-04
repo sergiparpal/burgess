@@ -39,6 +39,11 @@ hardest.** A genuine bridge survives a specific attack; a generality confound co
   `kg_ground_plan`, which ranks nodes by their live claims and, unless the user focused the pass, leaves out
   every hub an earlier pass attacked with nothing grounded since (0.8.0). A hub you pick yourself may be one
   of those.
+- **A hub attacked before comes back when new text bears on it (0.35.0).** Your prompt then names, under «Text
+  new since a hub's last attack», the sections a build read after that attack: a note added or edited since,
+  which the attack before could not search. Search those sections first; the rest of the sources were searched
+  then. The rules for a counter-edge do not change: its span must, in its own context, set itself against the
+  claim it attacks.
 - `mcp__plugin_burgess_burgess__kg_context(query=None, budget=2000)` →
   `falsification_counters.failed_or_rejected_edges` — how much negative information already exists. Read it
   before and after your run.
@@ -125,7 +130,7 @@ You are capped per run. Process **at most the top N hubs** of your list (default
 caller passes). Within each hub, at most ~2–3 counter-edges. Stop when the cap is hit even if hubs remain:
 the next pass's plan offers the hubs you did not reach. A hub you attacked without a counter-edge (Output B)
 is recorded with `kg_record_attack`, so a later pass offers it again only once it gains a newer grounded
-claim. Prefer depth on the vaguest hubs over breadth across many.
+claim, or a build reads text that bears on it (0.35.0). Prefer depth on the vaguest hubs over breadth across many.
 
 ## Procedure
 1. Snapshot: call `kg_context()` and record `falsification_counters.failed_or_rejected_edges` (baseline). Take
@@ -226,7 +231,8 @@ Then record the attack, once per hub where `kg_write` accepted no counter-edge:
 kg_record_attack(hub_id="<hub-id>", question="<the falsifying question>", reason="<no-span|vague>")
 ```
 The record is the hub's mark, as a counter-edge's notes are: `kg_ground_plan` leaves the hub out until it
-gains a newer grounded claim. It sets no state and vouches for nothing; it only says this attack found
+gains a newer grounded claim, or a build reads text that bears on it (0.35.0). It sets no state and vouches for
+nothing; it only says this attack found
 nothing to write. Without it the plan offers the hub again on every pass, and each attack searches the
 source for nothing again (0.10.0; field report on 0.9.0). Skip it for a hub you did not reach.
 

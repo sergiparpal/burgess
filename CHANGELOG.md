@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.35.0 — 2026-12-04
+
+`/burgess:kg-ground` now attacks a hub again by itself once a build has read new text that bears on it, such as a
+note added after its last attack. Text no build has read yet, and an outside source registered only as evidence,
+still bring nothing back. For those, name the hub to ask for a second attack, as before.
+
+### Added
+
+- **A hub is attacked again when new text bears on it.**
+  - Since 0.8.0 the adversarial grounder attacks a hub once. A later pass attacks it again only when it gains a
+    newer grounded claim. In the field, a hub was attacked on the afternoon of 2026-12-03. Later that day the user
+    added a second note whose synthesis bore on it, and built it. None of the note's claims on that passage reached
+    the hub: one was set aside as already judged, the next was rejected, and its corrected version went to a
+    neighbouring node. So the hub stayed closed, and no pass searched the new note against it.
+  - The next day the user asked for a second attack by naming the hub. It wrote two counter-edges from that note.
+    Its report named a mismatch between the two notes that no single passage states: one note cites an audit for a
+    finding that the other note's card on that audit does not show.
+  - Now the plan offers such a hub again once a build has read text that bears on it since its last attack was
+    settled. That text is a paragraph a build read for the first time after the attack, in a source that may
+    refute, sharing three of the hub's own words, the same bar a new source uses to wake an item. The plan names the
+    sections that hold that text, and the adversarial grounder searches them first.
+  - A new attack marks the hub again, so it comes back once for each new text.
+- **Checked live** with one `/burgess:kg-ground` and no focus, on a copy of the field project as it stood before the
+  user's second attack. What the run should give was declared beforehand.
+  - The plan offered the hub again, naming the new note's synthesis as the text new since its attack. It left the
+    other attacked hub closed.
+  - The adversarial grounder was given that section and searched it first. It found no passage that sets itself
+    against the hub, so it recorded the attack with its falsifying question and failed nothing. Its report named the
+    mismatch between the two notes again.
+  - The last plan left both hubs closed. $1.04, 71 s, no permission denial.
+  - This run's adversarial grounder turned down the two limits that the user's attack wrote as counter-edges that
+    morning: by its reading, a limit that does not state the opposite is no counter-span. Unlike the instructions of
+    the grounders, the extractor and the annotators, its own do not yet say that an attack does not have to refute.
+    That is left for a change of its own.
+
+### Not changed
+
+- A focus still asks for a second attack on the hubs it names, with new text or without it.
+- What a counter-edge must be. Its span, in its own context, must set itself against the claim it attacks. A
+  mismatch between two documents stays in the attack's report.
+- While a hub's counter-edge waits for a verdict, the hub stays closed, new text or not.
+
+### Known limits
+
+- Text no build has read has no time on record, so it brings nothing back. Build first, then ground.
+- An outside source registered only as evidence is never built, so it brings nothing back either.
+- Text a build reads for the first time counts as new even when it was already in the file before the attack, as in
+  a section no build had read. Such a hub is attacked once more for nothing new, and that attack marks it again.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+- In a project whose builds have read text bearing on a hub since that hub was attacked, the next
+  `/burgess:kg-ground` attacks that hub again.
+
 ## 0.34.1 — 2026-12-03
 
 One fix from the first field use of `/burgess:kg-build --again` on 0.34.0: a long section is no longer sent twice

@@ -4118,7 +4118,9 @@ class KGEngine:
         other structural surface) that is not itself a counter-edge (`groundplan.attacked_hub`). A node an
         adversarial pass has attacked, with no claim grounded since, is left out and listed in
         `attacked_hubs` instead (`groundplan.already_attacked`), so each pass attacks the next hubs down the
-        list and Stage 2 ends once every hub has been attacked. An attack that wrote no counter-edge counts
+        list and Stage 2 ends once every hub has been attacked. Such a hub comes back (0.35.0) when a build has read
+        text that bears on it since its attack was settled (`_hub_new_text`): its entry then carries `new_text`,
+        `{since, sections}`, the sections of that text, which its attack could not search. An attack that wrote no counter-edge counts
         once the adversarial grounder records it with `kg_record_attack` (0.10.0): the record stands for a
         counter-edge judged at its time. A `focus` skips that memory: naming a concept is how a user asks
         for a second attack on it. Through 0.7.0 the degree counted every edge, refuted ones and the
@@ -4134,8 +4136,8 @@ class KGEngine:
         left out and counted in `blocked`, since only a grounding overturns a rejection. Read-only; it never
         projects."""
         from .groundplan import (ATTACK_RECORDED, DEFAULT_BATCH_SIZE, DIVERGE_MARK, already_attacked,
-                                 attacked_hub, clamp_batch_size, focus_matches, is_weak, item_signature,
-                                 node_star_batches, waits_for_sources)
+                                 attack_settled_at, attacked_hub, clamp_batch_size, focus_matches, is_weak,
+                                 item_signature, node_star_batches, waits_for_sources)
 
         size = clamp_batch_size(batch_size) if batch_size not in (None, "") else DEFAULT_BATCH_SIZE
         cfg = envconfig.clean(str(configured_wave_size)) if configured_wave_size is not None else ""
@@ -4406,7 +4408,21 @@ class KGEngine:
         # a focus names what to attack, so it is how a user asks for a second attack: memory applies without one
         done = set() if focus else {nid for nid, _ in eligible
                                     if already_attacked(attacks.get(nid, []), newest_claim.get(nid))}
-        hubs = [{"id": nid, "label": by_id[nid].label if nid in by_id else nid, "degree": d}
+        # An attacked hub comes back when a build has read text that bears on it since its attack was settled
+        # (0.35.0, `_hub_new_text`): text its attack could not search. Through 0.34.1 only a newer grounded claim
+        # brought one back, and a note added after the attack was never searched against it.
+        reopened: "dict[str, dict]" = {}
+        if done:
+            reads, ucache = self._read_sections(), {}
+            for nid in sorted(done):
+                since = attack_settled_at(attacks.get(nid, []))
+                found = (self._hub_new_text(by_id[nid], since, reads, vs, ucache)
+                         if since and reads and nid in by_id else [])
+                if found:
+                    reopened[nid] = {"since": since, "sections": found}
+            done -= set(reopened)
+        hubs = [{"id": nid, "label": by_id[nid].label if nid in by_id else nid, "degree": d,
+                 **({"new_text": reopened[nid]} if nid in reopened else {})}
                 for nid, d in eligible if nid not in done][:5]
         # Set whenever nothing is usable (0.22.2), even when nothing was left out because every such item was
         # already waiting: the field pass of 2026-11-22 read `blocked: null` under a policy no source met.
@@ -4701,9 +4717,51 @@ class KGEngine:
         except OSError:
             return {}
 
+    HUB_NEW_TEXT_SECTIONS = 8   # at most this many sections name a reopened hub's new text (0.35.0)
+
+    def _hub_new_text(self, node, since: str, reads: dict, vs: "SourceSet", cache: dict) -> "list[dict]":
+        """The sections whose text is new to a hub's last attack (0.35.0): `[{source_file, section, title}]`, in
+        source order, at most `HUB_NEW_TEXT_SECTIONS`; empty when there is none, and the hub stays attacked.
+
+        A unit (a paragraph) is new to the attack when an extraction read it first after the attack was settled
+        (`groundplan.attack_settled_at`; `_read_after`, the rule an obsolete claim comes back by): a note added or
+        edited since, once a build has read it. A unit a baseline took is not, and neither is text no build has read
+        yet, which has no time to measure from. It must lie in a usable source, since an attack could fail nothing
+        with it, and a paragraph of it must share `BEARING_WORDS` of the hub's own words (`Projector._claim_words`,
+        the bar a re-examination flag and a new source's wake use): a note that says nothing about the hub never
+        reopens it. ``reads`` is `_read_sections()`; ``cache`` keeps each file's units for one plan.
+
+        Text a build reads for the first time counts as new even when it was in the file before the attack (a
+        section no build had read): such a hub is attacked once more, and that attack marks it again. On the field
+        graph of 2026-12-04 the rule reopens the hub a new note bore on, where two of the note's 287 paragraphs
+        share three of the hub's words, and leaves the other attacked hub closed."""
+        from .groundplan import rank_units, text_forms
+        words = Projector._claim_words(node, "node", {})
+        if not words:
+            return []
+        out: "list[dict]" = []
+        for name in vs.basenames:
+            first = (reads.get(name) or {}).get("first") or {}
+            fresh = self._read_after(first, None, since) if first else set()
+            if not fresh or not self._usable_file(name, vs):
+                continue
+            if name not in cache:
+                cache[name] = [(s, unit_digest(u), u) for s in plan_sections(vs.for_file(name))[1]
+                               for u in section_units(s.text)]
+            rows = [(s, u) for s, d, u in cache[name] if d in fresh]
+            hits = rank_units([text_forms(u) for _, u in rows], words, BEARING_WORDS) if rows else []
+            seen: "set[int]" = set()
+            for _score, i, _matched in sorted(hits, key=lambda h: h[1]):
+                s = rows[i][0]
+                if s.index not in seen:
+                    seen.add(s.index)
+                    out.append({"source_file": name, "section": s.index, "title": s.title or "(whole file)"})
+        return out[:self.HUB_NEW_TEXT_SECTIONS]
+
     def kg_record_attack(self, hub_id: str, question: str, reason: str = "no-span") -> dict:
         """Record an adversarial attack that wrote no counter-edge (0.10.0), so `kg_ground_plan` stops
-        offering the hub until it gains a newer grounded claim, as a counter-edge's mark already does.
+        offering the hub until it gains a newer grounded claim, as a counter-edge's mark already does, or a build
+        reads text that bears on it (0.35.0).
 
         `question` is the falsifying question the attack ended with (the adversarial contract's Output B),
         `reason` its decline tag: `no-span` (a counter is plausible but no span states it) or `vague`. The
@@ -8313,7 +8371,8 @@ def _register(mcp, engine: KGEngine) -> None:
         HYPOTHESIZED node) as compact `{id, kind}` items in batches of `batch_size` (1-20, default 12), one
         batch per kg-grounder, `wave_size` grounders at a time, plus the `hubs` for the adversarial grounder
         (the nodes with the most live claims, leaving out the `attacked_hubs` an earlier pass attacked, with a
-        counter-edge or a `kg_record_attack` record, and nothing grounded since). Order: [diverge] pins, other
+        counter-edge or a `kg_record_attack` record, and nothing grounded since; one comes back marked `new_text`,
+        `{since, sections}`, once a build has read text that bears on it since that attack). Order: [diverge] pins, other
         hypotheses, edges marked weak, the rest. A queued node shares one batch with the queued edges that
         touch it, node first, so one grounder judges a compression and its star. Pass
         the command's `$ARGUMENTS` as `focus` (it keeps the items touching a node it names) and the
@@ -8410,7 +8469,8 @@ def _register(mcp, engine: KGEngine) -> None:
         """Record an adversarial attack on a hub that wrote no counter-edge, because no span in the source
         sets itself against the hub or its claims. `question` is the falsifying question the attack ended
         with; `reason` is `no-span` or `vague`. `kg_ground_plan` then leaves the hub out of `hubs` (it is
-        listed in `attacked_hubs`) until it gains a newer grounded claim, as a counter-edge's mark does.
+        listed in `attacked_hubs`) until it gains a newer grounded claim, as a counter-edge's mark does, or a build
+        reads text that bears on it.
         Also for a `[diverge]` pin attacked from `pin_attacks` (0.25.0) and not refuted, because its passage only
         limits it or refutes a neighbouring claim: `question` then says what the passage does to the idea, and the
         plan leaves the pin out of `pin_attacks` until a newer source is found against it.
