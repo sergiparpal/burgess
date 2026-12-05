@@ -5521,3 +5521,143 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_build_line_hook.py`, 21 tests (the engine's line, the hook run under Node, its
   registration and the texts), all of which fail on main. `tests/test_fix_first_wave_line.py`,
   `tests/test_fix_waves_wait_for_agents.py` and `tests/test_feat_long_section_subsections.py` follow the new wording.
+
+## A section with many subsections is planned at them too (2026-12-05)
+
+- **What it answers:** the user's request to review `/burgess:kg-build --leads` and `/burgess:kg-ground` in the first
+  test project (2026-12-05, 18:18–18:24Z, Windows).
+  - The adversarial grounder noted that `solvers-sat-smt` lacks the weaknesses its section states. The orchestrator
+    offered `--again` of the whole note (39 sections). I advised against it: it re-reads 34 pieces built the day
+    before, and it gives each mid-size section one extractor again.
+  - I measured read-only, with the engine's own cut and span matching:
+    - the note's long §4, planned at its `###` since 0.36.0, holds 2.3 edges per piece;
+    - its «3. Estructuras de representación» (13.4K, 10 `###`) holds 4 edges and «5. Herramientas…» (8.6K, 6) 2;
+    - another note's «1. El proceso, fase a fase» (6.3K, 8) holds 1 edge, and «La forma estándar…» (9.0K, 4 and an
+      intro) 1.
+  - The 0.36.0 entry turned down cutting every section with `###` subsections, whatever its length, because a short
+    list costs one extractor per card for little. It also noted that coverage hides the gap: one quoting claim
+    covers a section.
+  - I offered a study that separates the cut from the rules the field sections were built under, and the user asked
+    for it («Sí, estúdialo»).
+- **The study** (2026-12-05, 19:05:39–19:12:10Z).
+  - Material: a test note with byte copies of those four sections, and a «Fuentes» list the plan skips. Herramientas
+    was copied without the paragraph I had added for 0.36.3's field check.
+  - Arms: the same 0.36.3 tree in two detached worktrees, differing only in `LONG_SECTION_CHARS`.
+    - A kept 20,000, today's cut, so its 4 sections stayed whole.
+    - B used 5,000, which cut them into 29 pieces.
+    - Setup: WSL headless, Claude Code 2.1.316, a Sonnet orchestrator, and the extractors (Sonnet) and grounders (Opus)
+      their frontmatter names. Each arm ran `/burgess:kg-build`, then `/burgess:kg-ground`, in a fresh project, one
+      run per arm. Ten expectations (E1–E10) were declared in a scratch file first.
+  - Results:
+
+    | | A (whole) | B (pieces) |
+    |---|---|---|
+    | extractors | 4 | 29, in 5 waves, each waited for |
+    | claims written | 11 | 39 |
+    | grounded / rejected | 11 / 0 | 38 / 1 |
+    | attack edges grounded | 2 | 12 |
+    | build / ground | $0.80 / $0.73 | $2.28 / $1.80 |
+    | per grounded claim | $0.14 | $0.11 |
+
+    Per section (the field's edges, then A's and B's grounded claims):
+    - Estructuras: 4, 4, 21;
+    - Herramientas: 1, 1, 5;
+    - El proceso: 1, 3, 9;
+    - La forma estándar: 1, 3, 3.
+  - Most of the gap is the cut, not the older rules. In Estructuras, A wrote the field's own four claims. Over the
+    four sections, A added 4 claims to the field's 7, and B 27 more.
+  - The gain came from the three sections that list parallel items: 10 structures gave 5 times as many claims, 6
+    tools 5 times, 8 short phases 3 times. Four subsections of prose gave as many either way.
+  - B's 10 extra attacks are the limits those lists give their items: frames, Bayesian networks, STRIPS/PDDL,
+    generative grammars and LP/MIP.
+  - B's one rejection was a node reused across pieces. The extractor of one phase wrote an LLM agent's remedy onto
+    `descomposicion-de-tareas`, a node written from the HTN subsection.
+  - A had one boundary REJECTED, `span-not-in-named-source`, a misquote.
+  - 8 of B's 29 pieces were recorded as holding no edge, 3 of them phases (E9).
+  - E8 missed in the cheap direction: B's build cost $2.28, against $2.6–3.5 expected.
+  - The user approved the change on 2026-12-05 («Sí, prepáralo»).
+- **Decision:**
+  - `sources._cut_at_subsections` holds both rules. A `##` section is planned at its `###` subsections when it has
+    either:
+    - `LONG_SECTION_CHARS` (20,000) characters or more and two or more `###` subsections (0.36.0);
+    - `MANY_SUBSECTIONS_CHARS` (6,000) or more and `MANY_SUBSECTIONS` (6) or more.
+  - `_long_section_parts` asks it. Everything downstream goes piece by piece as for a long section, with no change of
+    its own: the plan's numbering, `kg_section`, coverage, edgeless records, the read ledger, the twin check, leads
+    and the ground views. The plan's file `note` names both rules, and `long_sections` lists both kinds.
+  - Six, because the one section with four gained nothing, and none with five was measured. 6,000, because «El
+    proceso» (6.3K, eight subsections of 272 to 2,095 characters) gained 3 times while 3 of its 8 pieces held
+    nothing. No shorter section was measured.
+  - `KGEngine._announce` keeps one sentence for a single cut section, without «long». Two or more cut sections share
+    one sentence: it counts their pieces («All of them» when every section to extract is one) and names the first
+    three, each with its pieces to extract. On the study note B's line ran to five sentences, and the first test
+    project's next build cuts six more sections.
+  - A plan with one section to extract, changed since it was built, says «changed since it was built». This is the nit
+    left from 0.36.3's field build, which read «1 of them changed since they were built».
+  - The command, the tools reference and ARCHITECTURE.md name the rule. The extractor's contract does not change: a
+    piece is a piece.
+- **Rejected alternatives:**
+  - *Lower `LONG_SECTION_CHARS` alone*, as B did with 5,000: it also cuts the section of prose that gained nothing,
+    and every short list of two or three `###`, the case 0.36.0 turned down.
+  - *Five subsections:* not measured. In the first test project it adds «Precedentes» (6.7K, 5): 6 more pieces, 4 to
+    extract.
+  - *8,000 characters:* it leaves out «El proceso» (6.3K), which gained 3 times.
+  - *`--again` of the sections:* it reads each whole again, and arm A shows that gives back what the field has.
+  - *A criterion on subsection size, or on items against prose:* not measured. The count of `###` separates the four
+    sections measured.
+- **What the upgrade does to the field projects.** These are the plans on copies, with this engine and with 0.36.3,
+  with no model and the field's wave size of 6.
+  - The first test project: 126 sections → 178.
+    - Six sections are newly cut into 48 pieces (pieces, then pieces to extract):
+      - «1. El proceso, fase a fase»: 8, 7;
+      - «6. Automatizar la transición»: 6, 2;
+      - «Mecanismos por familia»: 11, 8;
+      - «Prevención en el generador frente a comprobadores»: 7, 5;
+      - «3. Estructuras de representación»: 10, 7;
+      - «5. Herramientas e implementaciones de referencia»: 6, 5.
+    - The plan, which offered nothing, now has 34 sections to extract in 6 waves. None of them is a covered piece
+      marked changed.
+    - The «Fuentes» list of «Cómo se desarrolla software…» is cut too, into 11 pieces, all skipped as a reference
+      list (`sections_skipped` 6 → 16).
+  - The notes project and n1: the same plan as on 0.36.3.
+- **Live check:** one headless run of this branch, 2026-12-05 from 19:35:23 to 19:40:48Z.
+  - Setup: as the study's arms (WSL, Claude Code 2.1.316, a Sonnet orchestrator, the models the frontmatter names).
+    This branch's tree, copied, was the `--plugin-dir`, with a fresh project and the same byte copy of the study
+    note. It ran `/burgess:kg-build`, then `/burgess:kg-ground`. What the run should give (E1–E8) was declared in a
+    scratch file first, and all held.
+  - The first plan had 26 sections (E1): 24 pieces of the three lists, «La forma estándar…» whole and «Fuentes»
+    skipped. That left 25 to extract in 5 waves of 6, and `long_sections` named the three.
+  - The stream carried one hook message, the declared line word for word (E2). The orchestrator's first text named
+    the wave alone («Ola 1 de 5 en marcha: secciones 1–6 (3.1 a 3.6).»), and it waited for each wave before the next
+    (E6).
+  - 25 `burgess:kg-extractor` launches wrote 35 claims, all ACCEPTED, with no boundary REJECTED. 6 pieces were
+    recorded as holding no edge, two of them phases (E8). The build cost $2.15 and took 4 min (E7).
+  - Three grounders judged the 35: 34 grounded and 1 rejected `wrong-node`, with a lead (E5). The rejected claim is
+    `e_ontologias__defends-against__necesidad-de-semantica-formal-precisa`: its passage names one of the three needs the
+    target node bundles. No node had three live claims, so no adversarial pass ran. The ground cost $1.76 and took
+    1.5 min (E7).
+  - Grounded claims per section: Estructuras 18, Herramientas 5 and El proceso 9, so 32 in the three cut sections
+    (E3), against B's 35 and A's 8; «La forma estándar…» 2 (E4). 9 attacks were grounded.
+  - Neither run had a permission denial.
+- **Not done:**
+  - Some covered pieces come back once as changed, with their first paragraph shown as new: a piece whose `###`
+    heading has text right under it, of a section read whole before the cut.
+    - The cause: the read record of the whole section joined that heading to the paragraph under it. A heading
+      starts a unit in `buildplan.section_units`, and only a blank line or another unit start ends one. A piece's
+      own heading is not a unit.
+    - None of the field notes has such a piece. All 165 `###` headings of the first test project are followed by a
+      blank line, the notes project's by list items (units of their own), and n1 has none.
+    - Making a heading a unit of its own would change no unit of the 813 field section texts. A record written before
+      that change would still hold the joined unit, so the change alone would not help.
+  - One run per arm on four sections, and no section of five subsections measured.
+  - The line names up to three files in full, as since 0.36.3. That keeps the first test project's line at about 570
+    characters.
+- **Pinned in:** `tests/test_feat_many_subsections.py`, 23 tests. Against main, with the two new constants stubbed, 16
+  fail. The other 7 pin what must not change:
+  - the constants;
+  - a section with fewer than six subsections under 20,000 characters stays whole (three shapes);
+  - a section with six subsections under 6,000 characters stays whole;
+  - a `####` heading is no subsection, and a file planned at `###` is not cut;
+  - two changed sections of three keep their words.
+
+  `tests/test_fix_build_line_hook.py`, `tests/test_feat_long_section_subsections.py` and
+  `tests/test_fix_waves_wait_for_agents.py` follow the new wording.

@@ -123,6 +123,9 @@ mode**, below.)
     file's `long_sections[]` lists each such section: its `title`, its `chars` and `sections`, the first and last
     section numbers its pieces took. One extractor over the field's list of 38 source cards wrote a few claims
     from it and none of the cards' caveats, and the list counted as built once one card was quoted.
+  - So is a `## ` section of 6,000 characters or more whose body holds six or more `### ` subsections (0.37.0), and
+    `long_sections[]` lists it with the long ones. Built whole, four such sections of the field notes gave 11
+    grounded claims; one extractor per subsection gave 38, from lists of structures, tools and phases.
   - A file with no heading at that level is one section holding the whole file.
   - The text before a file's first heading (usually a title and a byline) is not a section.
 - `wave_size`, and `wave_size_from`: `argument`, `option` or `default`.
@@ -134,9 +137,9 @@ mode**, below.)
   of this build passes it as `since` (the progress probe, below), and only those calls list
   `possible_duplicates` (step 4).
 - `announce` (0.36.3), on the first plan of a build with something to extract: one line on what the build builds
-  (the files, how many sections, the waves, the wave size and where it came from, and the pieces of each long
-  section). The plugin's own hook shows it to the user as soon as the plan returns, before you write anything or
-  launch an extractor, so do not repeat it.
+  (the files, how many sections, the waves, the wave size and where it came from, and the pieces of the sections
+  planned at their subsections). The plugin's own hook shows it to the user as soon as the plan returns, before
+  you write anything or launch an extractor, so do not repeat it.
 - `baseline` (0.26.0), once per file: the plan took the current text of the file's built sections as the text
   their extraction read, because nothing recorded it then (a file built before 0.26.0). `sections` counts them.
 - `spans_gone` (0.26.0), when claims quote text these files no longer hold: `grounded` and `unverified` counts,
@@ -144,9 +147,10 @@ mode**, below.)
 - `skipped`, when a file of the folder could not be read as UTF-8 text.
 
 What you are about to build reaches the user without you (`announce`, above): the files, the number of sections,
-the wave size and where it came from, and the pieces to extract of each long section. A long section built whole
-before 0.36.0 is covered piece by piece now, so each piece no claim quotes is extracted as a section never built,
-one extractor each. A section whose `covered` is `true` already has
+the wave size and where it came from, and the pieces to extract of the sections planned at their subsections. A
+section built whole before it was planned at its subsections (0.36.0, 0.37.0) is covered piece by piece now, so
+each piece no claim quotes is extracted as a section never built, one extractor each. A section whose `covered` is
+`true` already has
 span-present edges, from an earlier or interrupted build: skip it, unless it has `changed`. A section with
 `changed` (0.26.0) was extracted before, and its text changed since: `changed.new_units` of its `changed.of`
 paragraphs, list items or table rows hold text no extraction read. Its extractor writes what is new, and nothing

@@ -1,5 +1,80 @@
 # Changelog
 
+## 0.37.0 — 2026-12-05
+
+A mid-size section of your notes that lists many items under `###` headings, such as a catalog of structures or of
+tools, is now built item by item, one extractor each, as a long section has been since 0.36.0. Built whole, such a
+section gave a few claims from a few of its items. Your next build extracts, once, the items of such sections that no
+claim quotes yet, so it launches more extractors than before: 34 in the first test project.
+
+### Changed
+
+- **A section with many subsections is planned at them.**
+  - Since 0.36.0 a `##` section of 20,000 characters or more with two or more `###` subsections is built one extractor
+    per subsection. A shorter one still went whole to one extractor. In the field, the shorter ones that list many
+    items held few claims: «3. Estructuras de representación» (13.4K characters, 10 structures) held 4, «5.
+    Herramientas…» (8.6K, 6 tools) 2, and «1. El proceso, fase a fase» (6.3K, 8 phases) 1. The 34 pieces of the same
+    note's long §4 hold 2.3 each.
+  - Measured on byte copies of four such sections, each arm with a build and a `/burgess:kg-ground`, one run each.
+    Built whole with today's extractor, they gave 11 grounded claims, where the field holds 7 edges from them. Built
+    one extractor per subsection, they gave 38, with 1 rejected of 39, and 12 attacks against 2. So most of the gap
+    is the cut: today's extractor on the whole sections added 4 claims to the field's 7, and the cut 27 more.
+  - Per section, whole and cut:
+    - the 10 structures gave 4 and 21 grounded claims;
+    - the 6 tools gave 1 and 5;
+    - the 8 phases gave 3 and 9;
+    - a section of four subsections of prose gave 3 and 3.
+
+    The cut pays where a section lists parallel items.
+  - Now a `##` section of 6,000 characters or more whose body holds six or more `###` subsections is planned at them
+    too, titled «section › subsection». The plan lists it in `long_sections` with the long ones. Under 20,000
+    characters a section with fewer subsections stays whole: the one with four gained nothing, and none with five
+    was measured.
+  - For the four sections, the cut cost $4.08 against $1.53 (build and ground), and $0.11 per grounded claim against
+    $0.14.
+- **The build line counts the cut sections in one sentence.** The line the plugin shows when a build starts (0.36.3)
+  gave each section built piece by piece a sentence of its own, with its file's name. Two or more now share one
+  sentence, which counts their pieces and names the first three. For the first test project's next build: «… 34
+  sections to extract, in 6 waves of 6 (wave size from the extract_wave_size option). All of them are pieces of 6
+  sections built piece by piece, one extractor each: «1. El proceso, fase a fase» (7), «6. Automatizar la
+  transición» (2), «Mecanismos por familia» (8) and 3 more.» A plan with one section to extract, changed since it was
+  built, now reads «1 section to extract (changed since it was built)», no longer «(1 of them changed since they
+  were built)».
+- **Checked live**, headless (WSL, Claude Code 2.1.316, Sonnet orchestrator, as in the study), with what the run
+  should give declared beforehand: this version's build and `/burgess:kg-ground` on the study's copy of the four
+  sections.
+  - The plan cut the three lists into 24 pieces and left the section of prose whole: 25 sections to extract in 5
+    waves.
+  - The plugin showed one line as soon as the plan returned: «Burgess is building estudio.md: 25 sections to
+    extract, in 5 waves of 6 (the default wave size). 24 of them are pieces of 3 sections built piece by piece, one
+    extractor each: «3. Estructuras de representación» (10), «5. Herramientas e implementaciones de referencia» (6)
+    and «1. El proceso, fase a fase» (8).» The orchestrator did not repeat it, and it waited for each wave.
+  - 25 extractors wrote 35 claims, all accepted, and 6 pieces were recorded as holding no edge. The ground grounded 34
+    and rejected 1, a claim whose target node bundles three needs where its passage names one; the grounder gave a
+    lead.
+  - The three cut sections gave 32 grounded claims, against 35 in the study's cut arm and 8 built whole. The section
+    of prose gave 2.
+  - Build $2.15, ground $1.76, no permission denial.
+
+### Not changed
+
+- A section under 6,000 characters, or under 20,000 with fewer than six `###` subsections, is planned as before, and
+  so is a long one.
+- A `###` subsection is never cut further, and a `####` heading never counts as a subsection.
+- What a claim, a span or a verdict is: a piece is a section like any other.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+- In a project with such sections built before, the next `/burgess:kg-build` extracts, once, the subsections no claim
+  quotes yet, one extractor each. On copies of the field projects (the plan alone, no model):
+  - the first test project goes from nothing to extract to 34 pieces of 6 sections, in 6 waves;
+  - the notes project and n1 plan as on 0.36.3.
+
+  The «Fuentes» list of «Cómo se desarrolla software…» is now cut into 11 pieces as well, all left out as a reference
+  list, as for a long one.
+
 ## 0.36.3 — 2026-12-05
 
 A build now tells you what it is building as soon as its plan is ready, before any extractor starts. The plugin

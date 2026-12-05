@@ -54,7 +54,8 @@ from .buildplan import (WRITTEN_LIMIT, edgeless_records, parse_arguments, read_r
                         related_nodes, resolve_subset, section_digest, section_units, twin_names, unit_digest,
                         vocabulary_digest)
 from .scrub import Scrubber, placeholders_in
-from .sources import LONG_SECTION_CHARS, SourceSet, plan_sections, split_sections
+from .sources import (LONG_SECTION_CHARS, MANY_SUBSECTIONS, MANY_SUBSECTIONS_CHARS, SourceSet, plan_sections,
+                      split_sections)
 from .evidence import (CITATION_MARK, COUNTER_RELATIONS, NOTES_NONE, OWN, REFUTED_BY_MARK, VETO_HINTS as _VETO_HINTS,
                        EvidenceRegistry, Policy, evidence_dir, failed_veto, label as evidence_label,
                        level_unusable, load_policy, load_registry, note_label, registry_signature,
@@ -3431,6 +3432,13 @@ class KGEngine:
         many. A section built whole before is covered piece by piece now: a piece no claim quotes is offered as a
         section never built.
 
+        **So is a section with many subsections (0.37.0).** A `##` section of ``MANY_SUBSECTIONS_CHARS`` characters or
+        more whose body holds ``MANY_SUBSECTIONS`` `###` subsections or more is planned at them too, and listed in
+        ``long_sections`` with the long ones (``sources._cut_at_subsections``). On copies of four mid-size sections of
+        the field notes, built whole they gave 11 grounded claims (the field holds 7 edges from them), and one
+        extractor per subsection gave 38; three of the four list parallel items (structures, tools, phases), and the
+        fourth, four subsections of prose, gave as many either way.
+
         **A covered section whose text changed (0.26.0).** Through 0.25.2 a covered section was never extracted
         again, so a claim added to it after its build never reached the graph (end-to-end run of 2026-11-25).
         Each extraction now leaves a record of the units it read (``_record_reads``, ``canon.READ_SECTIONS``),
@@ -3562,11 +3570,13 @@ class KGEngine:
                 entry["note"] = "no heading to split at: the whole file is one section"
             long_sections = self._long_sections(secs)
             if long_sections:
-                # 0.36.0: a long ## section is planned at its ### subsections, one extractor each
+                # 0.36.0: a long ## section is planned at its ### subsections, one extractor each; 0.37.0: and so
+                # is a shorter one with many of them
                 entry["long_sections"] = long_sections
-                entry["note"] = (f"a ## section of {LONG_SECTION_CHARS:,} characters or more with ### subsections is "
-                                 "planned at those subsections, one extractor each: their titles read «section › "
-                                 "subsection»")
+                entry["note"] = (f"a ## section of {LONG_SECTION_CHARS:,} characters or more with two or more ### "
+                                 f"subsections, or of {MANY_SUBSECTIONS_CHARS:,} or more with {MANY_SUBSECTIONS} or "
+                                 "more, is planned at those subsections, one extractor each: their titles read "
+                                 "«section › subsection»")
             files.append(entry)
         plan = {**out, "ok": True, "files": files, "sections_total": total,
                 "sections_uncovered": uncovered, "sections_edgeless": edgeless,
@@ -3613,7 +3623,14 @@ class KGEngine:
         was building only in its report. A line asked for before the wave's calls stayed in the model's thinking in
         four of four headless checks (0.36.3's first draft, discarded). So the line is code now: the files with
         sections to extract, how many, the waves and the wave size and where it came from, and the pieces to extract
-        of each long section; under ``--leads``, the leads and their sections."""
+        of the sections planned at their subsections; under ``--leads``, the leads and their sections.
+
+        **Several cut sections share one sentence (0.37.0).** Through 0.36.3 each section planned at its subsections
+        had a sentence of its own, with its file's name: four of them made the study's line five sentences long, and
+        the first test project's next build on 0.37.0 cuts six more. One such section keeps its sentence; two or more
+        share one that counts their pieces and names the first three, each with its pieces to extract. A plan with
+        one section to extract, changed since it was built, says so in those words (through 0.36.3, «1 of them
+        changed since they were built»)."""
         waves = plan.get("waves") or 0
         if not plan.get("ok") or waves <= 0:
             return None
@@ -3639,16 +3656,31 @@ class KGEngine:
             head = f"Burgess is reading {where} again (--again): {n(count, 'section')} to extract"
         else:
             head = f"Burgess is building {where}: {n(count, 'section')} to extract"
-            if plan.get("sections_changed"):
-                head += f" ({plan['sections_changed']} of them changed since they were built)"
+            changed = plan.get("sections_changed") or 0
+            if changed:
+                head += (" (changed since it was built)" if count == 1
+                         else " (all of them changed since they were built)" if changed == count
+                         else " (1 of them changed since it was built)" if changed == 1
+                         else f" ({changed} of them changed since they were built)")
         parts = [f"{head}, {size}."]
+        cut = []                                    # (title, file, pieces to extract) of each section cut at its ###
         for entry, rows in todo:
             for long in entry.get("long_sections") or []:
                 first, last = long["sections"]
                 pieces = sum(1 for r in rows if first <= r["section"] <= last)
                 if pieces:
-                    parts.append(f"The long section «{long['title']}» of {entry['file']} is built piece by piece: "
-                                 f"{n(pieces, 'piece')} to extract, one extractor each.")
+                    cut.append((long["title"], entry["file"], pieces))
+        if len(cut) == 1:
+            title, file, pieces = cut[0]
+            parts.append(f"The section «{title}» of {file} is built piece by piece: {n(pieces, 'piece')} to extract, "
+                         "one extractor each.")
+        elif cut:
+            named = [f"«{title}» ({pieces})" for title, _file, pieces in cut[:3]]
+            more = len(cut) - len(named)
+            listed = (", ".join(named) + f" and {more} more") if more else (", ".join(named[:-1]) + " and " + named[-1])
+            total = sum(c[2] for c in cut)
+            parts.append(f"{'All' if total == count else total} of them are pieces of {len(cut)} sections built "
+                         f"piece by piece, one extractor each: {listed}.")
         return " ".join(parts)
 
     @staticmethod
@@ -3708,8 +3740,9 @@ class KGEngine:
         writes a rejected claim's leads, not the section, so it never stands behind a record.
 
         **A piece of a long section (0.36.0).** A `##` section of ``LONG_SECTION_CHARS`` characters or more whose body
-        holds two or more `###` subsections is planned at those subsections (``sources.plan_sections``). Each piece
-        comes with ``parent``, the long section's title, and a subsection's ``heading_level`` is 3.
+        holds two or more `###` subsections is planned at those subsections (``sources.plan_sections``), and since
+        0.37.0 so is one of ``MANY_SUBSECTIONS_CHARS`` or more holding ``MANY_SUBSECTIONS`` or more. Each piece comes
+        with ``parent``, the cut section's title, and a subsection's ``heading_level`` is 3.
 
         ``construction`` and ``source`` (0.19.0, together, as on the kg_write calls that build it) serve a
         section of `/kg-perturb`'s second construction instead: see ``_construction_section``.
@@ -8501,9 +8534,10 @@ def _register(mcp, engine: KGEngine) -> None:
         a file's covered sections, built before such records existed, as the text their extraction read.
         `spans_gone` counts the claims whose span no longer verifies against these files (a sentence deleted
         or rewritten after they were written), `grounded` ones by id; the next /burgess:kg-ground judges them
-        again. A `##` section of 20,000 characters or more with two or more `###` subsections is planned at those
-        subsections, one section and one extractor each, titled «section › subsection»: the file's
-        `long_sections` lists each such section with the first and last section numbers its pieces took.
+        again. A `##` section of 20,000 characters or more with two or more `###` subsections, or of 6,000 or more
+        with six or more, is planned at those subsections, one section and one extractor each, titled «section ›
+        subsection»: the file's `long_sections` lists each such section with the first and last section numbers its
+        pieces took.
         `ok: false` means do not build; `error`/`problems` say why. With `--leads` first on the line, the
         plan is `mode: "leads"`: `leads[]`, the sections holding the leads rejected claims carry, one
         extractor per section. Every plan carries `planned_at`: keep the first plan's and pass it as `since`
@@ -8801,9 +8835,10 @@ def _register(mcp, engine: KGEngine) -> None:
         with `again=true` (for `/burgess:kg-build --again`), `changed` says `whole: true` instead of `new`: the
         new text is `text` itself, not sent twice. A section with no edge written from it (one recorded as
         holding none, which `--again` brings back) gets no `changed`: extract it whole.
-        A piece of a long `##` section, which the plan cuts at its `###` subsections, adds `parent`, that
-        section's title; extract from the piece alone, as from any section. An answer too long to show inline
-        is saved to a file by Claude Code: Read that file whole (allow_large if Read asks), never the preview.
+        A piece of a `##` section the plan cuts at its `###` subsections (a long one, or one with many
+        subsections) adds `parent`, that section's title; extract from the piece alone, as from any section.
+        An answer too long to show inline is saved to a file by Claude Code: Read that file whole (allow_large
+        if Read asks), never the preview.
         `construction` + `source` (for /burgess:kg-perturb, the same two values as on every kg_write of that
         second construction) serve section `section` of that construction's source document instead
         (`source_file` is its basename), cut and scrubbed by the construction so its kg_write restores the

@@ -120,7 +120,8 @@ def test_the_first_wave_line_says_what_the_build_builds():
     assert "opens with the line on what you are about to build" not in step
     plan = _flat(BUILD.split("### 1. Launch", 1)[0])
     assert "What you are about to build reaches the user without you (`announce`, above): the files, the number " \
-           "of sections, the wave size and where it came from, and the pieces to extract of each long section." in plan
+           "of sections, the wave size and where it came from, and the pieces to extract of the sections planned at " \
+           "their subsections." in plan
 
 
 def test_the_build_states_the_field_case():

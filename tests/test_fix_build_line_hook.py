@@ -102,8 +102,8 @@ def test_the_line_says_again_changed_long_sections_and_many_files():
                        "sections": [_row(1)] + [_row(i) for i in (2, 3, 4)] + [_row(5, covered=True),
                                                                                _row(6, edgeless={"at": "t"})]}]}
     assert KGEngine._announce(long) == (
-        "Burgess is building m.md: 4 sections to extract, in 1 wave of 6 (the default wave size). The long section "
-        "«4. Algoritmos» of m.md is built piece by piece: 3 pieces to extract, one extractor each.")
+        "Burgess is building m.md: 4 sections to extract, in 1 wave of 6 (the default wave size). The section "
+        "«4. Algoritmos» of m.md is built piece by piece: 3 pieces to extract, one extractor each.")   # 0.37.0: no «long»
     many = {"ok": True, "sections_uncovered": 5, "sections_changed": 0, "waves": 1, "wave_size": 6,
             "wave_size_from": "option",
             "files": [{"file": f"{c}.md", "sections": [_row(1)]} for c in "abcd"]

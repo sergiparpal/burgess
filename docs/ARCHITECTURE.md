@@ -39,7 +39,7 @@ verdict path.
 | `envconfig.py` | Stdlib-only leaf: env-value cleaning + project/data/source/pack resolution rules |
 | `atomicio.py` | Stdlib-only leaf: crash-safe atomic writes (temp + fsync + replace) |
 | `graphio.py` | Version-robust NetworkX node-link (de)serialization for `graph.json` |
-| `sources.py` | `SourceSet`: resolve a file/dir/glob of `.md`/`.txt` into ordered `{basename → text}`, source-aware span verification, `##` section splitting, and the sections a build plans (`plan_sections`: a file whose only `##` is its title at its `###` subsections, and since 0.36.0 a `##` section of `LONG_SECTION_CHARS` or more with two or more `###` subsections at those subsections, titled «section › subsection» with `parent`) |
+| `sources.py` | `SourceSet`: resolve a file/dir/glob of `.md`/`.txt` into ordered `{basename → text}`, source-aware span verification, `##` section splitting, and the sections a build plans (`plan_sections`: a file whose only `##` is its title at its `###` subsections, and since 0.36.0 a `##` section of `LONG_SECTION_CHARS` or more with two or more `###` subsections at those subsections, titled «section › subsection» with `parent`, and since 0.37.0 one of `MANY_SUBSECTIONS_CHARS` or more with `MANY_SUBSECTIONS` or more too, `_cut_at_subsections`) |
 | `evidence.py` | Sources and levels (0.21.0, 0.22.0): the level/role/marks vocabulary, the engine's own fetch and fixed HTML→text rule, the `evidence/` registry with its integrity check, the project `Policy` (required level, the notes' levels, building from notes), the `support:` segment, and the level veto on `failed` |
 | `scrub.py` | Egress PII/secret scrubbing (§1.9) with consistent placeholders |
 | `pack.py` | Domain-pack contract/loader/coverage |
@@ -525,8 +525,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   status + section coverage, where a span counts toward the file its edge's `source_file` names, as
   span verification does, and so does each `also stated:` passage an edge written again keeps beside its
   first one (0.23.1), + the engine-resolved `source`), `kg_build_plan` (the `/burgess:kg-build` plan:
-  files, sections at each file's heading level, a long `##` section at its `###` subsections (0.36.0, listed in
-  `long_sections`), per-section coverage, the sections an extraction
+  files, sections at each file's heading level, a long `##` section at its `###` subsections (0.36.0), and one
+  with many of them (0.37.0), both listed in `long_sections`, per-section coverage, the sections an extraction
   recorded as holding no edge while their text and the pack's types are unchanged, the sections it leaves
   out (0.23.1: a reference list, a publisher's back matter, an empty section; `--all` plans them), the
   covered sections whose text changed since their extraction (0.26.0: `changed`, any paragraph, list item
@@ -541,7 +541,7 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   for the user to merge or keep apart; 0.36.3: a first plan with something to extract carries `announce`,
   the line on what the build builds that the plugin's `build-line.mjs` hook shows the user, §8), `kg_section`
   (one planned section, cut and egress-scrubbed for the extractor that asks for it, with `parent` on a piece of a
-  long section (0.36.0), with the canon
+  section cut at its subsections (0.36.0, 0.37.0), with the canon
   nodes the section names, so the extractor can reuse their ids, on request its pending leads
   with their spans, and for a changed section the units no extraction read and the claims already written
   from it, or, 0.34.1, `whole` in place of those units when every one is new, as under `--again`, so the
@@ -802,9 +802,9 @@ divergence templates ship as pack fragments under `pack/domains/`.
   (the next wave, a progress probe, Stage 2, an agreement or a judge score) waits until each of them has returned:
   its call's result, or, when Claude Code runs it in the background, its completion notice (0.36.1).
 - **Subagents** (8): `kg-extractor` (one per planned section, whose text it fetches with
-  `kg_section`, a piece of a long section included (0.36.0); emits `kg_write` payloads, and records a section it
-  wrote no edge from with `kg_record_edgeless_section`; an answer Claude Code saved to a file for its size it reads
-  whole, with `allow_large` when `Read` asks),
+  `kg_section`, a piece of a cut section included (0.36.0, 0.37.0); emits `kg_write` payloads, and records a
+  section it wrote no edge from with `kg_record_edgeless_section`; an answer Claude Code saved to a file for its
+  size it reads whole, with `allow_large` when `Read` asks),
   `kg-grounder` (verdicts on the merits), `kg-adversarial-grounder` (tries to falsify survivors;
   counter-edges typed `attacked_by`, `confounded_by` or `collapses_into`, plus `failed` verdicts),
   `kg-generator` (phrases structural candidates — language only, never structure),
@@ -844,9 +844,10 @@ divergence templates ship as pack fragments under `pack/domains/`.
   matcher, 5 s cap) tells the user what a build is building as soon as its first plan returns, before
   the orchestrator writes anything or launches an extractor. The engine writes the line
   (`KGEngine._announce`, the plan's `announce`: the files, the sections to extract, the waves, the wave
-  size and where it came from, the pieces of each long section; for `--leads`, the leads and their
-  sections). The hook only passes it on, as its `systemMessage`, which Claude Code shows the user and not
-  the model. It is pure Node with no engine call, reads the tool result as content blocks (what Claude
+  size and where it came from, the pieces of the sections planned at their subsections, in one sentence
+  for two or more (0.37.0); for `--leads`, the leads and their sections). The hook only passes it on,
+  as its `systemMessage`, which Claude Code shows the user and not the model. It is pure Node with no
+  engine call, reads the tool result as content blocks (what Claude
   Code 2.1.337 hands a hook), a string or an object, stays silent on anything else and never blocks
   the tool. A progress probe (`since`) carries no `announce`. Through 0.36.2 the orchestrator wrote that
   line itself. In an interactive session each extractor starts as soon as its call is written, so
