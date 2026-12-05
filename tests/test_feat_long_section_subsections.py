@@ -279,7 +279,8 @@ def test_the_extractor_reads_a_piece_as_a_section_and_a_saved_answer_whole():
 
 def test_the_build_command_and_the_tools_reference_name_the_long_sections():
     assert "`long_sections[]`" in CMD and "20,000 characters or more" in CMD
-    assert "When a file has `long_sections`, name them" in CMD
+    # 0.36.3: the plan's `announce` names them, and the plugin shows it (test_fix_build_line_hook.py)
+    assert "the pieces to extract of each long section" in CMD
     assert "`long_sections[]`" in TOOLS and "`parent` (0.36.0)" in TOOLS
 
 

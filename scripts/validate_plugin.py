@@ -62,10 +62,11 @@ REQUIRED_FILES = ("skills/burgess/SKILL.md",
                   "scripts/kg_engine/server.py", "pack/pack.yaml",
                   # cross-platform install system: SessionStart dispatcher + OS launchers,
                   # the self-provisioning bootstrap, the Node MCP launcher, and the
-                  # PreToolUse precontext launcher (all referenced by .mcp.json/hooks.json).
+                  # PreToolUse precontext launcher, and the PostToolUse hook that shows a build's line (0.36.3)
+                  # (all referenced by .mcp.json/hooks.json).
                   "scripts/bootstrap.py", "scripts/launch_server.mjs",
                   "hooks/provision.mjs", "hooks/provision.sh", "hooks/provision.ps1",
-                  "hooks/precontext.mjs", "hooks/precontext.py",
+                  "hooks/precontext.mjs", "hooks/precontext.py", "hooks/build-line.mjs",
                   # semantic canon merge driver (R5): the engine module, its Node launcher, and the
                   # .gitattributes that routes canon/*.md through it.
                   "scripts/kg_engine/canonmerge.py", "scripts/canon_merge_driver.mjs",
@@ -121,12 +122,13 @@ def _check_hooks(errors: list[str]) -> None:
     if hooks is None:
         return
     # structural check, not just JSON-validity (review-nit): the runtime expects a "hooks" object
-    # carrying the SessionStart (provision) and PreToolUse (precontext) events as non-empty arrays.
+    # carrying the SessionStart (provision), PreToolUse (precontext) and PostToolUse (a build's line, 0.36.3)
+    # events as non-empty arrays.
     h = hooks.get("hooks")
     if not isinstance(h, dict):
         errors.append("hooks.json: top-level 'hooks' object missing")
     else:
-        for evt in ("SessionStart", "PreToolUse"):
+        for evt in ("SessionStart", "PreToolUse", "PostToolUse"):
             if not isinstance(h.get(evt), list) or not h.get(evt):
                 errors.append(f"hooks.json: missing/empty '{evt}' hook array")
 

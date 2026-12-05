@@ -133,21 +133,25 @@ mode**, below.)
 - `planned_at` (0.30.0), the time of this plan. Keep the first plan's as it came: every later `kg_build_plan` call
   of this build passes it as `since` (the progress probe, below), and only those calls list
   `possible_duplicates` (step 4).
+- `announce` (0.36.3), on the first plan of a build with something to extract: one line on what the build builds
+  (the files, how many sections, the waves, the wave size and where it came from, and the pieces of each long
+  section). The plugin's own hook shows it to the user as soon as the plan returns, before you write anything or
+  launch an extractor, so do not repeat it.
 - `baseline` (0.26.0), once per file: the plan took the current text of the file's built sections as the text
   their extraction read, because nothing recorded it then (a file built before 0.26.0). `sections` counts them.
 - `spans_gone` (0.26.0), when claims quote text these files no longer hold: `grounded` and `unverified` counts,
   and `grounded_ids`.
 - `skipped`, when a file of the folder could not be read as UTF-8 text.
 
-Tell the user in a line or two what you are about to build, in the line that ends the first wave's message (step
-1): the files, the number of sections, and the wave size and where it came from. When a file has `long_sections`,
-name them, and say how many of their pieces are to extract: a long section built whole before 0.36.0 is covered
-piece by piece now, so each piece no claim quotes is extracted as a section never built, one extractor each. A section whose `covered` is `true` already has
+What you are about to build reaches the user without you (`announce`, above): the files, the number of sections,
+the wave size and where it came from, and the pieces to extract of each long section. A long section built whole
+before 0.36.0 is covered piece by piece now, so each piece no claim quotes is extracted as a section never built,
+one extractor each. A section whose `covered` is `true` already has
 span-present edges, from an earlier or interrupted build: skip it, unless it has `changed`. A section with
 `changed` (0.26.0) was extracted before, and its text changed since: `changed.new_units` of its `changed.of`
 paragraphs, list items or table rows hold text no extraction read. Its extractor writes what is new, and nothing
 it already wrote.
-Under `--again`, `changed.again` is true and the whole section is read again. Say how many sections changed. A
+Under `--again`, `changed.again` is true and the whole section is read again. A
 section with `edgeless` (0.14.0) was extracted before, and its
 extractor wrote no edge from it and recorded that (`edgeless.note` says why). Its text and the pack's types
 are the ones that extraction read, so a new one would read the same text: skip it too, and say how many the
@@ -243,11 +247,8 @@ summary, in a message of its own or attached while you work. An extractor has re
 the call's own result, or its first notice (a later notice of the same agent adds nothing). So:
 
 - Once a wave's calls are made, end your message with one line naming the wave (which of how many, and its
-  sections), and call nothing else. The first wave's line also says what you are building, as the plan's line
-  above asks: the files, the number of sections, the wave size and where it came from, and any long sections.
-- That first line comes first even when notices have come back by then (0.36.2). Say what you are building, then
-  answer the notices. In an interactive session each extractor starts as soon as its call is written, so the first
-  ones often report before you write the line.
+  sections), and call nothing else. What the build is building the user has already seen, in the plan's
+  `announce` (0.36.3): do not repeat it.
 - Each notice wakes you. Answer it in a line at most, and launch nothing until every extractor of the wave has
   returned. Then probe (below) and launch the next wave.
 - Never put a later section in the place of an extractor that has returned while the rest of its wave runs. The
@@ -257,9 +258,14 @@ the call's own result, or its first notice (a later notice of the same agent add
 In the field builds of 2026-12-03 and 2026-12-04 (Claude Code 2.1.332 and 2.1.336) the orchestrator launched later
 sections as extractors reported, never waiting for a wave, and gave no line on what it was building. Its report
 then said the sections ran in waves of 6. On 2.1.330 the same text waited for each wave. A line asked for before
-the first calls was skipped in one of two checks; the line that ends a wave's message never was. In the first
-field build on 0.36.1 five of the first wave's six had reported before that line. The line then gave way to «Cinco
-de seis extractores de la primera ola han vuelto», and the build said what it was building only in its report.
+the first calls was skipped in one of two checks; in those checks the line that ends a wave's message never was.
+In the first field build on 0.36.1 five of the first wave's six had reported before that line. The line then gave
+way to «Cinco de seis extractores de la primera ola han vuelto», and the build said what it was building only in
+its report. 0.36.2 asked for that line first even then, and in the first field build on 0.36.2 (an `--again` of
+nine short sections) it gave way again, to «§1 sin nada nuevo (registrada); §2 y §3 escribieron 2 aristas cada
+una». A line asked for before the wave's calls stayed in the thinking in four headless checks. So since 0.36.3 the
+plugin says it itself: its hook shows the first plan's `announce` as soon as the plan returns, before any
+extractor starts.
 
 Exact Task invocation (one per section — repeat across the wave, with each section's file, number and title):
 
@@ -423,9 +429,8 @@ the next `/burgess:kg-ground` judges it like any other.
      has to judge the claim again against the changed source before its lead can be written;
    - `planned_at` (0.30.0): keep it, as for a build, and pass it as `since` on the progress probe.
 
-   `leads_total` 0 → report "no pending leads" and stop. Otherwise tell the user in a line how many leads, in
-   how many sections, at what wave size: the first wave's line, which comes first even when notices have come
-   back by then, as in a build.
+   `leads_total` 0 → report "no pending leads" and stop. Otherwise the plan's `announce` tells the user how many
+   leads, in how many sections, at what wave size, as in a build (0.36.3): do not repeat it.
 2. **Launch one extractor per section,** `wave_size` launches in a single message, as for a build, and wait for
    each wave: launch nothing more until every extractor of it has returned, its result or its completion notice
    (step 1's «A launch is not a return»). Give each one its section and its leads' ids, and nothing else: it

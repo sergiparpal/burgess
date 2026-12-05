@@ -3502,7 +3502,11 @@ class KGEngine:
             names = [p.name for p in declared if p.name in texts]
             skipped = [p.name for p in declared if p.name not in texts]
         if args.leads:
-            return self._scrub_egress(self._with_twins(self._leads_plan(out, names, texts, wave), since))
+            plan = self._leads_plan(out, names, texts, wave)
+            announce = None if since else self._announce(plan)    # 0.36.3: hooks/build-line.mjs shows it
+            if announce:
+                plan["announce"] = announce
+            return self._scrub_egress(self._with_twins(plan, since))
         edges = [e for n in self.canon.all_nodes() for e in n.edges]
         named, anywhere = self._span_groups(edges, texts)
         records, vocabulary = self._edgeless_sections(), vocabulary_digest(self.pack)
@@ -3587,7 +3591,65 @@ class KGEngine:
         if skipped:
             plan["skipped"] = skipped
             plan["note"] = "skipped files could not be read as UTF-8 text"
+        announce = None if since else self._announce(plan)        # 0.36.3: hooks/build-line.mjs shows it
+        if announce:
+            plan["announce"] = announce
         return self._scrub_egress(self._with_twins(plan, since))
+
+    _WAVE_SIZE_FROM = {"argument": "wave size from the command line",
+                       "option": "wave size from the extract_wave_size option",
+                       "default": "the default wave size"}
+
+    @classmethod
+    def _announce(cls, plan: dict) -> "str | None":
+        """``announce`` (0.36.3): one line on what the build builds, carried by the first plan of a build that has
+        something to extract (a plan given ``since`` is a progress probe, and carries none). The plugin's PostToolUse
+        hook on ``kg_build_plan`` (``hooks/build-line.mjs``) shows it to the user as the hook's ``systemMessage`` as
+        soon as the plan returns, before the orchestrator writes anything or launches an extractor.
+
+        Through 0.36.2 the orchestrator said it, in the line that ended the first wave's message. In an interactive
+        session each extractor starts as soon as its call is written, and in the first field builds on 0.36.1 and
+        0.36.2 the first ones had reported before that line: the orchestrator answered their notices and said what it
+        was building only in its report. A line asked for before the wave's calls stayed in the model's thinking in
+        four of four headless checks (0.36.3's first draft, discarded). So the line is code now: the files with
+        sections to extract, how many, the waves and the wave size and where it came from, and the pieces to extract
+        of each long section; under ``--leads``, the leads and their sections."""
+        waves = plan.get("waves") or 0
+        if not plan.get("ok") or waves <= 0:
+            return None
+
+        def n(k: int, word: str) -> str:
+            return f"{k} {word}" + ("" if k == 1 else "s")
+
+        origin = cls._WAVE_SIZE_FROM.get(plan.get("wave_size_from"), "wave size")
+        size = f"in {n(waves, 'wave')} of {plan.get('wave_size')} ({origin})"
+        if plan.get("mode") == "leads":
+            return (f"Burgess is writing {n(plan.get('leads_total') or 0, 'lead')} in "
+                    f"{n(len(plan.get('leads') or []), 'section')}, {size}.")
+        todo = []
+        for entry in plan.get("files") or []:
+            rows = [r for r in entry.get("sections") or []
+                    if "changed" in r or not (r.get("covered") or "edgeless" in r or "skipped" in r)]
+            if rows:
+                todo.append((entry, rows))
+        names = [entry["file"] for entry, _ in todo]
+        where = ", ".join(names) if len(names) <= 3 else f"{len(names)} files"
+        count = (plan.get("sections_uncovered") or 0) + (plan.get("sections_changed") or 0)
+        if plan.get("again") and plan.get("sections_changed"):
+            head = f"Burgess is reading {where} again (--again): {n(count, 'section')} to extract"
+        else:
+            head = f"Burgess is building {where}: {n(count, 'section')} to extract"
+            if plan.get("sections_changed"):
+                head += f" ({plan['sections_changed']} of them changed since they were built)"
+        parts = [f"{head}, {size}."]
+        for entry, rows in todo:
+            for long in entry.get("long_sections") or []:
+                first, last = long["sections"]
+                pieces = sum(1 for r in rows if first <= r["section"] <= last)
+                if pieces:
+                    parts.append(f"The long section «{long['title']}» of {entry['file']} is built piece by piece: "
+                                 f"{n(pieces, 'piece')} to extract, one extractor each.")
+        return " ".join(parts)
 
     @staticmethod
     def _long_sections(secs) -> "list[dict]":
@@ -8448,8 +8510,9 @@ def _register(mcp, engine: KGEngine) -> None:
         on every later plan of the same build, which then lists `possible_duplicates`, pairs of nodes two
         extractors of one wave wrote under near-identical names, neither able to see the other's (`first`,
         written first, and `second`, each with label, type, the start of its body and its edge count) for the
-        user to merge or keep apart. Projection-free; it writes nothing but a file's baseline in the ledger of
-        sections read."""
+        user to merge or keep apart. A first plan (no `since`) with something to extract carries `announce`, one
+        line on what the build builds, which the plugin itself shows the user as soon as the plan returns: do not
+        repeat it. Projection-free; it writes nothing but a file's baseline in the ledger of sections read."""
         return engine.kg_build_plan(arguments, configured_wave_size, since or None)
 
     @mcp.tool()

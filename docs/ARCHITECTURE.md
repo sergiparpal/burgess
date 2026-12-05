@@ -538,7 +538,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   `--leads`, the sections holding the leads rejected claims carry; 0.30.0: every plan carries
   `planned_at`, and one given the build's first as `since` lists `possible_duplicates`, the pairs of
   nodes two extractors of one wave wrote under near-identical names, neither able to see the other's,
-  for the user to merge or keep apart), `kg_section`
+  for the user to merge or keep apart; 0.36.3: a first plan with something to extract carries `announce`,
+  the line on what the build builds that the plugin's `build-line.mjs` hook shows the user, §8), `kg_section`
   (one planned section, cut and egress-scrubbed for the extractor that asks for it, with `parent` on a piece of a
   long section (0.36.0), with the canon
   nodes the section names, so the extractor can reuse their ids, on request its pending leads
@@ -839,6 +840,18 @@ divergence templates ship as pack fragments under `pack/domains/`.
   which must work blind; it recognises them by the `agent_type` Claude Code puts in a subagent's hook
   input. And it stays silent for any Read, Grep or Glob of the project's `.kg/`, where Burgess keeps
   its working files.
+- **Build line** (0.36.3): `hooks/build-line.mjs` (PostToolUse on `kg_build_plan` alone, an exact
+  matcher, 5 s cap) tells the user what a build is building as soon as its first plan returns, before
+  the orchestrator writes anything or launches an extractor. The engine writes the line
+  (`KGEngine._announce`, the plan's `announce`: the files, the sections to extract, the waves, the wave
+  size and where it came from, the pieces of each long section; for `--leads`, the leads and their
+  sections). The hook only passes it on, as its `systemMessage`, which Claude Code shows the user and not
+  the model. It is pure Node with no engine call, reads the tool result as content blocks (what Claude
+  Code 2.1.337 hands a hook), a string or an object, stays silent on anything else and never blocks
+  the tool. A progress probe (`since`) carries no `announce`. Through 0.36.2 the orchestrator wrote that
+  line itself. In an interactive session each extractor starts as soon as its call is written, so
+  the line gave way to the first extractors' notices in the first field builds on 0.36.1 and 0.36.2.
+  Asked for before the wave's calls, it stayed in the model's thinking.
 
 ## 9. Runtime: provisioning and supervision
 
