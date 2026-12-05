@@ -245,6 +245,9 @@ the call's own result, or its first notice (a later notice of the same agent add
 - Once a wave's calls are made, end your message with one line naming the wave (which of how many, and its
   sections), and call nothing else. The first wave's line also says what you are building, as the plan's line
   above asks: the files, the number of sections, the wave size and where it came from, and any long sections.
+- That first line comes first even when notices have come back by then (0.36.2). Say what you are building, then
+  answer the notices. In an interactive session each extractor starts as soon as its call is written, so the first
+  ones often report before you write the line.
 - Each notice wakes you. Answer it in a line at most, and launch nothing until every extractor of the wave has
   returned. Then probe (below) and launch the next wave.
 - Never put a later section in the place of an extractor that has returned while the rest of its wave runs. The
@@ -254,7 +257,9 @@ the call's own result, or its first notice (a later notice of the same agent add
 In the field builds of 2026-12-03 and 2026-12-04 (Claude Code 2.1.332 and 2.1.336) the orchestrator launched later
 sections as extractors reported, never waiting for a wave, and gave no line on what it was building. Its report
 then said the sections ran in waves of 6. On 2.1.330 the same text waited for each wave. A line asked for before
-the first calls was skipped in one of two checks; the line that ends a wave's message never was.
+the first calls was skipped in one of two checks; the line that ends a wave's message never was. In the first
+field build on 0.36.1 five of the first wave's six had reported before that line. The line then gave way to «Cinco
+de seis extractores de la primera ola han vuelto», and the build said what it was building only in its report.
 
 Exact Task invocation (one per section — repeat across the wave, with each section's file, number and title):
 
@@ -419,7 +424,8 @@ the next `/burgess:kg-ground` judges it like any other.
    - `planned_at` (0.30.0): keep it, as for a build, and pass it as `since` on the progress probe.
 
    `leads_total` 0 → report "no pending leads" and stop. Otherwise tell the user in a line how many leads, in
-   how many sections, at what wave size.
+   how many sections, at what wave size: the first wave's line, which comes first even when notices have come
+   back by then, as in a build.
 2. **Launch one extractor per section,** `wave_size` launches in a single message, as for a build, and wait for
    each wave: launch nothing more until every extractor of it has returned, its result or its completion notice
    (step 1's «A launch is not a return»). Give each one its section and its leads' ids, and nothing else: it

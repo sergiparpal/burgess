@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.36.2 — 2026-12-05
+
+A build now says what it is building before anything else, even when its first extractors have already reported by
+then, as they often have in an interactive session.
+
+### Fixed
+
+- **The first wave's line comes first.**
+  - 0.36.1 put what the build is building into the line that ends the first wave's message: the files, the sections,
+    the wave size and where it came from, and any long sections.
+  - In an interactive session each extractor starts as soon as its launch is written, and each launch takes about 7
+    seconds to write. In the first field build on 0.36.1, five of the first wave's six extractors had reported by
+    the time that line was due. The build answered them («Cinco de seis extractores de la primera ola han vuelto»)
+    and said what it was building only in its report. The same night's `--leads` run said its line at once, since
+    nothing had come back yet.
+  - Now the instructions say the line comes first even when extractors have already reported, and that their
+    notices are answered after it. `--leads` says its line the same way.
+- **Checked live**, headless on Windows (Claude Code 2.1.337, Opus, as in the field), with what the runs should give
+  declared beforehand: one build of a 7-section test note with this version and one with 0.36.1. Both said what
+  they were building first, and waited for each wave.
+  - What this version changes cannot be shown headless. There, a message's launches start together once it is
+    written, so no extractor reports before the line. The runs asked for a 30-second pause right after the first
+    launches, to let the first extractors report first, as in an interactive session. Claude Code refuses such a
+    pause and says not to work around it.
+  - So the change is first seen in your next interactive build with more than one wave. $1.39 and $1.11, no
+    permission denial.
+
+### Not changed
+
+- When a wave starts and ends, what the build writes, and what it reports.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine and commands, so open a new one.
+
 ## 0.36.1 — 2026-12-04
 
 A build now waits for each wave of extractors to report back before it launches the next one, as its instructions
