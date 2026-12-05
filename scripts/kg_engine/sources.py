@@ -104,6 +104,21 @@ def split_sections(text: str, *, include_heading: bool = False,
 # after the cut no piece of them passes 27K. 20,000 leaves the notes' shorter lists whole: 13 of their 819 sections
 # pass it, 22 would pass 15,000. The cost is one extractor per subsection.
 LONG_SECTION_CHARS = 20_000
+# A shorter `##` section is planned at its `###` subsections too when it is `MANY_SUBSECTIONS_CHARS` long or more and
+# holds `MANY_SUBSECTIONS` of them or more (0.37.0, `_cut_at_subsections`). Measured on 2026-12-05, on byte copies of
+# four mid-size sections of the field notes (Sonnet extractors, then the ground, one run per arm): built whole they
+# gave 11 grounded claims, where the field holds 7 edges from them; built one extractor per `###` they gave 38, with 1
+# rejected of 39, and 12 attacks against 2. The gain came from the sections that list parallel items:
+# - 10 structures (13.4K) gave 4 grounded claims whole and 21 cut;
+# - 6 tools (8.0K) gave 1 and 5;
+# - 8 short phases (6.3K) gave 3 and 9;
+# - 4 subsections of prose (9.0K) gave 3 and 3.
+# Hence a count of subsections, not a length alone. 0.36.0 turned down cutting every section with `###`, whatever its
+# length, because a short list costs one extractor per card for little. Six because the one section with four gained
+# nothing and none with five was measured. In the first test project the rule cuts 6 more sections to extract, 48
+# pieces, 34 of them quoted by no claim, and a reference list whose 11 pieces are left out with it.
+MANY_SUBSECTIONS = 6
+MANY_SUBSECTIONS_CHARS = 6_000
 # Between a cut subsection's parent title and its own (0.36.0): «Fuentes (fichas) › E12. OpenAI — …».
 SUBSECTION_SEPARATOR = " › "
 
@@ -115,10 +130,10 @@ class PlannedSection:
     is the heading line plus the body, verbatim (before the egress scrub); ``body`` drops the heading.
     The title ``""`` marks a file with no heading at that level, which is one whole-file section.
 
-    ``parent`` (0.36.0) is the title of the long `##` section a `###` subsection was cut from
-    (``LONG_SECTION_CHARS``); the subsection's ``title`` is then ``parent › its own heading``, and the
-    text the section held before its first `###`, when it holds any, is a section of its own titled
-    ``parent``. ``""`` for every other section."""
+    ``parent`` (0.36.0) is the title of the `##` section a `###` subsection was cut from
+    (``_cut_at_subsections``: a long one, or since 0.37.0 one with many subsections); the subsection's
+    ``title`` is then ``parent › its own heading``, and the text the section held before its first `###`,
+    when it holds any, is a section of its own titled ``parent``. ``""`` for every other section."""
     index: int
     title: str
     text: str
@@ -144,16 +159,25 @@ def section_level(text: str) -> int:
     return 3 if h3 >= 2 else 2
 
 
+def _cut_at_subsections(chars: int, subsections: int) -> bool:
+    """Whether a `##` section of ``chars`` characters (heading line and body) whose body holds ``subsections`` `###`
+    subsections is planned at them: one of ``LONG_SECTION_CHARS`` or more with two or more (0.36.0), or one of
+    ``MANY_SUBSECTIONS_CHARS`` or more with ``MANY_SUBSECTIONS`` or more (0.37.0)."""
+    if chars >= LONG_SECTION_CHARS:
+        return subsections >= 2
+    return chars >= MANY_SUBSECTIONS_CHARS and subsections >= MANY_SUBSECTIONS
+
+
 def _long_section_parts(section: str) -> "list[tuple[str | None, str, str]] | None":
-    """A long `##` section cut at its `###` subsections (0.36.0): ``(heading text or None, text, body)`` per piece,
-    in order, or None when the section stays whole (shorter than ``LONG_SECTION_CHARS``, or with fewer than two
-    `###` subsections outside fenced code). The first piece, whose heading is None, is the `##` heading line with
-    the text before the first `###`; it is left out when nothing but blank lines follows that heading. Every other
-    line of the section lands in exactly one piece, verbatim, by the fence-aware rule ``_chunks`` cuts files by."""
-    if len(section) < LONG_SECTION_CHARS:
-        return None
+    """A `##` section cut at its `###` subsections (0.36.0, 0.37.0): ``(heading text or None, text, body)`` per piece,
+    in order, or None when the section stays whole (``_cut_at_subsections``, the `###` counted outside fenced code).
+    The first piece, whose heading is None, is the `##` heading line with the text before the first `###`; it is left
+    out when nothing but blank lines follows that heading. Every other line of the section lands in exactly one
+    piece, verbatim, by the fence-aware rule ``_chunks`` cuts files by."""
+    if len(section) < min(LONG_SECTION_CHARS, MANY_SUBSECTIONS_CHARS):
+        return None                                     # most sections: no need to look for their `###`
     chunks = _chunks(section, 3)
-    if sum(1 for heading, _t, _l in chunks if heading is not None) < 2:
+    if not _cut_at_subsections(len(section), sum(1 for heading, _t, _l in chunks if heading is not None)):
         return None
     parts: "list[tuple[str | None, str, str]]" = []
     for heading, title, lines in chunks:
@@ -184,7 +208,12 @@ def plan_sections(text: str) -> "tuple[int, list[PlannedSection]]":
     ``LONG_SECTION_CHARS`` or more whose body holds two or more `###` subsections gives one section per subsection,
     titled ``parent › subsection`` with ``parent`` set, as a file whose only `##` is its title gives its `###`
     subsections (``section_level``); the text before its first `###`, when there is any, is a section titled
-    ``parent``. A `###` subsection is never cut further, and a file planned at `###` is not cut at all."""
+    ``parent``. A `###` subsection is never cut further, and a file planned at `###` is not cut at all.
+
+    **So is a section with many subsections (0.37.0).** A `##` section of ``MANY_SUBSECTIONS_CHARS`` characters or
+    more whose body holds ``MANY_SUBSECTIONS`` `###` subsections or more is cut the same way, though shorter than
+    ``LONG_SECTION_CHARS`` (``_cut_at_subsections``): built whole, a list of parallel items of that size gave a few
+    claims from a few of its items."""
     level = section_level(text)
     sections: "list[PlannedSection]" = []
     for heading, title, lines in _chunks(text, level):

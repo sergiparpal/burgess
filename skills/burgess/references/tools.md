@@ -1057,7 +1057,11 @@ ledger.
   Measured on 2026-12-04 on copies of the field notes' 44K list of 38 source cards: one extractor over the whole
   section wrote 4 to 6 claims and none of the cards' caveats, three parts of 15K wrote 6 and 8, and one extractor per
   card wrote 14 from 9 of the first 17 cards, 4 of them caveats; and the whole list counted as covered once one card
-  was quoted.
+  was quoted. Since 0.37.0 so is a `## ` section of 6,000 characters or more whose body holds six or more `### `
+  subsections (`sources.MANY_SUBSECTIONS_CHARS`, `MANY_SUBSECTIONS`; `_cut_at_subsections` holds both rules), listed
+  in `long_sections[]` with the long ones. Measured on 2026-12-05 on copies of four mid-size sections of the field
+  notes: built whole they gave 11 grounded claims, and one extractor per subsection gave 38, from the three that list
+  parallel items (structures, tools, phases); four subsections of prose gave 3 either way.
 - `covered` — a span-present edge quotes the section (heading included), counted the way the boundary
   verified the span: toward the file its edge's `source_file` names, or toward any file when it names none
   or an unknown one.
@@ -1109,10 +1113,11 @@ ledger.
 - `announce` (0.36.3, `KGEngine._announce`) — on a plan with no `since` and at least one wave: one line on what
   the build builds, in English. It names the files to extract (by name up to three, else their number), the
   sections to extract, how many of them changed since they were built or, under `--again`, that the files are
-  read again, the waves, the wave size and where it came from, and, for each long section, the pieces left to
-  extract. A leads plan's line counts the leads and their sections. The plugin's PostToolUse hook
-  `hooks/build-line.mjs` shows it to the user as its `systemMessage` as soon as the plan returns, so the
-  orchestrator does not repeat it. Through 0.36.2 the orchestrator wrote that line itself, and in an
+  read again, the waves, the wave size and where it came from, and the pieces left to extract of the sections
+  planned at their subsections: one such section gets a sentence of its own, and two or more share one that counts
+  their pieces and names the first three (0.37.0). A leads plan's line counts the leads and their sections. The
+  plugin's PostToolUse hook `hooks/build-line.mjs` shows it to the user as its `systemMessage` as soon as the plan
+  returns, so the orchestrator does not repeat it. Through 0.36.2 the orchestrator wrote that line itself, and in an
   interactive session it gave way to the first extractors' notices.
 - `since` (0.30.0) — the build's first `planned_at`. A plan given one lists `possible_duplicates`, the pairs
   found since then; without it, none, so a later build never offers again a pair the user already answered. A
