@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.36.3 — 2026-12-05
+
+A build now tells you what it is building as soon as its plan is ready, before any extractor starts. The plugin
+shows that line itself, so it no longer depends on when the model writes it.
+
+### Fixed
+
+- **The plugin says what a build is building.**
+  - Through 0.36.2 the build's orchestrator wrote that line in the message that launched the first wave. In an
+    interactive session each extractor starts as soon as its launch is written, so by the end of that message the
+    first extractors have often reported, and the model answered them first.
+  - 0.36.2 asked for the line first even then. Its first field build, an `--again` of nine short sections, still
+    answered three reports first («§1 sin nada nuevo (registrada); §2 y §3 escribieron 2 aristas cada una»). It
+    said what it was building only in its report, as on 0.36.1.
+  - A draft that asked for the line before the first launches was discarded. In four headless checks out of four,
+    the line stayed in the model's thinking.
+  - Now the engine writes the line into the build's first plan (`announce`). A new hook of the plugin
+    (`hooks/build-line.mjs`, after `kg_build_plan` only) shows it to you as soon as the plan returns. It names:
+    - the files;
+    - the sections to extract, and how many of them changed (or, with `--again`, that the files are read again);
+    - the waves, the wave size and where it came from;
+    - the pieces of each long section.
+
+    It is in English, like the engine's other messages, for instance «Burgess is building source.md: 7 sections to
+    extract, in 2 waves of 6 (wave size from the command line).» `--leads` gets its own line, with its number of
+    leads and sections. The progress checks the build makes later show nothing.
+  - The instructions tell the orchestrator not to repeat that line. The line that ends each wave's message, naming
+    the wave and its sections, stays.
+- **Checked live**, headless on Windows (Claude Code 2.1.337, Opus, as in the field), with what the run should give
+  declared beforehand: a build of a 7-section test note, `/burgess:kg-build 6`.
+  - The line reached the stream once, as soon as the plan returned and 8 seconds before the first launch:
+    «PostToolUse:mcp__plugin_burgess_burgess__kg_build_plan says: Burgess is building source.md: 7 sections to
+    extract, in 2 waves of 6 (wave size from the command line).» The two progress checks showed nothing.
+  - The orchestrator did not repeat it. Its first text named the wave alone («Ola 1 de 2 en marcha: secciones 1 a
+    6 de `source.md`.»). It waited for each wave and wrote 16 edges from the 7 sections. $1.31, no permission
+    denial.
+  - The hook was then changed to exit only once its line is written, since on macOS a write to a pipe can finish
+    after the call returns. That version ran under Windows Node on the same kind of input.
+  - How the line looks in an interactive session is first seen in your next build. Claude Code keeps it in the
+    session's transcript as a hook message, at the moment the plan returned.
+
+### Not changed
+
+- When a wave starts and ends, what the build writes, and what it reports.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- The hook runs on Node, which the plugin already needs to start its engine.
+- A session opened before the update keeps the old engine, commands and hooks, so open a new one.
+
 ## 0.36.2 — 2026-12-05
 
 A build now says what it is building before anything else, even when its first extractors have already reported by

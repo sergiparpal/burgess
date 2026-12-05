@@ -24,6 +24,18 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__plugin_burgess_burgess__kg_build_plan",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/build-line.mjs\"",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

@@ -10,6 +10,12 @@ report said it at the end. The same night's `--leads` run said its line at once,
 yet. A headless run never meets the case: there a message's calls start together once it is written.
 
 So the command says the first line comes first, before any notice is answered, in a build and under `--leads`.
+
+In the first field build on 0.36.2 the line gave way to the notices again, and a line asked for before the wave's
+calls stayed in the model's thinking in four headless checks. Since 0.36.3 the plugin says it: the first plan's
+`announce`, shown by a PostToolUse hook as soon as the plan returns (`test_fix_build_line_hook.py`). These tests keep
+what 0.36.2 was for: what the build builds reaches the user before any notice, the 0.36.1 field case stays stated,
+and `--leads` is told the same way.
 """
 from __future__ import annotations
 
@@ -28,14 +34,14 @@ def _step_one() -> str:
 
 
 def test_the_first_line_comes_first_even_when_notices_have_come_back():
+    # Since 0.36.3 the plugin shows it when the plan returns, before any extractor starts, so no notice can come first.
     step = _step_one()
-    rule = ("That first line comes first even when notices have come back by then (0.36.2). Say what you are "
-            "building, then answer the notices. In an interactive session each extractor starts as soon as its call "
-            "is written, so the first ones often report before you write the line.")
-    assert rule in step
-    # It qualifies the first wave's line, and comes before the rule on answering notices.
-    assert step.index("The first wave's line also says what you are building") < step.index(rule)
-    assert step.index(rule) < step.index("Each notice wakes you. Answer it in a line at most")
+    assert ("What the build is building the user has already seen, in the plan's `announce` (0.36.3): do not repeat "
+            "it.") in step
+    assert "That first line comes first even when notices have come back by then" not in step
+    plan = _flat(BUILD.split("### 1. Launch", 1)[0])
+    assert ("The plugin's own hook shows it to the user as soon as the plan returns, before you write anything or "
+            "launch an extractor, so do not repeat it.") in plan
 
 
 def test_the_field_case_is_stated():
@@ -46,6 +52,6 @@ def test_the_field_case_is_stated():
 
 
 def test_leads_mode_says_its_line_first_too():
-    leads = _flat(BUILD.split("## Leads mode", 1)[1] if "## Leads mode" in BUILD else BUILD)
-    assert ("Otherwise tell the user in a line how many leads, in how many sections, at what wave size: the first "
-            "wave's line, which comes first even when notices have come back by then, as in a build.") in leads
+    leads = _flat(BUILD.split("## Leads mode", 1)[1])
+    assert ("Otherwise the plan's `announce` tells the user how many leads, in how many sections, at what wave size, "
+            "as in a build (0.36.3): do not repeat it.") in leads

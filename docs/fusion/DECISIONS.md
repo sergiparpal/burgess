@@ -5437,3 +5437,87 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - So the check shows only that this branch does not regress. The case itself is first seen in the user's next
     interactive build with more than one wave.
 - **Pinned in:** `tests/test_fix_first_wave_line.py`, 3 tests, all of which fail on main.
+
+## The plugin says what a build is building (2026-12-05)
+
+- **What it answers:** the first field build on 0.36.2 (2026-12-05: `--again fronteras-de-centralizacion.md` in the
+  first test project, on Windows with Claude Code 2.1.337 and Opus 5.5, in an interactive session).
+  - 0.36.2 asked for the first wave's line first, even when notices had come back by then. The build waited for
+    every wave. But its first text after the first wave's calls answered three reports («§1 sin nada nuevo
+    (registrada); §2 y §3 escribieron 2 aristas cada una»), and it said what it was building only in its report, as
+    on 0.36.1.
+  - I then prepared a version that asked for the line in the message that makes the wave's calls, before the
+    first of them, so that it would come before any notice could. Four headless checks failed (Claude Code 2.1.337,
+    Opus, two runs before and two after a revision). Each time the first wave's line was in the model's thinking,
+    and its reply held only the calls. Later waves wrote their line as reply text. Saying «not in your thinking»
+    changed nothing. The user discarded that version («Descártala»), and I recorded the limit as accepted.
+  - The user asked whether it could be fixed («no se puede solucionar esto?»). I proposed a hook that shows the
+    line, and the user asked for it («Sí, prepáralo»).
+- **Decision:** the engine writes the line, and the plugin shows it.
+  - `kg_build_plan` adds `announce` (`KGEngine._announce`) to a first plan, one with no `since`, that has at least
+    one wave. It names:
+    - the files to extract;
+    - the sections, and how many of them changed, or that `--again` reads them again;
+    - the waves, the wave size and its origin;
+    - the pieces of each long section.
+
+    A leads plan counts its leads and their sections. The line is in English, like the engine's other messages, and
+    leaves through the egress scrub with the rest of the plan.
+  - `hooks/build-line.mjs` is a PostToolUse hook on `mcp__plugin_burgess_burgess__kg_build_plan` alone, an exact
+    matcher. It prints `{"systemMessage": announce}`. Claude Code shows a hook's `systemMessage` to the user, not
+    to the model, when the tool returns, before the orchestrator's next message.
+    - The hook is pure Node and makes no engine call.
+    - It is silent on anything unexpected and always exits 0.
+    - A 4 s guard keeps it under its 5 s cap.
+  - `kg-build.md` no longer asks the orchestrator for that line. The plan's `announce` reaches the user without
+    the orchestrator, which is told not to repeat it. The 0.36.2 bullet goes too. The line that ends each wave's
+    message stays, since only the orchestrator knows which wave it has just launched.
+  - Before writing it, a probe on Windows (Claude Code 2.1.337, `--plugin-dir`, headless) checked the three facts
+    the fix rests on:
+    - the matcher fires on the plugin's MCP tool;
+    - the hook's input holds `tool_input` and the tool's result as content blocks (`[{type: "text", text: <the
+      plan's JSON>}]`);
+    - the `systemMessage` reaches the stream as a `system/informational` event, «PostToolUse:
+      mcp__plugin_burgess_burgess__kg_build_plan says: …».
+- **Rejected alternatives:**
+  - *Ask the model for the line in other words.* Asked for after the calls, the line competes with the notices: it
+    gave way to them in the field on 0.36.1 and 0.36.2. Asked for before the calls, it stays in the thinking (four
+    checks out of four).
+  - *Hand the line to the model as `additionalContext`, or as a block reason.* Both reach the model, not the user,
+    and would only ask it once more to say the line.
+  - *Have the hook compose the line from the plan.* That would repeat the plan's reading in Node, so a change to
+    the plan would have to be made twice. The engine already holds every fact, and the tests pin its wording in
+    Python. The hook only passes the line on.
+  - The 0.36.2 entry rejected a ready-made line from the engine: what went wrong was when the line was written, not
+    what it said. With the hook, the model no longer decides when the line is written, so a ready-made line is now
+    what the fix needs.
+- **Live check:** one headless build on Windows, 2026-12-05 from 12:41:37 to 12:43:12Z.
+  - Setup: Claude Code 2.1.337, `--model opus`, the user's settings, auto mode, with Write, Edit, NotebookEdit and
+    `kg_merge` refused. This branch's tree was the `--plugin-dir`, with a copy of the installed venv and a fresh
+    project holding the 7-section test note. It ran `/burgess:kg-build 6`. What the run should give was declared
+    in a scratch file first:
+    - one hook message, after the first plan and before the first launch;
+    - none after a probe;
+    - the line not restated;
+    - the waits held.
+  - All four held.
+    - The stream carried one `system/informational` event, «PostToolUse:mcp__plugin_burgess_burgess__kg_build_plan
+      says: Burgess is building source.md: 7 sections to extract, in 2 waves of 6 (wave size from the command
+      line).», between the plan's result and the first Agent call, 8 s later.
+    - The session transcript keeps it as a `hook_system_message` attachment at the plan's return. The hook took
+      111 ms. The two probes (`since`) showed none.
+    - The orchestrator's first text named the wave alone («Ola 1 de 2 en marcha: secciones 1 a 6 de
+      `source.md`.»), and its report said what was built.
+    - It waited for each wave: no launch while an extractor ran, and a probe between the waves. It launched
+      `burgess:kg-extractor` only and wrote 28 nodes and 16 edges, all accepted. $1.31, no permission denial.
+  - After the run the hook was changed to exit only once its line is written, since on macOS a write to a pipe can
+    finish after the call returns. That version was run under Windows Node in three ways, and it gave the line or
+    stayed silent as it should:
+    - on a payload of the probe's shape carrying an `announce`;
+    - on a 700 KB plan;
+    - with its input held open, which it ends at 4 s.
+  - How the interactive client draws the line is first seen in the user's next build. A headless run cannot show
+    it.
+- **Pinned in:** `tests/test_fix_build_line_hook.py`, 21 tests (the engine's line, the hook run under Node, its
+  registration and the texts), all of which fail on main. `tests/test_fix_first_wave_line.py`,
+  `tests/test_fix_waves_wait_for_agents.py` and `tests/test_feat_long_section_subsections.py` follow the new wording.

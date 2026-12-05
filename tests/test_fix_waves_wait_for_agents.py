@@ -111,14 +111,16 @@ def test_the_build_ends_its_message_after_a_wave_and_launches_nothing_until_it_h
 
 def test_the_first_wave_line_says_what_the_build_builds():
     # The live check: a line asked for before the first calls came in one of two runs; the line that ends a wave's
-    # message came in both. So the first wave's line carries what the plan's line says.
+    # message came in both. So the first wave's line carried what the plan's line said. In the field that line gave
+    # way to early notices twice, and since 0.36.3 the plugin shows it, from the plan's `announce`
+    # (test_fix_build_line_hook.py); the wave's line only names the wave.
     step = _flat(_build_step_one())
-    assert "The first wave's line also says what you are building, as the plan's line above asks: the files, the " \
-           "number of sections, the wave size and where it came from, and any long sections." in step
+    assert "What the build is building the user has already seen, in the plan's `announce` (0.36.3): do not " \
+           "repeat it." in step
     assert "opens with the line on what you are about to build" not in step
     plan = _flat(BUILD.split("### 1. Launch", 1)[0])
-    assert "Tell the user in a line or two what you are about to build, in the line that ends the first wave's " \
-           "message (step 1): the files, the number of sections, and the wave size and where it came from." in plan
+    assert "What you are about to build reaches the user without you (`announce`, above): the files, the number " \
+           "of sections, the wave size and where it came from, and the pieces to extract of each long section." in plan
 
 
 def test_the_build_states_the_field_case():
@@ -126,8 +128,8 @@ def test_the_build_states_the_field_case():
     assert "In the field builds of 2026-12-03 and 2026-12-04 (Claude Code 2.1.332 and 2.1.336) the orchestrator " \
            "launched later sections as extractors reported, never waiting for a wave" in step
     assert "On 2.1.330 the same text waited for each wave." in step
-    assert "A line asked for before the first calls was skipped in one of two checks; the line that ends a wave's " \
-           "message never was." in step
+    assert "A line asked for before the first calls was skipped in one of two checks; in those checks the line " \
+           "that ends a wave's message never was." in step
 
 
 def test_the_build_probes_once_its_extractors_have_returned():

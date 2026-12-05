@@ -1030,7 +1030,8 @@ ledger.
   "sections_uncovered": 15,
   "sections_edgeless": 1,
   "sections_skipped": 0,
-  "waves": 4
+  "waves": 4,
+  "announce": "Burgess is building Fábricas de software.md: 15 sections to extract, in 4 waves of 4 (wave size from the command line)."
 }
 ```
 
@@ -1105,6 +1106,14 @@ ledger.
 - `skipped` (+ `note`) — files of the configured folder that could not be read as UTF-8 text.
 - `planned_at` (0.30.0) — the time of this plan, on every plan that comes out `ok` (the leads plan too). The
   build keeps its first plan's and passes it as `since` on every later call.
+- `announce` (0.36.3, `KGEngine._announce`) — on a plan with no `since` and at least one wave: one line on what
+  the build builds, in English. It names the files to extract (by name up to three, else their number), the
+  sections to extract, how many of them changed since they were built or, under `--again`, that the files are
+  read again, the waves, the wave size and where it came from, and, for each long section, the pieces left to
+  extract. A leads plan's line counts the leads and their sections. The plugin's PostToolUse hook
+  `hooks/build-line.mjs` shows it to the user as its `systemMessage` as soon as the plan returns, so the
+  orchestrator does not repeat it. Through 0.36.2 the orchestrator wrote that line itself, and in an
+  interactive session it gave way to the first extractors' notices.
 - `since` (0.30.0) — the build's first `planned_at`. A plan given one lists `possible_duplicates`, the pairs
   found since then; without it, none, so a later build never offers again a pair the user already answered. A
   `since` that is not a time lists none either, and the plan says so in `since_unread`.
@@ -1140,7 +1149,8 @@ edges (§1.4), for extractors to write. The rest of the line still reads as a su
  "leads": [{"source_file": "Retirar revisión humana.md", "section": 5, "title": "Mecanismos",
             "leads": [{"from_edge": "e_tests-protegidos__defends-against__hacer-trampas-con-los-tests",
                        "lead": "tests-protegidos defends_against manipulacion-de-tests"}]}],
- "leads_total": 1, "waves": 1}
+ "leads_total": 1, "waves": 1,
+ "announce": "Burgess is writing 1 lead in 1 section, in 1 wave of 6 (the default wave size)."}
 ```
 
 - `leads[]` — one entry per section, in source order: the section that holds each rejected edge's span (the
