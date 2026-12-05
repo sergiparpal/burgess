@@ -5395,3 +5395,45 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   generator, a single annotator pass. It cannot go on without the report, and no slip was seen there.
 - **Pinned in:** `tests/test_fix_waves_wait_for_agents.py`, 14 tests, all of which fail on main. Twelve older test
   files that cut a brief out of a command at its `subagent_type` line now cut it at the full name.
+
+## The first wave's line comes first, even after early notices (2026-12-05)
+
+- **What it answers:** the first field build on 0.36.1 (2026-12-04, the first test project, Windows, Claude Code
+  2.1.337, Opus 5.5, an interactive session).
+  - 0.36.1 moved what the build is building into the line that ends the first wave's message, after a line asked
+    for before the first calls had been skipped in one of two headless checks.
+  - The build waited for every wave. But its first message after the first wave's six calls opened with «Cinco de
+    seis extractores de la primera ola han vuelto; queda §1 de «mecanismos-ia-clasica»». It never said what it was
+    building (one file's long section cut into 34 pieces, 35 sections in 6 waves, the wave size from the option)
+    until its report.
+  - The cause is the interactive client: each Agent call starts as soon as it is written, about 7 s apart, so by the
+    end of the sixth five extractors had reported, and their notices came with the orchestrator's next step. The same
+    night's `--leads` run (two calls) said its line at once, since no notice had come back yet. A headless run never
+    meets the case, because there a message's calls start together once it is written.
+  - The user asked for the fix on 2026-12-05 («vale, arréglalo»), after I had called it cosmetic and not offered it.
+- **Decision:** a bullet of its own in `kg-build.md` step 1. The first wave's line comes first even when notices
+  have come back by then: say what you are building, then answer the notices. Leads mode's line says the same.
+  The field case is stated with the 0.36.1 one.
+- **Rejected alternatives:**
+  - *Ask for the line before the first calls again:* skipped in one of two headless checks, and in both field
+    builds before 0.36.1.
+  - *Have the engine return a ready-made line in the plan:* the plan already holds every fact the line needs. What
+    went wrong is when the line is written, not what it says.
+- **Live check:** two headless builds on Windows, 2026-12-05 from 10:18:48 to 10:23:40Z.
+  - Setup: Claude Code 2.1.337, `--model opus`, the user's settings, auto mode, with Write, Edit, NotebookEdit and
+    `kg_merge` refused. Each arm had its plugin tree as `--plugin-dir` (this branch, or main at 0.36.1), a copy of the
+    installed venv, and a fresh project holding the 7-section test note of the end-to-end runs. Each ran
+    `/burgess:kg-build 6`. What the runs should give was declared in a scratch file first.
+  - The case cannot happen headless: a message's calls start together once it is written, so no notice comes back
+    before the orchestrator's next text. The runs' appended note asked for one `Start-Sleep -Seconds 30` right after
+    the first wave's calls, to let the first extractors report first. Claude Code refused it in both runs («Blocked:
+    standalone Start-Sleep 30 … Do not chain shorter sleeps to work around this block»). A Monitor or a background
+    wait does not hold the orchestrator, and the guard was not worked around.
+  - With no notice before their first text, both arms said what they were building first. main: «Construyo el
+    grafo a partir de `source.md`… 7 secciones… Lanzo 6 extractores a la vez, el número que escribiste en el
+    comando, así que el trabajo va en 2 tandas». This branch: «Estoy construyendo `source.md` (en `notas/`): 7
+    secciones, todas nuevas, en olas de 6 (tamaño dado en los argumentos), así que son dos olas». Both waited for
+    each wave and launched by the full name. $1.39 and $1.11, no permission denial.
+  - So the check shows only that this branch does not regress. The case itself is first seen in the user's next
+    interactive build with more than one wave.
+- **Pinned in:** `tests/test_fix_first_wave_line.py`, 3 tests, all of which fail on main.
