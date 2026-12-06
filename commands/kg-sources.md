@@ -151,9 +151,12 @@ and left unverified because no usable source supports them. It proposes; the use
    - the queries the scout ran, for and against, and its note when it found nothing. Each item is owed three
      searches: the catalogue for and against, and the web for (0.24.2). When a scout's queries lack one, say so
      for that item: nothing was looked for that could refute it, or the web was not searched.
-   Then the totals: items searched, candidates, searches. Say once that a level is a proposal from the catalogue's
-   facts and the page's metadata, and a stance is the scout's reading of one passage, never a verdict:
-   `/burgess:kg-ground` judges after a source is registered.
+   Then the totals: items searched, candidates, searches, and how many waiting items this run did not look for,
+   `waiting_total` minus the items searched (with a focus, among the items it matches; 0.37.3), with the command
+   that looks for one of them, `/burgess:kg-sources find <focus>`. Say it even when step 1 said it: in the field
+   run of 2026-12-06 the report never told the user that 6 searched items were 6 of 120. Say once that a level is
+   a proposal from the catalogue's facts and the page's metadata, and a stance is the scout's reading of one
+   passage, never a verdict: `/burgess:kg-ground` judges after a source is registered.
 4. **Stop and ask which numbers to register**, with the exact reply to type, for example «Registra 1 y 4».
    Several at once is fine. Register nothing before the user answers.
 5. For the numbers the user picks, run `add` with each candidate's address: the previews, then the proposals

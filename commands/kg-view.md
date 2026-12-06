@@ -42,10 +42,15 @@ its step gives.
    - **`graph.html`** — a self-contained, fully-offline force-directed viz (open it in any browser; no network,
      no dependencies). The **three orthogonal axes** are on **independent visual channels** — never one
      "confidence" colour:
-     - `epistemic_state` → **edge line**: solid green = grounded · dashed = unverified · **red = failed/rejected**
-       (drawn, never pruned — §1.7; but they exert **no force in the layout** and a legend checkbox can hide
-       them, so a refuted relation never springs its endpoints together and fakes a connectivity grounding
-       already rejected — matching `projector._live_subgraph`, which excludes them from every rank) · dotted = hypothesized;
+     - `epistemic_state` → **edge line**: solid green = grounded · dashed grey = unverified · dotted blue = an
+       unverified proposal (provenance hypothesized) · **red = failed/rejected** (drawn, never pruned — §1.7;
+       but they exert **no force in the layout** and a legend checkbox can hide them, so a refuted relation
+       never springs its endpoints together and fakes a connectivity grounding already rejected — matching
+       `projector._live_subgraph`, which excludes them from every rank) · brown double line = obsolete (0.37.3:
+       superseded, its passage left its file; no force in the layout either, and a checkbox of its own);
+     - `epistemic_state` → **node badge** (0.37.3): a dot at the node's upper right in its state's edge colour,
+       green = grounded · red = rejected/failed · brown = obsolete · none = unverified. Hovering a node shows its
+       state, provenance, authored_by and degree;
      - `authored_by` → **node border**: deterministic · agent · human;
      - `provenance` → **node fill opacity**: span-present (opaque) · inferred (mid) · hypothesized (faint).
        On edges, an `inferred` edge's line is drawn lighter, whatever its state (0.15.1); its colour and dash
@@ -53,7 +58,8 @@ its step gives.
      - **Node size = degree** (the honest advisory). The **bridge highlight** (gold ring) is gate-aware —
        `spec_betweenness` only when the specificity gate earned promotion, else the structural-bridge advisory
        (§1.6); size is never the bridge metric, so the generality confound is never smuggled into it.
-   - **`GRAPH_REPORT.md`** — headline counts (straight from `kg_metrics`, so they can't drift), per-community
+   - **`GRAPH_REPORT.md`** — headline counts (straight from `kg_metrics`, so they can't drift), the nodes by
+     state (0.37.3), the legend of the HTML's channels, per-community
      breakdowns by the three axes (single-node communities share one entry), the never-pruned **falsification
      memory**, the R3 **stale verdicts** (spans the source no longer contains), and per-source-file edge counts
      (R4). A list longer than 50 shows the first 50 and says how many more there are.

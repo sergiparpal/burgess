@@ -25,7 +25,7 @@ from pathlib import Path
 
 from . import __version__
 from .atomicio import atomic_write_text as _atomic_write
-from .model import FAILURE_STATE_VALUES
+from .model import FAILURE_STATE_VALUES, NON_LIVE_STATE_VALUES
 from .projector import BRIDGE_LIMIT
 from .templates.graph_html import HTML_TEMPLATE
 
@@ -97,8 +97,13 @@ def _bridge_set(nodes: list, gate_on: int) -> set:
 
 def _render_data(model: dict) -> dict:
     """The data inlined into the HTML as ``window.__KG_DATA__`` — the three axes kept on INDEPENDENT
-    fields (provenance / authored_by per node; epistemic_state / provenance per edge), node ``degree`` for
-    size, and a gate-aware per-node ``bridge`` flag. Deterministic: nodes/links sorted by id."""
+    fields (provenance / authored_by / epistemic_state per node; epistemic_state / provenance per edge), node
+    ``degree`` for size, and a gate-aware per-node ``bridge`` flag. Deterministic: nodes/links sorted by id.
+
+    A node's ``epistemic_state`` rides along since 0.37.3, for its badge and its tooltip. Through 0.37.2 the
+    view never received it, so a grounded or rejected node (a judged ``[diverge]`` pin, a cliché, a promoted
+    proposal) looked like any other: in the first test project, 8 rejected clichés and compressions looked like the
+    120 ideas still waiting for a source."""
     gate_on = int(model.get("gate_on") or 0)
     bridges = _bridge_set(model["nodes"], gate_on)
     nodes = [{
@@ -107,6 +112,7 @@ def _render_data(model: dict) -> dict:
         "degree": n.get("degree") or 0,            # SIZE channel — the honest advisory
         "provenance": n.get("provenance"),         # FILL-opacity channel
         "authored_by": n.get("authored_by"),       # BORDER channel
+        "epistemic_state": n.get("epistemic_state"),  # BADGE channel (0.37.3)
         "community": n.get("community"),
         "bridge": n["id"] in bridges,              # gate-aware highlight (never the size channel)
     } for n in sorted(model["nodes"], key=lambda n: n["id"])]
@@ -126,6 +132,7 @@ def _render_data(model: dict) -> dict:
                     "degree": 0,
                     "provenance": None,
                     "authored_by": None,
+                    "epistemic_state": None,
                     "community": None,
                     "bridge": endpoint in bridges,
                 })
@@ -157,7 +164,8 @@ def build_html(engine) -> Path:
     payload = (json.dumps(data, sort_keys=True)
                .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
     # The failure-state vocabulary is injected from its single model home (review-r5) — sorted so
-    # the rendered HTML bytes stay deterministic for a given derived state.
+    # the rendered HTML bytes stay deterministic for a given derived state. So is the non-live set (0.37.3),
+    # which decides the edges the layout springs, as projector._live_subgraph decides the ranked ones.
     #
     # SINGLE-PASS substitution (review-r7): chaining `.replace(DATA).replace(FAILURE_STATES)` rescanned
     # the already-inserted payload, so a node label equal to the "__KG_FAILURE_STATES_JSON__" sentinel
@@ -166,6 +174,7 @@ def build_html(engine) -> Path:
     # other's output regardless of what the payload contains.
     _subs = {"__KG_DATA_JSON__": payload,
              "__KG_FAILURE_STATES_JSON__": json.dumps(sorted(FAILURE_STATE_VALUES)),
+             "__KG_NON_LIVE_STATES_JSON__": json.dumps(sorted(NON_LIVE_STATE_VALUES)),
              "__KG_GENERATOR__": GENERATOR}
     html = re.sub("|".join(re.escape(k) for k in _subs), lambda m: _subs[m.group(0)], HTML_TEMPLATE)
     out = engine.projector.derived / HTML_NAME
@@ -180,9 +189,11 @@ def _axis_breakdown(items: list, key: str) -> dict:
     return out
 
 
-def _summary_lines(metrics: dict) -> list:
-    """The header + ``## Summary`` section: headline node/edge counts and the epistemic_state breakdown,
-    sourced from ``kg_metrics`` so they cannot drift from the canon."""
+def _summary_lines(metrics: dict, nodes: "list | None" = None) -> list:
+    """The header + ``## Summary`` section: headline node/edge counts and the edges' epistemic_state
+    breakdown, sourced from ``kg_metrics`` so they cannot drift from the canon; then the nodes' (0.37.3),
+    counted over the derived rows the rest of the report reads, since ``kg_metrics`` does not break nodes down
+    (its default call keeps 0.19.0's shape). Through 0.37.2 the report never said how many nodes were judged."""
     lines: list = []
     lines.append("# Knowledge graph report")
     lines.append("")
@@ -197,19 +208,32 @@ def _summary_lines(metrics: dict) -> list:
     if by_state:
         lines.append("- **Edges by epistemic_state:** "
                      + ", ".join(f"{k} {v}" for k, v in sorted(by_state.items())))
+    node_states = Counter(n.get("epistemic_state") for n in nodes or [] if n.get("epistemic_state"))
+    if node_states:
+        lines.append("- **Nodes by epistemic_state:** "
+                     + ", ".join(f"{k} {v}" for k, v in sorted(node_states.items())))
     return lines
 
 
 def _legend_lines(ranked_by: str, gate_on: int) -> list:
     """The ``## The three axes`` legend, mirroring the HTML channels (epistemic_state/authored_by/
-    provenance) plus the gate-aware bridge-highlight signal name."""
+    provenance) plus the gate-aware bridge-highlight signal name.
+
+    Through 0.37.2 it had drifted from the HTML it says it mirrors: it lacked 0.15.1's lighter inferred line,
+    and, as the HTML did, it had no key for `obsolete` (0.27.0) or for a node's state (0.37.3 adds both), and
+    it listed `hypothesized` among the states, though it is a provenance drawn dotted only while unverified."""
     lines: list = []
     lines.append("")
     lines.append("## The three axes (legend, mirrors the HTML)")
-    lines.append("- **epistemic_state** → edge line: solid green = grounded · dashed = unverified · "
-                 "**red = failed/rejected** · dotted = hypothesized.")
+    lines.append("- **epistemic_state** → edge line: solid green = grounded · dashed grey = unverified · "
+                 "dotted blue = an unverified proposal (provenance hypothesized) · **red = failed/rejected** "
+                 "(drawn, never pruned) · brown double line = obsolete (superseded: its passage left its "
+                 "file). Failed, rejected and obsolete edges pull nothing in the layout.")
+    lines.append("- **epistemic_state** → node badge, a dot at the node's upper right: green = grounded · "
+                 "red = rejected/failed · brown = obsolete · none = unverified.")
     lines.append("- **authored_by** → node border: deterministic · agent · human.")
-    lines.append("- **provenance** → node fill opacity: span-present (opaque) · inferred (mid) · hypothesized (faint).")
+    lines.append("- **provenance** → node fill opacity: span-present (opaque) · inferred (mid) · hypothesized (faint); "
+                 "on an edge, an inferred line is drawn lighter, in any state.")
     lines.append(f"- **Node size = degree** (the honest advisory). **Bridge highlight = {ranked_by}** "
                  f"(gate {'ON' if gate_on else 'off'}).")
     return lines
@@ -366,7 +390,7 @@ def _report_md(metrics: dict, nodes: list, edges: list, stale: list, gate_on: in
     build — a short concatenation of per-section helpers, each testable in isolation. ``reexaminable``
     defaults to an empty section so a caller that predates the R3-mirror keeps rendering."""
     lines: list = []
-    lines += _summary_lines(metrics)
+    lines += _summary_lines(metrics, nodes)
     lines += _legend_lines(_ranked_by(gate_on), gate_on)
     lines += _community_lines(nodes, edges)
     lines += _falsification_lines(edges)

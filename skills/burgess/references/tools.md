@@ -927,13 +927,17 @@ dir. `kind ∈ {html, report, all}` (default `all`).
 
 - **`graph.html`** — a self-contained, fully-offline canvas force layout (no network, no `<script src>`, data
   inlined). The **three axes are on INDEPENDENT visual channels** (never one "confidence" colour):
-  `epistemic_state`→edge line (solid grounded · dashed unverified · **red failed/rejected** · dotted
-  hypothesized; failed/rejected are **drawn, never filtered** — §1.7), `authored_by`→node border,
-  `provenance`→node fill opacity, and an `inferred` edge's line is drawn lighter in any state (0.15.1).
+  `epistemic_state`→edge line (solid grounded · dashed unverified · dotted an unverified proposal, provenance
+  hypothesized · **red failed/rejected** · brown double obsolete, 0.37.3; failed/rejected are **drawn, never
+  filtered** — §1.7; they and obsolete edges pull nothing in the layout, as `projector._live_subgraph` ranks
+  none of them), `epistemic_state`→a node's badge (0.37.3: green grounded · red rejected/failed · brown
+  obsolete · none unverified; its tooltip names the state), `authored_by`→node border, `provenance`→node fill
+  opacity, and an `inferred` edge's line is drawn lighter in any state (0.15.1).
   **Node size = degree** (the honest advisory); the bridge highlight is
   gate-aware (`spec_betweenness` only when `gate_on=1`, else the structural-bridge advisory — size is never
   the bridge metric).
-- **`GRAPH_REPORT.md`** — headline counts from `kg_metrics` (cannot drift), per-community axis breakdowns
+- **`GRAPH_REPORT.md`** — headline counts from `kg_metrics` (cannot drift), the nodes by state (0.37.3,
+  from the derived rows), the legend of the HTML's channels, per-community axis breakdowns
   (single-node communities share one entry), the never-pruned falsification list, R3 stale verdicts, and R4
   per-source-file edge counts. A list longer than 50 shows the first 50 and says how many more there are.
 - **Read-only / measure-never-gate**: consumes only the derived layer, writes only its two artifacts; never

@@ -1109,12 +1109,13 @@ Just the Markdown report — handy after a grounding pass, to diff the counts:
 ### What the artifacts show
 
 **`graph.html`** is a self-contained, fully offline force-directed visualization. Open it in any
-browser; it needs no network and no dependencies. The three orthogonal axes are on three
+browser; it needs no network and no dependencies. The three orthogonal axes are on
 **independent visual channels** — never collapsed into one "confidence" color:
 
 | Axis | Channel | Encoding |
 | --- | --- | --- |
-| `epistemic_state` | Edge line | solid green = grounded · dashed = unverified · **red = failed/rejected** · dotted = hypothesized |
+| `epistemic_state` | Edge line | solid green = grounded · dashed grey = unverified · dotted blue = an unverified proposal (provenance hypothesized) · **red = failed/rejected** · brown double line = obsolete (its passage left its file) |
+| `epistemic_state` | Node badge | a dot at the node's upper right: green = grounded · red = rejected/failed · brown = obsolete · none = unverified |
 | `authored_by` | Node border | deterministic · agent · human |
 | `provenance` | Node fill opacity | span-present (opaque) · inferred (mid) · hypothesized (faint) |
 
@@ -1125,10 +1126,11 @@ smuggled into it.
 
 Failed and rejected edges are **drawn but exert no force** in the layout, and a legend checkbox
 hides them. A refuted relation must never spring its endpoints together and fake a connection the
-graph already rejected.
+graph already rejected. An obsolete edge exerts none either, and has a checkbox of its own. Hovering
+a node shows its state, provenance, authorship and degree.
 
 **`GRAPH_REPORT.md`** carries the headline counts (straight from the engine, so they cannot drift),
-per-community breakdowns across the three axes, the never-pruned falsification memory, the stale
+the nodes by state, the legend of the HTML's channels, per-community breakdowns across the three axes, the never-pruned falsification memory, the stale
 verdicts (spans your source no longer contains), and per-source-file edge counts.
 
 ---
