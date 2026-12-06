@@ -246,8 +246,10 @@ def test_failed_edges_exert_no_layout_force():
     bridge. The simulation iterates `springLinks` (non-failed), mirroring projector._live_subgraph
     which already excludes the identical edges from degree/betweenness/community/bridge ranks."""
     t = HTML_TEMPLATE
-    # springLinks is the non-failed subset, derived by filtering the failure predicate
-    assert "var springLinks = links.filter(function (l) { return !isFailed(l); });" in t
+    # springLinks is the LIVE subset: the injected non-live set holds the failure states and, since 0.37.3,
+    # `obsolete`, as projector._live_subgraph's does (tests/test_fix_view_legend_states.py)
+    assert "var springLinks = links.filter(isLive);" in t
+    assert "function isLive(l) { return NON_LIVE_STATES.indexOf(l.epistemic_state) === -1; }" in t
     # the spring-force loop runs over springLinks, NOT the full links set
     assert "springLinks.forEach(function (l) {" in t
     assert "(d - SIM.SPRING_LEN) * SIM.SPRING_K" in t          # the spring force still exists...

@@ -5810,3 +5810,77 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
     new list item that states an idea, and an edit with no way to tell its new text.
   - In `test_fix_edit_wakes_new_text.py`, the claim test now edits the claim's own section, the stored-key test reads
     `source_units`, and `_forget_units` drops it.
+
+## The view keys every state, and a node's verdict is a badge (2026-12-06)
+
+- **What it answers:** the user asked whether the legend of the view `/burgess:kg-view` renders still matches what
+  a project holds («mira si la leyenda de la vista … coincide con el estado actual del proyecto»).
+  - Checked at 0.37.2. The HTML legend last changed in 0.15.2; the report's had not changed since the foundation
+    commit (7bf43db). Four gaps:
+    - `obsolete` (0.27.0) had no key. The template knew only `FAILURE_STATES`, so it drew an obsolete edge dashed
+      grey, as an unverified one, and let it spring its ends together, while `projector._live_subgraph` ranks none of
+      them. The template's own comment called its layout «the last geometric surface to agree with
+      `_live_subgraph`». In another test project, its one obsolete edge was the only dashed line of a graph with no
+      unverified edge.
+    - A node's verdict had no channel: `_render_data` passed no node state. In the first test project 4 grounded and
+      8 rejected nodes (clichés and compressions) looked like the 784 unverified ones.
+    - The report's legend, which says it mirrors the HTML, lacked 0.15.1's lighter inferred line, and its counts
+      printed «obsolete 1» with no key.
+    - Both legends listed `hypothesized` among the states. It is a provenance, drawn dotted blue only while an edge
+      is unverified.
+  - I offered a 0.37.3 with the two `find` fixes the field run of 2026-12-06 had queued for the next release, and the
+    user asked for it («Sí, prepárala»).
+- **Decision 1: an obsolete edge is a brown double line, and the layout springs only live edges.**
+  - `springLinks` is `links.filter(isLive)`. `isLive` reads `NON_LIVE_STATES`, which `export.build_html` writes from
+    `model.NON_LIVE_STATE_VALUES` as it writes `FAILURE_STATES` (review-r5), in the same single-pass substitution
+    (review-r7). The layout's set and `_live_subgraph`'s now come from one place.
+  - The line is brown (`#8d6e63`), 1 px, drawn twice, 1.4 px either side of the centre line. A double line is the one
+    pattern no other state and no provenance uses, and CSS draws it in the legend (`border-top-style: double`), so
+    the swatch is the line.
+  - It has a checkbox of its own, on by default, which hides it from the draw only, as the failed one does.
+  - `edgeStyle` names the state literally. The injected set decides what pulls; a style per state needs the state's
+    name anyway.
+- **Decision 2: a node's state is a badge, and its tooltip names it.**
+  - The badge is a dot of radius 3.5 with a white rim, at the node's upper right. Its colour is the one the state
+    gives an edge's line: green grounded, red rejected or failed, brown obsolete. An unverified node has none, since
+    most nodes are never judged, and a badge on each would mark nothing.
+  - `_render_data` passes each node's `epistemic_state`. A dangling endpoint, drawn as a placeholder, has none.
+  - Why a new mark: a node's channels were all taken. Fill opacity is `provenance`, the border is `authored_by`, size
+    is degree, the gold ring is the bridge. A badge is the one channel that collapses no axis into another.
+- **Decision 3: the report's summary counts nodes by state over the derived rows, not through `kg_metrics`.** The
+  rest of the report reads the same rows. `kg_metrics`'s default answer keeps the shape it has had since 0.19.0
+  (`tests/test_fix_perturb_leak_check.py` pins its keys), and a model reads that answer.
+- **Decision 4: the two `find` fixes are text.**
+  - The totals of `/burgess:kg-sources find` give `waiting_total` minus the items searched. With a focus,
+    `waiting_total` counts only the items it matches, and the text says so.
+  - A scout that probes a page holding only a work's citation probes the work's DOI page or its publisher's page, and
+    gives that page, not the record, as the one to save.
+- **Rejected alternatives:**
+  - (a) *The node's state in the tooltip only.* This was offered as the smaller change. A state shown only on hover
+    is never seen across a graph: finding the 12 judged nodes among 796 would take a hover on each.
+  - (b) *Colour a node's border by its state.* The border is `authored_by`'s channel. Using it for the state would
+    collapse two axes into one channel, which the razor of independent channels forbids.
+  - (c) *Hide obsolete edges with the failed checkbox.* An obsolete claim is superseded, not refuted: it is not
+    negative memory (§1.7), and one checkbox for both would key it as a refutation.
+  - (d) *Leave obsolete edges in the layout.* A superseded relation would spring together two nodes the graph no
+    longer ties. That is the reason failed edges pull nothing.
+  - (e) *Add node counts to `kg_metrics`.* See decision 3.
+- **Accepted trade-offs:**
+  - In a dense graph a badge is small. Among the first test project's 796 nodes the 12 badges take zooming to find;
+    the view zooms, and a badge scales with it.
+  - Relations still have no channel: a grounded `attacked_by` is as green as a grounded `grounds`. Not changed.
+- **Checked on field data:** copies of the first test project and another one, rendered by 0.37.3 without a model and
+  opened in Chrome headless:
+  - The obsolete edge is a brown double line, and with no spring its two ends no longer sit together.
+  - A page holding only the first test project's 12 judged nodes and their neighbours (34 nodes, 35 edges), read back
+    from the browser after the layout: 12 badged nodes inside the frame, 4 green (`o1`, `o3` and the two grounded
+    compressions) and 8 red.
+  - The reports read «Nodes by epistemic_state: grounded 4, rejected 8, unverified 784», and «unverified 67» for the
+    other project.
+  - The `find` text has had no field run.
+- **Pinned in:** `tests/test_fix_view_legend_states.py`, 11 tests, and `tests/test_fix_find_left_and_citation_pages.py`,
+  4 tests.
+  - Against 0.37.2, all 11 view tests fail, and 2 of the 4 `find` tests: the totals line and the citation page. The
+    other 2 pin what the totals line relies on: `waiting_total` less the items listed, and the page the user saves
+    being the candidate's address.
+  - `tests/test_export.py`'s layout test now pins `links.filter(isLive)`.

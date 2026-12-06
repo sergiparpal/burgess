@@ -76,6 +76,11 @@ primaries: a review, a survey), **tertiary** (summarizes without the origin: an 
    - A work you saw only through another page (a summary, a blog post, an aggregator, a search snippet) is not
      read yet: find its own page (its arXiv or DOI page, with one more search if needed) and probe that. Do not
      drop it unread, and do not propose the summary in its place.
+   - A page that gives only the work's citation is not the work either. A repository or library record (Digital
+     Commons, an institutional repository, a catalogue entry) may hold the title, the authors, the journal and a
+     link, and no sentence of the work. When a probe's passages are only that, probe the work's DOI page
+     (`https://doi.org/<its doi>`) or its publisher's page. When the engine cannot read that page either, give
+     it, not the record, as the page the user saves from a browser: the record has no text to save (0.37.3).
 6. **Say what the passage shows, and only that**: `supports` (it states what the claim says), `refutes` (it states
    the contrary), `related` (on the topic without stating it), or `none`. Never claim more than the passage says:
    the verdict is the grounder's, later, on the registered copy. Since 0.25.0 `refutes` sends the item to be attacked once the user

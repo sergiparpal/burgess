@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.37.3 — 2026-12-06
+
+The view `/burgess:kg-view` renders now shows every state the graph holds. An obsolete edge had no key: it was drawn
+as an unverified one and pulled its two ends together. A node's verdict had no channel at all, so in the first test
+project 8 rejected clichés and compressions looked like the 120 ideas still waiting for a source. Now an obsolete
+edge is a brown double line that pulls nothing, a judged node carries a badge in its state's colour, and the report's
+legend mirrors the HTML again.
+`/burgess:kg-sources find` also says how many waiting items a run left, and its scouts read past a page that only
+cites a work.
+
+### Changed
+
+- **An obsolete edge has a line of its own and pulls nothing in the layout.**
+  - Since 0.27.0 a claim whose passage left its file can be marked `obsolete`. `projector._live_subgraph` leaves such
+    an edge out of every rank, with the failed and rejected ones (`NON_LIVE_STATE_VALUES`). The view knew only the
+    failure states, so it drew an obsolete edge dashed grey, as an unverified one, and let it pull its two ends
+    together. In another test project, its one obsolete edge was the only dashed line of a graph with no unverified
+    edge.
+  - Now it is a brown double line, with a legend entry and a checkbox of its own. The layout springs only live edges:
+    the engine writes the non-live set into the page, as it writes the failure states.
+- **A node's verdict is a badge.**
+  - A judged node (a `[diverge]` pin, a cliché, a compression) carries a dot at its upper right in the colour its
+    state gives an edge's line: green grounded, red rejected or failed, brown obsolete. An unverified node has none.
+    Hovering a node shows its state as well.
+  - Through 0.37.2 the view never received a node's state. In the first test project, 4 grounded and 8 rejected
+    nodes looked like the 784 unverified ones.
+- **The report's legend mirrors the HTML again, and its summary counts the nodes by state.**
+  - `GRAPH_REPORT.md` says its legend mirrors the HTML. It lacked 0.15.1's lighter line for an inferred edge, and its
+    counts printed «obsolete 1» with no key for it. Both legends listed `hypothesized` among the states, though it is
+    a provenance, drawn dotted blue only while an edge is unverified.
+  - Now the report's legend has the obsolete line, the node badge and the inferred line, and its summary adds «Nodes
+    by epistemic_state», counted over the derived rows the rest of the report reads.
+- **`/burgess:kg-sources find` says how many waiting items a run did not look for.** In the field run of 2026-12-06
+  the run looked for 6 of the 120 waiting items, and its report never said so. Its totals now give `waiting_total`
+  minus the items searched (with a focus, among the items it matches), and the command that looks for one of them,
+  `/burgess:kg-sources find <focus>`.
+- **A scout reads past a page that only cites a work.** In the same run a scout probed a repository's record of a
+  journal paper (its title, its citation and a link, 987 characters), found no sentence of the paper, and gave the
+  record as the page to save from a browser. Now, when a probe returns only a citation, the scout probes the work's
+  DOI page or its publisher's page, and gives that page, not the record, to save.
+- **Checked** on copies of two field projects, rendered by 0.37.3 and opened in Chrome:
+  - the obsolete edge is a brown double line, and its two ends no longer sit together;
+  - the first test project's 12 judged nodes carry 4 green and 8 red badges;
+  - its report reads «Nodes by epistemic_state: grounded 4, rejected 8, unverified 784».
+  The two `find` changes are instructions to a model, checked by their text only: no field run has used them yet.
+
+### Not changed
+
+- The graph and every verdict: the view reads the derived layer and writes only its two files.
+- The other channels: `authored_by` is the node border, `provenance` the fill and the lighter inferred line.
+- `kg_metrics`, whose default shape stays 0.19.0's.
+- Which items `find` lists, the three searches a scout owes each, and what leaves the machine.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine, so open a new one.
+- A view an older version rendered is rendered again by the first read that projects the graph (0.15.1), so an
+  existing `graph.html` gets the new legend by itself. A project with no view gets one from `/burgess:kg-view`.
+
 ## 0.37.2 — 2026-12-06
 
 Editing a note no longer sends every rejected claim taken from it back to grounders. Such a claim is now flagged for

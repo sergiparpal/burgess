@@ -592,7 +592,10 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   (offline `graph.html` + `GRAPH_REPORT.md`; the three axes on independent visual channels). Once rendered, a
   view stays current (0.15.0): every projecting read re-renders each view that exists and is older than
   `graph.json` or was rendered by an older engine (0.15.1), unless the projection is degraded. A read never
-  creates a view. An `inferred` edge is drawn lighter in any state (0.15.1).
+  creates a view. An `inferred` edge is drawn lighter in any state (0.15.1). An `obsolete` edge is a brown
+  double line and, like a failed or rejected one, pulls nothing in the layout (`NON_LIVE_STATE_VALUES`, the
+  set `_live_subgraph` leaves out of the ranks); a node's state is a badge in the colour that state gives an
+  edge's line (0.37.3).
 - **Write/ground (11):** `kg_write`, `kg_propose`, `kg_ground` (the verdict monopoly),
   `kg_rename` (strict), `kg_merge` (deliberate merge; negative information sticky), `kg_operate`,
   `kg_record_attack` (0.10.0: an adversarial attack that wrote no counter-edge, with its falsifying
