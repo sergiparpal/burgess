@@ -50,9 +50,9 @@ from .model import (
 )
 from .projector import BEARING_WORDS, Projector
 from .reconciler import GROUND_AUDIT, Reconciler
-from .buildplan import (WRITTEN_LIMIT, edgeless_records, parse_arguments, read_record, read_units,
-                        related_nodes, resolve_subset, section_digest, section_units, twin_names, unit_digest,
-                        vocabulary_digest)
+from .buildplan import (WRITTEN_LIMIT, edgeless_records, file_units, parse_arguments, read_after, read_record,
+                        read_units, related_nodes, resolve_subset, section_digest, section_units, twin_names,
+                        unit_digest, unread_units, vocabulary_digest)
 from .scrub import Scrubber, placeholders_in
 from .sources import (LONG_SECTION_CHARS, MANY_SUBSECTIONS, MANY_SUBSECTIONS_CHARS, SourceSet, plan_sections,
                       split_sections)
@@ -4353,10 +4353,11 @@ class KGEngine:
         rejudged_rejections: "set[str]" = set()
 
         def waits(kind: str, item) -> bool:
-            return waits_for_sources(unsupported.get((kind, item.id)), current_sig, item_signature(kind, item),
+            rec = unsupported.get((kind, item.id))
+            return waits_for_sources(rec, current_sig, item_signature(kind, item),
                                      usable=state.get("usable"), configured_sig=state.get("configured_sig"),
                                      configured=state.get("configured"),
-                                     wakes=lambda new: self._new_source_wakes(kind, item, new, wake))
+                                     wakes=lambda new: self._new_source_wakes(kind, item, new, wake, rec))
 
         for n in nodes:
             for e in n.edges:
@@ -4729,15 +4730,9 @@ class KGEngine:
         out["context"] = self._ranked_context(terms, scrub, files=set(usable) if names else None)
         return out
 
-    @staticmethod
-    def _read_after(first: dict, last: "int | None", since: str) -> "set[str]":
-        """The unit digests a build read first after a verdict (0.27.0; shared since 0.28.3): from `buildplan.
-        read_units`' ``first``, the units whose earliest record is an extraction's (`write` or `record`, never a
-        baseline), recorded after the verdict. By the audit log's offset when the record has one (exact: past
-        ``last``, the offset of the claim's latest record in the log), else by time (a record from 0.26.0, or a
-        verdict with no offset: later than ``since``, so a read in the verdict's own second does not count)."""
-        return {d for d, (at, by, mark) in first.items() if by in ("write", "record")
-                and (mark > last if last is not None and mark is not None else at > since)}
+    # The unit digests a build read first after a verdict (0.27.0; `buildplan.read_after` since 0.37.1, where the
+    # projector reaches it too).
+    _read_after = staticmethod(read_after)
 
     def _obsolete_returns(self, edges, by_id: dict, vs: "SourceSet | None" = None) -> "dict[str, str]":
         """Which obsolete claims come back to be judged again (0.27.0): ``{edge id: why}``.
@@ -5296,8 +5291,8 @@ class KGEngine:
                 if rec and waits_for_sources(rec, current_sig, item_signature(kind, item),
                                              usable=state.get("usable"), configured_sig=state.get("configured_sig"),
                                              configured=state.get("configured"),
-                                             wakes=lambda new, k=kind, it=item: self._new_source_wakes(k, it, new,
-                                                                                                       wake)):
+                                             wakes=lambda new, k=kind, it=item, r=rec: self._new_source_wakes(
+                                                 k, it, new, wake, r)):
                     out.add((kind, item.id))
         return out
 
@@ -5340,12 +5335,17 @@ class KGEngine:
 
     def _wake_context(self, state: dict, nodes) -> dict:
         """What `_new_source_wakes` needs for one plan: the usable files by hash with their texts, the items each
-        registered source was found for, the canon by id, and a cache of paragraph forms."""
+        registered source was found for, the canon by id, and a cache of paragraph forms. Since 0.37.1 also what
+        tells an edited note's new text from its old (`_edited_note_forms`): the usable hashes now, which files are
+        notes, the ledger of sections read (read once, when a note asks for it), and a cache of each note's new
+        text by the time it is measured from."""
         vs = self.verify_set()
         found_for = {r.name: set(r.found_for) for r in self.evidence_registry().records.values() if r.found_for}
         by_id = nodes if isinstance(nodes, dict) else {n.id: n for n in nodes}
         return {"files": state.get("files") or {}, "texts": vs.texts, "found_for": found_for, "by_id": by_id,
-                "cache": {}}
+                "cache": {}, "usable": set(state.get("usable") or ()),
+                "notes": {n for n in vs.basenames if not vs.is_extra(n)}, "reads": None, "new_text": {},
+                "units": {}, "forms": {}}
 
     # A paragraph must share this many of an item's words to wake it (0.24.4; all of them when it has fewer). Two
     # (the re-examination rule of the time) woke 15 of the field's Spanish pins for an English page found for one:
@@ -5354,13 +5354,23 @@ class KGEngine:
     # words, not spellings.
     WAKE_WORDS = BEARING_WORDS
 
-    def _new_source_wakes(self, kind: str, item, new_hashes, ctx: dict) -> bool:
+    def _new_source_wakes(self, kind: str, item, new_hashes, ctx: dict, record: "dict | None" = None) -> bool:
         """Whether a usable file an item was not judged against wakes it (0.24.0): one `find` looked for it for
         (the record's `found_for`), or one with a paragraph that shares at least `WAKE_WORDS` of its words (the
         paragraph rule of the 0.22.4 re-examination, `Projector._bearing_files`, with a higher bar since 0.24.4).
         A file the context cannot name, or an item with no words to test, wakes it, as every new usable file did
         through 0.23.1. A source in another language than the item does not bear on it by words: a source
-        registered by hand for it is reached with a focus, or named for it with `for_items`."""
+        registered by hand for it is reached with a focus, or named for it with `for_items`.
+
+        A note edited since the item was judged (0.37.1) is tested by its new text alone (`_edited_note_forms`):
+        the rest was there when its grounder judged it. ``record`` is the item's unsupported record. Its time is
+        when the item was judged, and its `usable` list the files it was judged against. A note counts as edited
+        when its old text is among them: each note new to the record that the ledger of sections read knows must
+        have an old hash of its own, one the record lists and no usable file has now. When there are not that many,
+        a note may be one added since, or one a looser policy made usable, and every new file is tested whole.
+        Through 0.37.0 every edited note was: a two-sentence edit of a 59 KB note woke 112 of the field's 120
+        waiting pins, each by a paragraph it had been judged against, where its new text alone wakes 3."""
+        from .groundplan import rank_units
         names = [ctx["files"].get(h) for h in new_hashes]
         if not all(names):
             return True
@@ -5369,8 +5379,63 @@ class KGEngine:
         words = Projector._claim_words(item, kind, ctx["by_id"])
         if not words:
             return True
-        texts = {n: ctx["texts"][n] for n in names if n in ctx["texts"]}
-        return bool(Projector._bearing_files(words, texts, ctx["cache"], need=self.WAKE_WORDS))
+        since = str((record or {}).get("at") or "")
+        recorded = (record or {}).get("usable")
+        edited: "set[str]" = set()
+        if since and isinstance(recorded, list):
+            notes = [n for n in names if n in ctx["notes"] and self._ledger_read(n, ctx)]
+            if notes and len(notes) <= len(set(recorded) - ctx["usable"]):
+                edited = set(notes)
+        whole: "dict[str, str]" = {}
+        for n in names:
+            if n not in ctx["texts"]:
+                continue
+            forms = self._edited_note_forms(n, since, ctx) if n in edited else None
+            if forms is None:
+                whole[n] = ctx["texts"][n]
+            elif rank_units(forms, words, self.WAKE_WORDS):
+                return True
+        return bool(Projector._bearing_files(words, whole, ctx["cache"], need=self.WAKE_WORDS))
+
+    def _ledger_read(self, name: str, ctx: dict) -> "dict | None":
+        """`read_units`' entry for a file in the ledger of sections read, read once per plan (0.37.1): None when
+        the ledger holds no unit of it."""
+        if ctx["reads"] is None:
+            ctx["reads"] = self._read_sections()
+        read = ctx["reads"].get(name)
+        return read if read and read.get("units") else None
+
+    def _edited_note_forms(self, name: str, since: str, ctx: dict) -> "list | None":
+        """The paragraph forms of the text an edited note gained since ``since`` (0.37.1), the time an item was
+        recorded unsupported: `buildplan.unread_units` measured from it (`read_after`), the paragraphs no build has
+        read, in sections a build has read, and those a build read first after the record. None when the ledger
+        holds no unit of the note, and the note is tested whole.
+        - A paragraph that was in the note but unread then counts as new, once: the item's next record is later.
+          On the field, a pin recorded before the ledger began was woken that way by a row a build read later.
+        - One in a section no build has read yet (a new section) wakes nothing until a build reads it, since a
+          build leaves some sections out for good (a reference list). /burgess:kg-build comes before
+          /burgess:kg-ground.
+        - Text the ledger's baseline took counts as old, whenever it was written: a baseline stands for what a build
+          had read."""
+        from .groundplan import text_forms
+        key = (name, since)
+        if key not in ctx["new_text"]:
+            read = self._ledger_read(name, ctx)
+            rows = None
+            if read:
+                if name not in ctx["units"]:
+                    ctx["units"][name] = file_units(ctx["texts"][name])
+                rows = unread_units(ctx["texts"][name], read, read_after(read["first"], None, since),
+                                    ctx["units"][name])
+            if rows is None:
+                ctx["new_text"][key] = None
+            else:
+                forms = ctx["forms"]   # a unit's forms, for every time a note is measured from
+                for _s, u in rows:
+                    if u not in forms:
+                        forms[u] = text_forms(u)
+                ctx["new_text"][key] = [forms[u] for _s, u in rows]
+        return ctx["new_text"][key]
 
     def _source_searches(self) -> "list[dict]":
         """Every record of the source-search ledger (`canon.SOURCE_SEARCHES`), oldest first. Fail-open: a missing
@@ -5482,7 +5547,8 @@ class KGEngine:
                 continue
             if not waits_for_sources(rec, current_sig, item_signature(kind, item), usable=state.get("usable"),
                                      configured_sig=state.get("configured_sig"), configured=state.get("configured"),
-                                     wakes=lambda new, k=kind, it=item: self._new_source_wakes(k, it, new, wake)):
+                                     wakes=lambda new, k=kind, it=item, r=rec: self._new_source_wakes(k, it, new,
+                                                                                                    wake, r)):
                 continue
             # The focus reads what the item claims, not only its id and label (0.24.1): a pin's id names its brief
             # and candidate, and its label is its first 80 characters. In the field, `find compresión 3` found
@@ -6709,7 +6775,8 @@ class KGEngine:
                        since_state: bool = False) -> "tuple[list[dict] | None, int]":
         """The paragraphs of a gone claim's file that are new to the claim (0.28.3), `(entries, total)`: the text
         written or rewritten there since the claim was last judged, whatever its words, read from the ledger of
-        sections read (0.26.0, `buildplan.read_units`). A unit of the file as it reads now is new when
+        sections read (0.26.0, `buildplan.read_units`; the rule is `buildplan.unread_units` since 0.37.1, which a
+        waiting item's wake and a re-examination flag share). A unit of the file as it reads now is new when
         - no record of the file holds it, in a section a build has read (one whose title a record of the file
           bears): text added or rewritten since that section was last read. A section no build ever read is left
           out, since a build leaves some out for good (`buildplan.skip_reason`: a reference list in the notes);
@@ -6741,15 +6808,7 @@ class KGEngine:
         else:
             last, since = audit.last.get(edge.id), audit.last_at.get(edge.id) or edge.verdict_at or ""
         fresh = self._read_after(reads.get("first") or {}, last, since) if (last is not None or since) else set()
-        titles = self._read_titles(own)
-        rows: "list[tuple]" = []
-        for s in plan_sections(vs.for_file(own))[1]:
-            # 0.36.0: a piece of a long section counts as read when the section was read whole before it was cut
-            read_section = (s.title or "(whole file)") in titles or bool(s.parent and s.parent in titles)
-            for u in section_units(s.text):
-                d = unit_digest(u)
-                if d in fresh or (read_section and d not in held):
-                    rows.append((s, u))
+        rows = unread_units(vs.for_file(own), reads, fresh) or []
         ranked = (rank_units([text_forms(u) for _, u in rows], terms, need=0) if terms
                   else [(0.0, i, []) for i in range(len(rows))])
         entries = []
@@ -6760,23 +6819,6 @@ class KGEngine:
                             "matched": [scrub(t) for t in matched],
                             "excerpt": scrub(u[:self.NEW_TEXT_CHARS]), "source": self._source_side(own, vs)})
         return entries, len(rows)
-
-    def _read_titles(self, fname: str) -> "set[str]":
-        """The section titles the ledger of sections read holds a record of for `fname` (0.28.3), as recorded
-        (`(whole file)` for a file with no headings). Fail-open: no ledger is no title."""
-        out: "set[str]" = set()
-        try:
-            with open(self.canon.root / READ_SECTIONS, encoding="utf-8", errors="replace") as f:
-                for line in f:
-                    try:
-                        rec = json.loads(line)
-                    except ValueError:
-                        continue
-                    if isinstance(rec, dict) and rec.get("file") == fname and isinstance(rec.get("title"), str):
-                        out.add(rec["title"])
-        except OSError:
-            return set()
-        return out
 
     def _span_gone_view(self, edge, nodes: dict, scrub, vs: "SourceSet | None" = None) -> dict:
         """What kg_ground_item adds for a claim whose passage left its file (0.27.0, `_span_gone`): the span it was

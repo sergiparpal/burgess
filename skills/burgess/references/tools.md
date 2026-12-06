@@ -685,7 +685,12 @@ the true total across both.
   anew. A fresh flag for an item already flagged adds the files that raised it. A node or span-less edge is
   flagged only when a paragraph of the changed text shares three of the words of what it claims (0.24.5; its
   label and body, or its two ends and span; all of them for a claim with fewer; numbers left out), the bar a
-  waiting item is woken at. Words, not spellings: `test` and `tests` are one word. From 0.22.4 to 0.24.4 two
+  waiting item is woken at. Since 0.37.1 the changed text is the paragraphs no file held at the previous
+  projection (`Projector._new_source_texts`, from the paragraph digests each projection stores; an index from
+  before reads the ledger of sections read): through 0.37.0 it was the whole changed file, and on a copy of the
+  field project a two-sentence edit of a 59 KB note flagged 66 rejected nodes and span-less edges, where its two
+  new paragraphs flag 8. An edge quoting the edited file is still flagged by any edit of it (0.14.4).
+  Words, not spellings: `test` and `tests` are one word. From 0.22.4 to 0.24.4 two
   words did, and on the field graph two English pages flagged 12 rejected edges on two generic words each
   (llm, tests, reward, meta, harness), all rejected again; a flag raised then stays until a verdict answers it.
   Through 0.22.3 any word of its label, body or notes anywhere in that text did: on the field
@@ -1738,6 +1743,15 @@ the field pass of 2026-11-21 ran ten grounders over 120 pins, about 2.50 USD, an
   usable file woke every waiting item: in the field one source would have sent all 119 waiting pins of a project
   back to a grounder. A source in another language than an item shares no words with it, so one registered by
   hand for it is reached with a `focus`. The record now keeps the grounder's `note`, which §1.31 shows.
+- An edited note wakes an item only by the text it gained since the item was recorded (0.37.1,
+  `KGEngine._edited_note_forms`): the paragraphs no build has read, in sections a build has read, and those a
+  build read first after the record (the ledger of sections read, `buildplan.unread_units`). A note counts as
+  edited when the record lists its old text: each note new to the record that the ledger knows must have an old
+  hash of its own among the files the record lists and no usable file has now. When there are fewer, a note may
+  have been added since or made usable by a looser policy, and every new file is tested whole, as through 0.37.0.
+  Then the whole note was: on a copy of the field project a two-sentence edit of a 59 KB note woke 112 of 120
+  waiting pins, each by a paragraph it had been judged against, where its new text wakes 3. A section no build
+  has read yet (a new one) wakes nothing until a build reads it.
 
 ---
 

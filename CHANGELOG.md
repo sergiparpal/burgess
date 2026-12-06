@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.37.1 — 2026-12-06
+
+Editing a note no longer sends most of your waiting ideas and rejected items back to grounders. An edited note now
+wakes an idea that waits for a source only by the text it gained since the idea was judged, and flags a rejected item
+for another look only by its new paragraphs. In the first test project, rewriting two sentences of one note would have
+put 197 items in the next `/burgess:kg-ground`; now it puts 30.
+
+### Fixed
+
+- **An edited note wakes a waiting idea by its new text.**
+  - Since 0.24.0 a usable file an idea was not judged against wakes it when one of its paragraphs shares three of the
+    idea's words. An edited note is such a file, and the whole note was read, so a paragraph that was already there
+    when the idea was judged could wake it.
+  - In the first test project, two sentences of the 59 KB note «Del LLM generalista…» were rewritten on 2026-12-06 to
+    fix a contradiction about the hidden test set. That edit would have woken 112 of the 120 ideas waiting for a
+    source. An earlier pass there re-judged 76 ideas woken this way, and all 76 were recorded unsupported again.
+  - Now a note edited since an idea was recorded is read for what is new since then, from the ledger of sections read
+    (0.26.0): the paragraphs no build has read yet, in sections a build has read, and those a build read first after
+    the record. On a copy of the project the edit wakes 3 ideas: two by the rewritten paragraphs, and one by a table
+    row that a build read for the first time after that idea was recorded.
+  - A note counts as edited when the idea's record lists its old text. Each such note needs an old version of its own
+    among the files the idea was judged against, one that no usable file matches now. Otherwise the note may have
+    been added since, or made usable by a looser policy, and every new file is read whole, as before. So is a note the
+    ledger holds nothing of, and a newly registered source.
+  - A section no build has read yet, such as one you just added, wakes nothing until a build reads it:
+    `/burgess:kg-build` comes before `/burgess:kg-ground`.
+- **A changed note flags a rejected item by its new paragraphs.**
+  - A projection flags a rejected node or span-less edge for re-examination when a paragraph of the changed text
+    shares three of its words (0.24.5). That text was the whole changed file: on the copy, the same edit flagged 66
+    such items.
+  - Each projection now stores the digests of its files' paragraphs, and the next one reads only the paragraphs no file
+    held then. A paragraph moved from another note is not new. The edit now flags 8 such items.
+  - A claim that quotes the edited note is still flagged by any edit of it, as decided in 0.14.4: 12 on the copy.
+- **Measured** on a copy of the first test project with the edit and its derived index, without a model. The next
+  `/burgess:kg-ground` holds 30 items in 3 batches: the last attack's 7 counter-edges, 3 woken ideas and 20 flagged
+  items. On 0.37.0 it held 197 in 18. The plan takes 0.4 s, against 0.6 s.
+
+### Not changed
+
+- The bar of three shared words, what a grounder is shown, and how a new registered source wakes ideas.
+- An edit of a note flags each rejected claim that quotes it (0.14.4).
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine, so open a new one.
+- The derived index stores the paragraph digests from its next projection on: 46 KB for the first test project. An
+  index written before stores none, so its first projection after a change reads the ledger of sections read instead.
+- Marks that a projection under 0.37.0 already raised stay until a grounder answers them. The new rule applies to the
+  changes a projection reads from 0.37.1 on. Waking is decided anew at each plan, so it follows the new rule at once.
+- In the first test project the index was last written before the 2026-12-06 edit of «Del LLM generalista…». Updated
+  before a session projects that edit, the next `/burgess:kg-ground` judges 30 items instead of 197.
+
 ## 0.37.0 — 2026-12-05
 
 A mid-size section of your notes that lists many items under `###` headings, such as a catalog of structures or of

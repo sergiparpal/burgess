@@ -126,7 +126,9 @@ def test_read_units_reads_what_read_record_writes():
                           # 0.27.0: the earliest record of each unit, when, by whom, and its audit mark
                           "first": {unit_digest("Uno."): ("2026-11-25T10:00:00+00:00", "write", None),
                                     unit_digest("Dos."): ("2026-11-25T10:00:00+00:00", "write", None),
-                                    unit_digest("Tres."): ("2026-11-25T11:00:00+00:00", "baseline", None)}}}
+                                    unit_digest("Tres."): ("2026-11-25T11:00:00+00:00", "baseline", None)},
+                          # 0.37.1: the titles of the sections a build has read (`unread_units`)
+                          "titles": {"Argumento", "Vocabulario"}}}
     assert json.loads(good)["by"] == "write"
 
 
