@@ -204,7 +204,9 @@ verdicted items on its own: these flags are how they come back up, and since 0.2
    moved since these items were judged — the common case; if so, skip to Stage 1.) The `reason` says what changed
    (0.14.4):
    - `span-file-changed-since-judged` — an edge that quotes a span from a source file: the file its span
-     comes from changed. Such an edge was judged on its own span, so another file changing never flags it.
+     comes from changed, and the change bears on it (0.37.2): its span left the file, new text lies in the
+     section that holds its span, or new text shares three of the words of what it claims. Such an edge was
+     judged on its own span, so another file changing never flags it.
    - `source-set-changed-since-judged` — a node, or an edge with no span in a configured file: the source
      set changed, and a paragraph of the changed text shares three of the words of what the item claims (0.24.5;
      two from 0.22.4 to 0.24.4; through 0.22.3 any word of it, its verdict notes included, anywhere in that
@@ -541,10 +543,10 @@ puts forward to be tested, not that the effect holds. Never offer `--reexamine` 
 again (0.29.7): it queues nodes only, the rejected hypothesized nodes and, with a focus, the grounded nodes a
 promotion grounded. A grounded edge is judged again when its passage leaves its file (0.27.0), or when the user asks
 for it (0.31.0): of any grounding you list for the user to check, say that its verdict stands, and that
-`/burgess:kg-ground --rejudge <its id>` has it judged again. A rejected edge is judged again when its own file changes
-or a new source bears on it (0.22.4), or when the user names it (0.32.0): of any rejection you list for the user to
-check, say that it stands, and that `/burgess:kg-ground --rejudge <its id>` has it judged again (never `--reexamine`,
-which takes no edge).
+`/burgess:kg-ground --rejudge <its id>` has it judged again. A rejected edge is judged again when a change to its own
+file bears on it (0.37.2) or a new source does (0.22.4), or when the user names it (0.32.0): of any rejection you list
+for the user to check, say that it stands, and that `/burgess:kg-ground --rejudge <its id>` has it judged again (never
+`--reexamine`, which takes no edge).
 
 List apart every item a grounder asked passages for with its own words (0.24.6), with those words: each
 one held, then confirmed or declined by a second grounder, and why. A grounding that only such a search

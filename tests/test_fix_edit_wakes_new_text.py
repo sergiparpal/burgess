@@ -17,6 +17,9 @@ record lists an old hash of it. The projector stores each file's paragraphs by d
 source-set flag reads only the paragraphs no file held at the previous projection. An index from before 0.37.1 reads
 the ledger instead. On the copy: 3 ideas wake, 20 items are flagged (the 12 claims of the note and 8 others), and the
 pass holds 30 items.
+
+0.37.2 stores the ledger's own units instead of paragraphs (`source_units`), and holds the 12 claims of the note to
+the text the edit bears on them: tests/test_fix_span_file_new_text.py.
 """
 from __future__ import annotations
 
@@ -29,9 +32,8 @@ import pytest
 
 from kg_engine import projector as projector_mod
 from kg_engine import server as server_mod
-from kg_engine.buildplan import unit_digest
+from kg_engine.buildplan import file_units, unit_digest
 from kg_engine.canon import READ_SECTIONS
-from kg_engine.groundplan import text_units
 from kg_engine.model import Node, Provenance, edge_id
 from kg_engine.server import KGEngine
 
@@ -324,33 +326,35 @@ def test_a_paragraph_moved_from_another_note_is_not_new(rig):
     assert eid not in _flagged(e)
 
 
-def test_a_rejected_claim_of_the_edited_note_is_flagged_by_any_edit(rig):
-    """A claim quoting the note keeps its own rule (0.14.4): an edit of its file flags it, whatever the edit says."""
+def test_a_rejected_claim_of_the_edited_note_keeps_its_own_rule(rig):
+    """A claim quoting the note keeps its own rule (`_span_file_bears`): an edit of its own section flags it. Through
+    0.37.1 an edit anywhere in its file did (0.14.4); 0.37.2 narrowed it (tests/test_fix_span_file_new_text.py)."""
     e, notes = rig
     _build(e)
     eid = edge_id("cache", "grounds", "coste-por-ejecucion")
     assert e.kg_ground(eid, "rejected", note="wrong-relation: caching lowers the cost, it does not ground it")["ok"]
     e.kg_context(query="")
-    _edit(notes, FABRICA, FABRICA.replace("automáticas", "automáticas y revisión"))
+    _edit(notes, COSTES, f"{COSTES}\n\nLas llamadas se agrupan por lotes.")
     assert _flagged(e).get(eid) == "span-file-changed-since-judged"
 
 
-def test_the_index_keeps_each_files_paragraphs(rig):
+def test_the_index_keeps_each_files_units(rig):
+    """The ledger's own units since 0.37.2 (a paragraph, a list item, a table row); 0.37.1 kept paragraphs."""
     e, _ = rig
     _build(e)
     e.kg_context(query="")
-    stored = e.projector._read_meta()["source_file_units"]
-    assert stored[FILE] == sorted({unit_digest(NOTE[a:b]) for a, b in text_units(NOTE)})
+    stored = e.projector._read_meta()["source_units"]
+    assert stored[FILE] == sorted({d for _s, _u, d in file_units(NOTE)})
 
 
 def _forget_units(e: KGEngine) -> None:
-    """The index as 0.37.0 wrote it: no paragraphs stored."""
+    """The index as 0.37.0 wrote it: no units stored."""
     import sqlite3
     con = sqlite3.connect(e.projector.db_path)
-    con.execute("DELETE FROM meta WHERE key='source_file_units'")
+    con.execute("DELETE FROM meta WHERE key='source_units'")
     con.commit()
     con.close()
-    assert "source_file_units" not in e.projector._read_meta()
+    assert "source_units" not in e.projector._read_meta()
 
 
 def test_an_index_from_before_reads_the_ledger(rig):
@@ -389,4 +393,4 @@ def _flat(text: str) -> str:
 
 def test_the_reference_and_the_architecture_state_the_rule():
     assert "An edited note wakes an item only by the text it gained since the item was recorded (0.37.1" in _flat(TOOLS)
-    assert "the paragraphs no file held at the previous projection (0.37.1" in _flat(ARCH)
+    assert "the text no file held at the previous projection (0.37.1" in _flat(ARCH)

@@ -685,11 +685,16 @@ the true total across both.
   anew. A fresh flag for an item already flagged adds the files that raised it. A node or span-less edge is
   flagged only when a paragraph of the changed text shares three of the words of what it claims (0.24.5; its
   label and body, or its two ends and span; all of them for a claim with fewer; numbers left out), the bar a
-  waiting item is woken at. Since 0.37.1 the changed text is the paragraphs no file held at the previous
-  projection (`Projector._new_source_texts`, from the paragraph digests each projection stores; an index from
-  before reads the ledger of sections read): through 0.37.0 it was the whole changed file, and on a copy of the
-  field project a two-sentence edit of a 59 KB note flagged 66 rejected nodes and span-less edges, where its two
-  new paragraphs flag 8. An edge quoting the edited file is still flagged by any edit of it (0.14.4).
+  waiting item is woken at. Since 0.37.1 the changed text is the text no file held at the previous projection
+  (`Projector._new_source_units`; since 0.37.2 told by the units of the ledger of sections read, a paragraph, a
+  list item, a table row, whose digests each projection stores; an index without them reads the ledger itself):
+  through 0.37.0 it was the whole changed file, and on a copy of the field project a two-sentence edit of a 59 KB
+  note flagged 66 rejected nodes and span-less edges, where its new text flags 8. An edge quoting the edited file
+  is flagged only where the change bears on it (0.37.2, `Projector._span_file_bears`): its span left the file,
+  new text lies in the section that holds its span (the context its verdict read), or new text shares three of
+  the words of what it claims. Through 0.37.1 any edit of that file flagged it (0.14.4): the same edit flagged
+  the 12 rejected claims quoting the note, and it bears on 2. Text removed with nothing new written in the span's
+  section flags nothing.
   Words, not spellings: `test` and `tests` are one word. From 0.22.4 to 0.24.4 two
   words did, and on the field graph two English pages flagged 12 rejected edges on two generic words each
   (llm, tests, reward, meta, harness), all rejected again; a flag raised then stays until a verdict answers it.

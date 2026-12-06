@@ -5735,3 +5735,78 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   The other 11 pin what still wakes or flags: new text, text read after the record, a note added or made usable, no
   ledger, a new section's flag, a claim of the edited note. `test_fix_changed_sections.py`'s ledger reader test now
   expects the titles `read_units` keeps.
+
+## A claim quoting an edited note is flagged only where the edit bears on it (2026-12-06)
+
+- **What it answers:** the choice the 0.37.1 entry left to the user.
+  - Under the 0.14.4 rule, any edit of a file flags each rejected or failed claim quoting it. The field's edit of
+    2026-12-06 (two sentences of «Del LLM generalista…») flagged all 12 claims quoting the note. The field's 0.37.1
+    ground then re-judged them, and all 12 rejections stood.
+  - I offered to flag such a claim only where the edit bears on it, as a change of a recorded decision, and the user
+    asked for it («Prepara el cambio»).
+- **Decision 1: a change to the file a rejected or failed claim quotes flags it only where the change bears on it**
+  (`Projector._span_file_bears`). That is, when:
+  - its span is no longer in the file, so the text its verdict judged is gone. A grounded claim in that case is
+    0.27.0's `span_gone`; a rejected one keeps its state and comes back flagged;
+  - new text lies in the section that holds its span (`sources.plan_sections`, the section `KGEngine._span_context`
+    shows its grounder), so the context its verdict read changed. This is 0.14.4's rejected alternative (b),
+    per-section change detection, left «for when file edits prove noisy»;
+  - or new text anywhere in its file shares `BEARING_WORDS` (3) of the words of what it claims (`_claim_words`), the
+    bar of a node or a span-less edge. That text may state it, and its grounder is shown it as `since_rejection`
+    (0.33.0).
+  - When nothing tells a file's new text from its old (no stored units, and nothing of the file in the ledger of
+    sections read), any change bears, as through 0.37.1.
+  - A section's text is found in its file verbatim, except where `str.splitlines` cuts at a line break the file does
+    not write as one (a form feed, U+2028). Such a section spans the whole file, so new text in it flags every claim of
+    the file.
+- **Decision 2: new text is told by the ledger's units, not by paragraphs.**
+  - Each projection stores the digests of its files' units (`source_units`): those `buildplan.section_units` cuts each
+    planned section into (a paragraph, a list item, a table row), and those of the text before the first section
+    (`Projector._units_of`).
+  - 0.37.1 stored paragraphs (`source_file_units`, over `groundplan.text_units`). A numbered list with no blank line
+    between its items was one paragraph. On the copy, the rewritten list item made 1,602 characters new, and the
+    list's old items met two more claims' bar with «puede», «ejemplos» and «modelo»: 4 span-file flags instead of 2,
+    and one more source-set flag (9 instead of 8).
+  - The ledger path already read units, so the two paths now agree.
+  - An index holding 0.37.1's paragraphs reads the ledger once, as one from before 0.37.1 does. The projection that
+    writes the units drops the old row. Paragraph digests cannot be turned into unit digests, since a paragraph's
+    digest is not its units'.
+- **Why the section, not the excerpt.** A grounder is shown `span_excerpt` of the section, a window around the span.
+  The rule reads the whole planned section, which holds the window, so a change the grounder will see always flags.
+  The planned section is also what the claim was extracted from. A long `##` section cut at its `###` (0.36.0, 0.37.0)
+  gives the piece, as `_span_context` does.
+- **Rejected alternatives:**
+  - (a) *Keep the 0.14.4 rule.* A grounder re-judges every negative claim of a note at each edit of it: 12 for a
+    two-sentence edit, all rejected again in the field.
+  - (b) *The word bar alone, as for nodes and span-less edges.* It flags the same 2 on the copy: the GEPA claim
+    shares 7 words with the rewritten item, and the claim whose span the edit removed shares 5 with the rewritten
+    paragraph. But an edit of a claim's own section that does not repeat its words changes the context its verdict
+    read: a caveat next to the quoted figure, a negation. 0.14.4 kept its rule for that case.
+  - (c) *The section alone, without the word bar.* A sentence written elsewhere in the file that states the claim
+    would never flag it. 0.33.0 shows a flagged claim's grounder that text, but only a flag brings the claim back.
+  - (d) *Keep the paragraph digests and cut a list paragraph at its items.* That would be a second unit rule next to
+    the ledger's, for the same text.
+- **Accepted trade-offs:**
+  - Text removed from a span's section, with nothing new written there, flags nothing. What is left holds the span as
+    its verdict read it, though its context shrank: a removed caveat that made a rejection right goes unseen.
+  - `PROJECTION_RULES` stays "5". A flag already stored stays until a verdict answers it, as at 0.24.5 and 0.37.1.
+    The field project has none open.
+- **Checked on field data:** a byte copy of the first test project with the edit (its canon from before the 0.37.1
+  ground), its index projected from the note as it read before the edit. The field's own pre-edit index was rewritten
+  by that ground. No model.
+  - 2 of the 12 claims flagged: `conjunto-oculto attacked-by conjunto-oculto-cada-pocas-iteraciones`, whose span
+    «Cada pocas iteraciones, comprueba el conjunto oculto» the edit removed, and `bucle-de-mejora-automatizado
+    approximates gepa`, whose span lies in the rewritten item. 8 others flagged (7 span-less edges, 1 node), all
+    among the items the field's 0.37.1 ground judged.
+  - The stored units and the ledger give the same new text: the rewritten Fase 5 paragraph and item 4 of «Versión
+    mínima viable con pocos recursos».
+  - The next `/burgess:kg-ground`: 20 items in 2 batches (7 counter-edges, 3 woken ideas, 10 flags), against 30 in 3.
+    Plan 0.33–0.36 s (0.4 s on 0.37.1), projection 0.3 s, the flag pass 0.06 s. The stored units: 16 files, 3,053
+    units, 61 KB (46 KB of paragraphs in 0.37.1).
+- **Pinned in:** `tests/test_fix_span_file_new_text.py`, 13 tests.
+  - Against 0.37.1, 8 fail: an edit of another section, text removed, a rewritten list item (the claim and an idea),
+    the stored units, a section not found verbatim, the two upgrade tests, and the reference.
+  - The other 5 pin what still flags: new text in the span's section, a span gone, new text that states the claim, a
+    new list item that states an idea, and an edit with no way to tell its new text.
+  - In `test_fix_edit_wakes_new_text.py`, the claim test now edits the claim's own section, the stored-key test reads
+    `source_units`, and `_forget_units` drops it.
