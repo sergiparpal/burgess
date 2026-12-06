@@ -25,7 +25,8 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from . import envconfig
 from .atomicio import atomic_write_text as _atomic_write
-from .buildplan import _STOPWORDS, _WORD, _fold, _forms, read_after, read_units, unit_digest, unread_units
+from .buildplan import (_STOPWORDS, _WORD, _fold, _forms, read_after, read_units, section_units, unit_digest,
+                        unread_units)
 from .canon import GROUND_AUDIT, READ_SECTIONS, Canon, _git
 from .graphio import node_link_data
 from .groundaudit import AuditIndex, audit_key, read_audit_index
@@ -34,7 +35,7 @@ from .harness import idf_seeds, node_specificity
 from .harness import specificity as _specificity_gate
 from .model import (Edge, EpistemicState, FAILURE_STATE_VALUES, NON_LIVE_STATE_VALUES, Node, Provenance,
                     node_content_hash, normalize_text, slug, utcnow)
-from .sources import section_corpus
+from .sources import PlannedSection, plan_sections, section_corpus
 
 if TYPE_CHECKING:  # type-only; the projector duck-types .verifies/.concat at runtime
     # networkx is type-only at module scope and imported lazily inside the few graph-building/rank
@@ -772,18 +773,18 @@ class Projector:
         # The grounding audit log, read only when there are flags to answer or to mark (0.22.4): a verdict
         # recorded after a flag was raised answers it (_refilter_reexaminable).
         source_moved = do_full or cur_source_hash != prior.get("source_hash", "")
-        # Each source file's paragraphs by digest (0.37.1), the baseline the next projection tells new paragraphs
-        # by; the stored ones stand while the sources have not moved.
-        stored_units = prior.get("source_file_units")
+        # Each source file's units by digest (0.37.1; units of the ledger's cut since 0.37.2), the baseline the next
+        # projection tells new units by; the stored ones stand while the sources have not moved.
+        stored_units = prior.get("source_units")
         cur_source_units = (stored_units if isinstance(stored_units, dict) and not source_moved
-                            else self._source_file_units(sources))
+                            else self._source_units(sources))
         audit = (read_audit_index(self.canon.root / GROUND_AUDIT) if (prior_reexaminable or source_moved)
                  else AuditIndex())
         if source_moved:
             changed_texts = self._changed_source_texts(sources, prior)
             fresh_reex = self._reexaminable_verdicts(
                 nodes, sources, changed_texts, mark=audit.size,
-                bearing_text=self._new_source_texts(prior, changed_texts, prior_written))
+                new_units=self._new_source_units(prior, changed_texts, prior_written))
             reexaminable = self._refilter_reexaminable(prior_reexaminable, nodes, sources, audit, prior_written)
             # A fresh flag for an item already flagged adds the files that raised it (0.22.4); the mark stays
             # the earlier one, since the item has not been judged since. Through 0.22.3 the fresh flag was
@@ -1030,7 +1031,7 @@ class Projector:
         return tuple(v[name] for name in _EDGE_COLUMN_NAMES)
 
     def _write_full(self, nodes, ranks: Ranks, head, hashes, report, source_hash, stale, stats,
-                    reexaminable=None, source_file_sigs=None, source_file_units=None):
+                    reexaminable=None, source_file_sigs=None, source_units=None):
         con = self._connect()
         try:
             con.execute("DELETE FROM nodes")
@@ -1043,14 +1044,14 @@ class Projector:
             report.touched_nodes = [n.id for n in nodes]
             report.touched_edges = [e.id for e, _ in canon_edges]
             self._save_meta(con, head, hashes, ranks.gate_on, source_hash, stale, ranks.topo_sig,
-                            stats, reexaminable, source_file_sigs, source_file_units)
+                            stats, reexaminable, source_file_sigs, source_units)
             con.commit()
         finally:
             con.close()
 
     def _write_incremental(self, nodes, changed, removed, ranks: Ranks, head, hashes, report,
                            source_hash, stale, stats, reexaminable=None, source_file_sigs=None,
-                           source_file_units=None):
+                           source_units=None):
         con = self._connect()
         try:
             changed_ids = {c.id for c in changed}  # hoisted out of the per-node loop below
@@ -1125,7 +1126,7 @@ class Projector:
                     con.execute(update_sql,
                                 tuple(row[c] for c in _RANK_UPDATE_COLUMNS) + (n.id,))
             self._save_meta(con, head, hashes, ranks.gate_on, source_hash, stale, ranks.topo_sig,
-                            stats, reexaminable, source_file_sigs, source_file_units)
+                            stats, reexaminable, source_file_sigs, source_units)
             con.commit()
         finally:
             con.close()
@@ -1276,57 +1277,152 @@ class Projector:
         return {name: t for name, t in texts.items()
                 if hashlib.sha256((t or "").encode()).hexdigest() not in prior_hashes}
 
-    @staticmethod
-    def _source_file_units(sources) -> dict:
-        """Per source file, the digests of its paragraphs (0.37.1): ``{basename: [unit digest]}`` over
-        `groundplan.text_units`, the paragraphs a re-examination's bearing test reads, each known by
+    @classmethod
+    def _source_units(cls, sources) -> dict:
+        """Per source file, the digests of its units (``_units_of``): ``{basename: [unit digest]}``, each known by
         `buildplan.unit_digest` (its normalized text, so a re-wrapped paragraph is the same one). The baseline the
-        next projection tells a changed file's new paragraphs by (`_new_source_texts`). ``{}`` when no source is
-        configured or the sources cannot be read."""
+        next projection tells a changed file's new units by (`_new_source_units`), stored as ``source_units``
+        (0.37.2). 0.37.1 stored ``source_file_units``, the same over `groundplan.text_units`' paragraphs. ``{}`` when
+        no source is configured or the sources cannot be read."""
         if not sources:
             return {}
         try:
             texts = sources.texts
         except Exception:  # noqa: BLE001 — a source-read hiccup degrades to no baseline, never crashes projection
             return {}
-        return {name: sorted({unit_digest(t[a:b]) for a, b in text_units(t or "")}) for name, t in texts.items()}
+        return {name: sorted({unit_digest(u) for _a, _b, u in cls._units_of(t)}) for name, t in texts.items()}
 
-    def _new_source_texts(self, prior, changed: "dict[str, str]", since: str = "") -> "dict[str, str]":
-        """The paragraphs of each changed file (``_changed_source_texts``) that are new (0.37.1), ``{basename:
-        text}``, joined by blank lines: what a node or a span-less edge is tested against (`_reexaminable_verdicts`'
-        source-set rule).
-        - By the paragraphs the previous projection stored (``source_file_units``): one whose digest no file held
-          then. A paragraph moved from another file is not new, as a renamed file is not.
-        - An index written before 0.37.1 stored none. Then by the ledger of sections read (`buildplan.
-          unread_units`, measured from ``since``, the previous projection's time): the paragraphs no build has read,
-          in sections a build has read, and those a build read first since. A file the ledger holds no record of
-          is new whole, as every changed file was.
+    @classmethod
+    def _units_of(cls, text: str) -> "list[tuple[int, int, str]]":
+        """``(start, end, unit)`` for each unit of a source file's text, in order (0.37.2): the units
+        `buildplan.section_units` cuts each section `sources.plan_sections` plans into (a paragraph, a list item, a
+        table row: the ledger of sections read's own units), and those of the text before the first section.
+        0.37.1 told new text by paragraphs (`groundplan.text_units`), and a numbered list with no blank line between
+        its items was one: in the field note, rewriting one item made a 1,602-character list new, and its old items
+        met two rejected claims' three-word bar with «puede», «ejemplos» and «modelo»."""
+        t = text or ""
+        ranges = cls._section_ranges(t)
+        first = ranges[0][0] if ranges else len(t)
+        out: "list[tuple[int, int, str]]" = []
+        for a, b, chunk in [(0, first, t[:first])] + [(a, b, s.text) for a, b, s in ranges]:
+            pos = a
+            for u in section_units(chunk):
+                i = t.find(u, pos, b)
+                if i < 0:   # not verbatim in its stretch (a section `_section_ranges` could not find): all of it
+                    out.append((a, b, u))
+                    continue
+                out.append((i, i + len(u), u))
+                pos = i + len(u)
+        return out
+
+    def _new_source_units(self, prior, changed: "dict[str, str]", since: str = ""
+                          ) -> "dict[str, list[tuple[int, int, str]] | None]":
+        """The units of each changed file (``_changed_source_texts``) that are new, ``{basename: [(start, end,
+        unit)]}`` in source order, by their offsets in the file as it reads now, or None for a file whose new text
+        cannot be told from its old: what raises a re-examination flag (`_reexaminable_verdicts`). A unit is a
+        paragraph, a list item or a table row (``_units_of``). 0.37.1 named it `_new_source_texts`, joined the new
+        text and told it by paragraphs; the offsets (0.37.2) tell the section each unit lies in.
+        - By the units the previous projection stored (``source_units``): one whose digest no file held then. A
+          unit moved from another file is not new, as a renamed file is not.
+        - An index written before 0.37.2 stored none (0.37.1 stored paragraphs, another cut). Then by the ledger
+          of sections read (`buildplan.unread_units`, measured from ``since``, the previous projection's time): the
+          units no build has read, in sections a build has read, and those a build read first since. None for a file
+          the ledger holds no record of, which is read whole, as every changed file was.
         Through 0.37.0 the whole changed file was tested: on a copy of the field project, a two-sentence edit of a
         59 KB note flagged 66 rejected nodes and span-less edges, each by a paragraph that was there when it was
-        judged; its two new paragraphs flag 8. A span-backed edge keeps its own rule, its whole file (0.14.4)."""
+        judged; its new text flags 8."""
         if not changed:
             return {}
-        stored = prior.get("source_file_units")
+        stored = prior.get("source_units")
+        out: "dict[str, list[tuple[int, int, str]] | None]" = {}
         if isinstance(stored, dict):
             old: "set[str]" = set()
             for digests in stored.values():
                 if isinstance(digests, list):
                     old.update(d for d in digests if isinstance(d, str))
-            return {name: "\n\n".join(text[a:b] for a, b in text_units(text or "")
-                                       if unit_digest(text[a:b]) not in old)
-                    for name, text in changed.items()}
+            for name, text in changed.items():
+                out[name] = [(a, b, u) for a, b, u in self._units_of(text) if unit_digest(u) not in old]
+            return out
         try:
             with open(self.canon.root / READ_SECTIONS, encoding="utf-8", errors="replace") as f:
                 reads = read_units(f)
         except OSError:
             reads = {}
-        out: "dict[str, str]" = {}
         for name, text in changed.items():
             read = reads.get(name)
             fresh = read_after(read["first"], None, since) if read and since else ()
             rows = unread_units(text, read, fresh)
-            out[name] = text if rows is None else "\n\n".join(u for _s, u in rows)
+            out[name] = None if rows is None else self._locate_units(text or "", rows)
         return out
+
+    @staticmethod
+    def _section_ranges(text: str) -> "list[tuple[int, int, PlannedSection]]":
+        """``(start, end, section)`` for each section `sources.plan_sections` cuts ``text`` into, in source order
+        (0.37.2): where the section an extractor reads lies in the file, the one a grounder is shown around a span
+        (`KGEngine._span_context`). A section's text is the file's own lines, so it is found verbatim, but for a
+        line break `str.splitlines` cuts at that the file does not write as one (a form feed, U+2028). Such a
+        section spans the whole file: new text in it bears on every span of its file, as any change did through
+        0.37.1."""
+        out: "list[tuple[int, int, PlannedSection]]" = []
+        pos = 0
+        for s in plan_sections(text)[1]:
+            i = text.find(s.text, pos)
+            if i < 0:
+                out.append((0, len(text), s))
+                continue
+            out.append((i, i + len(s.text), s))
+            pos = i + len(s.text)
+        return out
+
+    @classmethod
+    def _locate_units(cls, text: str, rows) -> "list[tuple[int, int, str]]":
+        """`buildplan.unread_units`' ``(section, unit)`` rows as ``(start, end, unit)`` offsets in ``text`` (0.37.2):
+        the unit where its section holds it, else its whole section, which keeps it in the right section."""
+        where = {s: (a, b) for a, b, s in cls._section_ranges(text)}
+        out: "list[tuple[int, int, str]]" = []
+        for s, u in rows:
+            a, b = where.get(s, (0, len(text)))
+            i = text.find(u, a, b) if u else -1
+            out.append((i, i + len(u), u) if i >= 0 else (a, b, u))
+        return out
+
+    def _span_file_bears(self, e, own: str, text: str, rows, by_id: dict, cache: dict) -> bool:
+        """Whether a change to the file a rejected or failed edge quotes (``_span_file``) bears on its verdict
+        (0.37.2), ``rows`` being that file's new units (`_new_source_units`). It does when
+        - its span is no longer in the file: the text its verdict judged is gone;
+        - a new unit lies in the section that holds its span, the context its verdict read and the one its
+          grounder is shown again (`kg_ground_item`'s ``context``, the section `KGEngine._span_context` finds);
+        - or a new unit anywhere in the file shares `BEARING_WORDS` of the words of what it claims
+          (`_claim_words`, the source-set rule's bar): text that may state it, which its grounder is shown as
+          ``since_rejection`` (0.33.0).
+        When nothing tells the file's new text from its old (``rows`` None: an index that stored no units, and a
+        file the ledger of sections read holds nothing of), any change bears, as through 0.37.1.
+
+        Through 0.37.1 any change to the file did (0.14.4: «the context a verdict read may have changed», per-section
+        change detection left «for when file edits prove noisy»). On a copy of the field project, a two-sentence
+        edit of a 59 KB note flagged the 12 rejected claims that quote it; 2 bear on it: one whose span it removed,
+        and one in whose section it rewrote a list item. Text removed with nothing new written in the span's
+        section flags nothing: it leaves the span as it was. ``cache`` keeps each file's sections, normalized as a
+        span is verified (`normalize_text`), and its new units' word forms, for one pass."""
+        if rows is None:
+            return True
+        if own not in cache:
+            ranges = self._section_ranges(text)
+            cache[own] = {"whole": normalize_text(text), "first": ranges[0][0] if ranges else len(text),
+                          "sections": [(a, b, normalize_text(s.text)) for a, b, s in ranges],
+                          "forms": [text_forms(u) for _a, _b, u in rows]}
+        c = cache[own]
+        nspan = normalize_text(e.span or "")
+        if not nspan.strip() or nspan not in c["whole"]:
+            return True
+        where = next(((a, b) for a, b, norm in c["sections"] if nspan in norm), None)
+        if where is None:
+            # before the first section (a title, a byline), else across sections: that stretch is its context
+            where = (0, c["first"]) if nspan in normalize_text(text[:c["first"]]) else (0, len(text))
+        start, end = where
+        if any(a < end and b > start for a, b, _u in rows):
+            return True
+        return bool(rank_units(c["forms"], self._claim_words(e, "edge", by_id), BEARING_WORDS))
 
     @staticmethod
     def _span_file(e, configured) -> "str | None":
@@ -1481,7 +1577,8 @@ class Projector:
 
     def _reexaminable_verdicts(self, nodes, sources, changed_text: "str | dict[str, str]" = "",
                                mark: "int | None" = None,
-                               bearing_text: "dict[str, str] | None" = None) -> list[dict]:
+                               new_units: "dict[str, list[tuple[int, int, str]] | None] | None" = None
+                               ) -> list[dict]:
         """R3-MIRROR (READ-ONLY): failed/rejected items — nodes AND edges, span-present AND span-less —
         that were judged against a source set which has since changed, so they deserve a grounder re-look.
         Item-agnostic and span-agnostic on purpose (R3 covers neither nodes nor span-less items), because
@@ -1499,14 +1596,19 @@ class Projector:
         added or edited elsewhere cannot change what its own span states. ``mark`` (0.22.4) is the grounding
         audit log's size now, stored in each flag: a verdict recorded after this point answers it.
 
-        ``bearing_text`` (0.37.1) is what a node or a span-less edge is tested against, per file: the changed files'
-        new paragraphs (`_new_source_texts`). A span-backed edge is still tested against its whole changed file, by
-        design (0.14.4: an edit to a document flags each of its negative edges). Without it, both read
-        ``changed_text``, as through 0.37.0."""
+        ``new_units`` is each changed file's new units (`_new_source_units`). A node or a span-less
+        edge is tested against them (0.37.1), a file with None against its whole text. A span-backed edge is flagged
+        when they bear on it by `_span_file_bears` (0.37.2): its span gone, new text in its span's section, or new
+        text that shares `BEARING_WORDS` of its words; through 0.37.1 any change to its file flagged it (0.14.4).
+        Without ``new_units`` every changed file reads whole, and any change to its file flags a span-backed
+        edge, as through 0.37.0."""
         if not sources:
             return []
         per_file = changed_text if isinstance(changed_text, dict) else {"": changed_text or ""}
-        bearing = per_file if bearing_text is None else bearing_text
+        bearing = per_file if new_units is None else {
+            name: text if new_units.get(name) is None
+            else "\n\n".join(u for _a, _b, u in new_units[name])
+            for name, text in per_file.items()}
         changed_terms = self._content_terms("\n".join(per_file.values()))
         if not changed_terms:  # nothing meaningfully changed → nothing bears on any item
             return []
@@ -1518,6 +1620,7 @@ class Projector:
         file_terms: dict = {name: self._content_terms(text) for name, text in per_file.items()}
         by_id = {n.id: n for n in nodes}
         forms_cache: dict = {}
+        span_cache: dict = {}
         out: list[dict] = []
 
         for n in nodes:
@@ -1546,7 +1649,10 @@ class Projector:
                         out.append(self._reexaminable_entry(e.id, "edge", e.epistemic_state, files=files,
                                                             mark=mark))
                 elif own in per_file:
-                    if self._edge_terms(e, by_id) & file_terms[own]:
+                    bears = (bool(self._edge_terms(e, by_id) & file_terms[own]) if new_units is None
+                             else self._span_file_bears(e, own, per_file[own], new_units.get(own), by_id,
+                                                        span_cache))
+                    if bears:
                         out.append(self._reexaminable_entry(e.id, "edge", e.epistemic_state, REEX_SPAN_FILE,
                                                             files=[own], mark=mark))
         return out
@@ -1615,7 +1721,7 @@ class Projector:
         return out
 
     def _save_meta(self, con, head, hashes, gate_on=0, source_hash="", stale_verdicts=None, topo_sig="",
-                   stats=None, reexaminable_verdicts=None, source_file_sigs=None, source_file_units=None):
+                   stats=None, reexaminable_verdicts=None, source_file_sigs=None, source_units=None):
         con.execute("INSERT OR REPLACE INTO meta VALUES ('built_from_commit', ?)", (head,))
         con.execute("INSERT OR REPLACE INTO meta VALUES ('file_hashes', ?)", (json.dumps(hashes),))
         # the per-file stat map the review-r6 incremental parse gates on: {name: [size, mtime_ns, id]}.
@@ -1645,11 +1751,13 @@ class Projector:
                     (json.dumps(reexaminable_verdicts or []),))
         con.execute("INSERT OR REPLACE INTO meta VALUES ('source_file_sigs', ?)",
                     (json.dumps(source_file_sigs or {}, sort_keys=True),))
-        # the digests of each source file's paragraphs (0.37.1), which the next projection diffs to tell which
-        # paragraphs of a changed file are new (_new_source_texts); not written when the caller has none
-        if source_file_units is not None:
-            con.execute("INSERT OR REPLACE INTO meta VALUES ('source_file_units', ?)",
-                        (json.dumps(source_file_units, sort_keys=True),))
+        # the digests of each source file's units (0.37.2), which the next projection diffs to tell which units of
+        # a changed file are new (_new_source_units); not written when the caller has none. 0.37.1's paragraphs
+        # (`source_file_units`) are another cut, so their row goes.
+        if source_units is not None:
+            con.execute("INSERT OR REPLACE INTO meta VALUES ('source_units', ?)",
+                        (json.dumps(source_units, sort_keys=True),))
+            con.execute("DELETE FROM meta WHERE key = 'source_file_units'")
         # the derivation rules these rows were built under; a mismatch forces one full rebuild.
         con.execute("INSERT OR REPLACE INTO meta VALUES ('projection_rules', ?)", (PROJECTION_RULES,))
 
@@ -1733,16 +1841,16 @@ class Projector:
                 out["source_file_sigs"] = json.loads(rows["source_file_sigs"])
             except (ValueError, TypeError):
                 out["source_file_sigs"] = {}
-        # source_file_units (0.37.1) is read absent-preserving too: an index written before it stored none, and
-        # _new_source_texts then measures the new paragraphs by the ledger of sections read instead. A row that
-        # cannot be read counts as absent.
-        if "source_file_units" in rows:
+        # source_units (0.37.2) is read absent-preserving too: an index written before it stored none (0.37.1
+        # stored paragraphs, another cut, as source_file_units), and _new_source_units then measures the new units
+        # by the ledger of sections read instead. A row that cannot be read counts as absent.
+        if "source_units" in rows:
             try:
-                units = json.loads(rows["source_file_units"])
+                units = json.loads(rows["source_units"])
             except (ValueError, TypeError):
                 units = None
             if isinstance(units, dict):
-                out["source_file_units"] = units
+                out["source_units"] = units
         return out
 
     def _read_prior_betweenness(self) -> dict | None:

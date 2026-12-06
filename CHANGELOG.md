@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.37.2 — 2026-12-06
+
+Editing a note no longer sends every rejected claim taken from it back to grounders. Such a claim is now flagged for
+another look only when the edit bears on it: the sentence it quotes is gone, the edit wrote new text in the section it
+quotes, or the new text shares three of its words. In the first test project, the two-sentence edit of 2026-12-06
+flagged the 12 rejected claims quoting that note; now it flags 2, and the next `/burgess:kg-ground` would hold 20
+items instead of 30.
+
+### Changed
+
+- **A rejected claim is flagged by an edit of its note only where the edit bears on it.**
+  - Since 0.14.4 any change to the file a rejected or failed claim quotes flagged it for re-examination. The claim was
+    judged on its sentence and the section around it, and an edit anywhere in the file might have changed that
+    section. Telling sections apart was left for when edits proved noisy.
+  - They did. The 2026-12-06 edit of «Del LLM generalista…» rewrote a paragraph of one phase and an item of a numbered
+    list, and flagged all 12 rejected claims quoting the note. A grounder rejected all 12 again. Ten of them quote
+    sections the edit did not touch, and its new text shares no three words of what any of them claims.
+  - Now a change to that file flags such a claim when the sentence it quotes is gone, when new text lies in the
+    section that holds that sentence (the one its grounder read, and is shown again), or when new text anywhere in
+    the file shares three of the words of what it claims, the bar other rejected items are flagged at (0.24.5). On a
+    copy of the project the edit flags 2: the claim whose sentence it removed, and the one whose sentence lies in the
+    list item it rewrote.
+  - A claim flagged this way is judged as before. Its grounder also sees the text its file gained since the rejection
+    (0.33.0), and may ground it on a passage that states it.
+  - Text deleted from a section, with nothing new written there, flags nothing: the sentence the claim was judged on
+    is still there as it was.
+- **New text is told by paragraph, list item and table row.**
+  - 0.37.1 compared whole paragraphs, and a numbered list with no blank line between its items is one paragraph. In
+    the edit above, rewriting one item made the whole 1,602-character list new, and its other items met the
+    three-word bar of two more claims with «puede», «ejemplos» and «modelo».
+  - Each projection now stores the digests of the units the ledger of sections read uses (0.26.0). On the copy, the
+    stored digests and the ledger tell the same new text: the rewritten paragraph and the rewritten item. They flag
+    the same 8 other rejected items that 0.37.1 flagged in the field.
+- **Measured** on a copy of the first test project with the edit, its index projected from the note as it read before,
+  without a model. The next `/burgess:kg-ground` holds 20 items in 2 batches: the last attack's 7 counter-edges, 3
+  woken ideas and 10 flagged items (2 claims of the note and 8 others). On 0.37.1 it held 30 in 3, with all 12
+  claims. The plan takes under half a second on both.
+
+### Not changed
+
+- A change to another file never flags a claim quoting its own file (0.14.4).
+- What a flagged claim's grounder is shown, and the bar of three shared words.
+- How an edited note wakes a waiting idea (0.37.1).
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine, so open a new one.
+- The derived index stores the new digests from the next projection that writes it: 61 KB for the first test
+  project, against 46 KB of paragraph digests. An index written by 0.37.1 holds paragraphs, which tell new text
+  another way, so its first projection after a change reads the ledger of sections read instead, and drops them.
+- Marks a projection already raised stay until a grounder answers them. In the first test project none is open: the
+  ground of 2026-12-06 answered all 20.
+
 ## 0.37.1 — 2026-12-06
 
 Editing a note no longer sends most of your waiting ideas and rejected items back to grounders. An edited note now

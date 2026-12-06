@@ -301,12 +301,17 @@ flagged only where a paragraph of the changed text shares `projector.BEARING_WOR
 of the words of what it claims (`Projector._bearing_files`, `groundplan.rank_units`: the rule its grounder's context
 is ranked by), so a flag stands only where its grounder will be shown such a passage. The same bar wakes an item
 waiting for a source (`KGEngine.WAKE_WORDS`), and both count words, not spellings (`groundplan.word_groups`). The
-changed text is the paragraphs no file held at the previous projection (0.37.1, `Projector._new_source_texts`: each
-projection stores its files' paragraph digests, `source_file_units`, and an index from before reads the ledger of
-sections read); a claim quoting the edited file keeps its own rule, any edit of that file. An edited note wakes a
-waiting item by the text it gained since the item was recorded (`KGEngine._edited_note_forms`,
-`buildplan.unread_units`), when the record lists an old text of it. Through 0.37.0 both read the whole changed file,
-and a two-sentence edit of a 59 KB note would have sent 112 waiting pins and 66 rejected items to grounders.
+changed text is the text no file held at the previous projection (0.37.1, `Projector._new_source_units`: each
+projection stores the digests of its files' units, `source_units`, since 0.37.2 the units the ledger of sections
+read cuts, a paragraph, a list item, a table row; 0.37.1 stored paragraphs, `source_file_units`, and a numbered list
+with no blank line between its items was one; an index without units reads the ledger). Since 0.37.2 a claim quoting
+a changed file is flagged only where the change bears on it (`Projector._span_file_bears`): its span left the file,
+new text lies in the section that holds its span, or new text shares three of the words of what it claims; through
+0.37.1 any edit of that file flagged it (0.14.4). An edited note wakes a waiting item by the text it gained since the
+item was recorded (`KGEngine._edited_note_forms`, `buildplan.unread_units`), when the record lists an old text of
+it. Through 0.37.0 both read the whole changed file, and a two-sentence edit of a 59 KB note would have sent 112
+waiting pins and 66 rejected items to grounders; through 0.37.1 it flagged the 12 rejected claims quoting the note
+too, and it bears on 2.
 
 **Finding sources (0.24.0).** `/burgess:kg-sources find` suggests outside sources for the items waiting for one,
 the claims a grounder recorded as unsupported (`kg_record_unsupported`). `kg_source_find` lists them with what
@@ -397,7 +402,9 @@ rejected items for a second look:
   **span-less** items included) that was judged against a source set which has since **grown or changed**
   (non-monotonic evidence), filtered to items whose text overlaps the changed source (`source_file_sigs`
   tracks the per-file baseline). Since 0.14.4 an edge that quotes a span from a configured file is flagged
-  only when that file changes (`span-file-changed-since-judged`): it was judged on its own span. Nodes and
+  only when that file changes (`span-file-changed-since-judged`): it was judged on its own span. Since 0.37.2
+  only when the change bears on it, too: its span left the file, new text lies in its span's section, or new
+  text shares three of the words of what it claims. Nodes and
   span-less items keep the source-set rule (`source-set-changed-since-judged`), since 0.22.4 by paragraph: a
   paragraph of a changed file must share three of the words of what the item claims (two through 0.24.4), never its verdict notes. Self-clearing on the item's
   next verdict, whatever it is (0.22.4: a record in the grounding audit log beyond the flag's `audit_mark`;
