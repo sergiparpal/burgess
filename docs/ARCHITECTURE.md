@@ -300,7 +300,13 @@ the flag at the next projection. `kg_ground_plan` queues the open flags on rejec
 flagged only where a paragraph of the changed text shares `projector.BEARING_WORDS` (3, since 0.24.5; 2 from 0.22.4)
 of the words of what it claims (`Projector._bearing_files`, `groundplan.rank_units`: the rule its grounder's context
 is ranked by), so a flag stands only where its grounder will be shown such a passage. The same bar wakes an item
-waiting for a source (`KGEngine.WAKE_WORDS`), and both count words, not spellings (`groundplan.word_groups`).
+waiting for a source (`KGEngine.WAKE_WORDS`), and both count words, not spellings (`groundplan.word_groups`). The
+changed text is the paragraphs no file held at the previous projection (0.37.1, `Projector._new_source_texts`: each
+projection stores its files' paragraph digests, `source_file_units`, and an index from before reads the ledger of
+sections read); a claim quoting the edited file keeps its own rule, any edit of that file. An edited note wakes a
+waiting item by the text it gained since the item was recorded (`KGEngine._edited_note_forms`,
+`buildplan.unread_units`), when the record lists an old text of it. Through 0.37.0 both read the whole changed file,
+and a two-sentence edit of a 59 KB note would have sent 112 waiting pins and 66 rejected items to grounders.
 
 **Finding sources (0.24.0).** `/burgess:kg-sources find` suggests outside sources for the items waiting for one,
 the claims a grounder recorded as unsupported (`kg_record_unsupported`). `kg_source_find` lists them with what

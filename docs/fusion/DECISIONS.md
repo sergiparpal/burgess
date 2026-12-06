@@ -5661,3 +5661,77 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 
   `tests/test_fix_build_line_hook.py`, `tests/test_feat_long_section_subsections.py` and
   `tests/test_fix_waves_wait_for_agents.py` follow the new wording.
+
+## An edited note wakes and flags by the text it gained (2026-12-06)
+
+- **What it answers:** the fix of a contradiction in a field note (2026-12-06, the first test project).
+  - The adversarial grounder of the 0.37.0 ground found that the note «Del LLM generalista…» says the hidden test set
+    is not looked at during iteration (two places) and that it is checked every few iterations (two others). On the
+    user's request I rewrote the two sentences in the project's copy of the note: a validation set every few
+    iterations, the hidden set only at the end.
+  - Before editing, I read the next plan on a byte copy of the project. No live claim cited the two sentences, but the
+    next `/burgess:kg-ground` would have woken 112 of the 120 ideas waiting for a source. An earlier field pass had
+    re-judged 76 ideas woken the same way, and all 76 were recorded unsupported again.
+  - I offered to wake an idea only by what changed, and the user asked for it («Sí, prepáralo»). Preparing it, I found
+    that the same edit also flags 78 rejected items for re-examination at the next projection, which I had not told
+    the user: 66 nodes and span-less edges, and 12 claims quoting the note.
+- **Decision 1: an edited note wakes a waiting item by the text it gained since the item was recorded**
+  (`KGEngine._edited_note_forms`).
+  - The new text is the paragraphs no build has read yet, in sections a build has read, and those a build read first
+    after the record. That is the rule `_new_text_view` has used for a gone claim since 0.28.3, now one function,
+    `buildplan.unread_units`, with `read_after` (moved from `KGEngine._read_after`) and `file_units`.
+  - A note counts as edited when the record lists its old text. Each note new to the record that the ledger knows must
+    have an old hash of its own among the hashes the record lists and no usable file has now. When there are fewer,
+    every new file is read whole, as through 0.37.0: a note may have been added since, or made usable by a looser
+    policy. A note the ledger holds nothing of, and a registered copy, are read whole too. A copy is never edited,
+    since the registry leaves out one whose text no longer matches its record.
+  - The record is threaded to the test from the plan, from `kg_source_find` and from `_waiting_items` (the
+    registration report's `comes_back`), so the three agree.
+- **Decision 2: a projection flags a rejected node or span-less edge by the paragraphs no file held at the previous
+  projection** (`Projector._new_source_texts`).
+  - Each projection stores its files' paragraph digests (`source_file_units`, over `groundplan.text_units`, the
+    paragraphs the bearing test reads). A paragraph moved from another file is not new, as a renamed file is not
+    (review-r8-12).
+  - An index written before stores none. Its first projection after a change reads the ledger of sections read,
+    measured from the previous projection's time; a file the ledger holds nothing of is read whole.
+  - A claim quoting the changed file keeps the 0.14.4 rule: any edit of its file flags it. That entry chose it on
+    purpose («the context a verdict read may have changed») and left per-section change detection for when edits
+    proved noisy. Holding it to three words of the new paragraphs would flag 2 of the 12 on the copy. That is a
+    change of a recorded decision, so it is left to the user.
+- **Why the record's own hashes, not times.** The first draft read a note as edited when the evidence policy had not
+  been saved since the record and the ledger had a record of the note that old. On the copy that sent 37 ideas to the
+  whole note: 38 records are older than the policy's last save (2026-11-22, a save that changed no note's usability)
+  and 44 older than the note's first ledger record (2026-12-04, a baseline). The hashes a record lists say what it was
+  judged against, whenever the ledger began.
+- **Rejected alternatives:**
+  - (a) *Store the names of the usable files in each new record.* Exact for new records, but an idea keeps its record
+    while it waits, and the field's waiting records are old, so the hash count would still be needed. One rule.
+  - (b) *A ledger of every file version's paragraphs.* Exact for waiting items too, but one more file of engine state,
+    and the old records would still need the count.
+  - (c) *The ledger of sections read for the flags too.* A section added and read by a build between two projections
+    would never flag: the projection that sees the change runs before the build reads it, and the next sees no change.
+  - (d) *Count a section no build has read as new text for a wake.* Seven sections of three field notes (122
+    paragraphs) are recorded as holding no edge, and the ledger of sections read has no record of them, so they would
+    count at every edit of their notes.
+- **Accepted trade-offs:**
+  - A paragraph that was in the note but unread when the item was recorded counts as new, once. On the copy one idea,
+    recorded on 2026-11-22, wakes by a table row a build first read on 2026-12-04.
+  - A new section wakes nothing until a build reads it. It flags a rejected item at once, since the projection knows
+    the paragraphs it saw before.
+  - The count can misread one case: a note made usable by a change of its own level while another usable file was
+    removed since the record. The note is then read for new text only, so its old text wakes nothing.
+  - Text the ledger's baseline took counts as old, whenever it was written.
+- **Checked on field data:** a byte copy of the first test project with the edit, and a copy of the field's derived
+  index, written before the edit (2026-12-06 00:04:42Z). No model, this engine and 0.37.0 on the same copy.
+  - 0.37.0: 112 ideas woken, 78 items flagged (59 span-less edges, 7 nodes, 12 span-file claims), 197 items in 18
+    batches. This engine: 3 ideas woken, 20 flagged (7 span-less edges, 1 node, the same 12 claims), 30 items in 3
+    batches. The 7 counter-edges of the last attack are queued in both.
+  - The three ideas: c1f (a hidden test battery) by the rewritten Fase 5 paragraph, c5a by the rewritten paragraph of
+    «Versión mínima viable», and c4l by a «Vocabulario» table row.
+  - Plan 0.4 s against 0.6 s; the projection 0.5 s in both. The stored digests: 16 files, 2,297 paragraphs, 46 KB.
+- **Pinned in:** `tests/test_fix_edit_wakes_new_text.py`, 21 tests. Against 0.37.0, 10 fail: the field case for a wake
+  and for a flag, text read before the record, the count with two new notes, a new section's wake, `kg_source_find`
+  and `_waiting_items`, a moved paragraph, the stored digests, an old index read by the ledger, and the reference.
+  The other 11 pin what still wakes or flags: new text, text read after the record, a note added or made usable, no
+  ledger, a new section's flag, a claim of the edited note. `test_fix_changed_sections.py`'s ledger reader test now
+  expects the titles `read_units` keeps.

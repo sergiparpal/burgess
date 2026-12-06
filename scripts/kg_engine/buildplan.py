@@ -28,7 +28,7 @@ from typing import Iterable, Mapping
 
 from . import envconfig
 from .model import normalize_text
-from .sources import SourceSet
+from .sources import PlannedSection, SourceSet, plan_sections
 
 _QUOTES = ("'", '"')
 # A trailing run of ASCII digits after whitespace: the wave size. `[0-9]`, never `\d`, which also matches
@@ -532,12 +532,14 @@ def read_record(file: str, section: int, title: str, text_digest: str, units: "I
 
 
 def read_units(lines) -> "dict[str, dict]":
-    """``file -> {"units": set of unit digests, "at": the newest record's time, "first": {digest: (at, by, mark)}}``
-    over every record of the ledger's lines. A unit any record of a file holds has been read; the plan offers a
-    covered section again only for a unit no record holds. ``first`` (0.27.0) is the earliest record that holds each
-    unit: when, by whom, and its ``audit_mark`` (None for a record from 0.26.0). A unit an extraction read first
-    after a claim was marked obsolete is text new to that claim (`KGEngine._obsolete_returns`); one a baseline took
-    is not. A line that is not such a record (a torn last line, a hand edit) is skipped, never an error."""
+    """``file -> {"units": set of unit digests, "at": the newest record's time, "first": {digest: (at, by, mark)},
+    "titles": set of section titles}`` over every record of the ledger's lines. A unit any record of a file holds has
+    been read; the plan offers a covered section again only for a unit no record holds. ``first`` (0.27.0) is the
+    earliest record that holds each unit: when, by whom, and its ``audit_mark`` (None for a record from 0.26.0). A
+    unit an extraction read first after a claim was marked obsolete is text new to that claim
+    (`KGEngine._obsolete_returns`); one a baseline took is not. ``titles`` (0.37.1) are the titles the file's records
+    bear, the sections a build has read (`unread_units`). A line that is not such a record (a torn last line, a hand
+    edit) is skipped, never an error."""
     out: "dict[str, dict]" = {}
     for line in lines:
         try:
@@ -552,7 +554,9 @@ def read_units(lines) -> "dict[str, dict]":
         by = rec.get("by") if isinstance(rec.get("by"), str) else ""
         mark = rec.get("audit_mark")
         mark = mark if isinstance(mark, int) and not isinstance(mark, bool) and mark >= 0 else None
-        entry = out.setdefault(file, {"units": set(), "at": at, "first": {}})
+        entry = out.setdefault(file, {"units": set(), "at": at, "first": {}, "titles": set()})
+        if isinstance(rec.get("title"), str):
+            entry["titles"].add(rec["title"])
         for u in units:
             if not (isinstance(u, str) and u):
                 continue
@@ -563,3 +567,46 @@ def read_units(lines) -> "dict[str, dict]":
         if at > entry["at"]:
             entry["at"] = at
     return out
+
+
+def read_after(first: dict, last: "int | None", since: str) -> "set[str]":
+    """The unit digests a build read first after a verdict (0.27.0; shared since 0.28.3; here since 0.37.1, where the
+    projector reaches it too): from `read_units`' ``first``, the units whose earliest record is an extraction's
+    (`write` or `record`, never a baseline), recorded after the verdict. By the audit log's offset when the record has
+    one (exact: past ``last``, the offset of the claim's latest record in the log), else by time (a record from
+    0.26.0, or a verdict with no offset: later than ``since``, so a read in the verdict's own second does not
+    count)."""
+    return {d for d, (at, by, mark) in first.items() if by in ("write", "record")
+            and (mark > last if last is not None and mark is not None else at > since)}
+
+
+def file_units(text: str) -> "list[tuple[PlannedSection, str, str]]":
+    """``(section, unit, digest)`` for each unit of a file's planned sections, in source order (0.37.1): what
+    `unread_units` reads, which a caller that asks it many times keeps."""
+    return [(s, u, unit_digest(u)) for s in plan_sections(text or "")[1] for u in section_units(s.text)]
+
+
+def unread_units(text: str, read: "dict | None", fresh: "Iterable[str]" = (),
+                 units: "list[tuple[PlannedSection, str, str]] | None" = None
+                 ) -> "list[tuple[PlannedSection, str]] | None":
+    """The units of a file's text as it reads now that are new by the ledger of sections read, `(section, unit)` in
+    source order (0.28.3, `KGEngine._new_text_view`; shared since 0.37.1). ``read`` is `read_units`' entry for the
+    file. A unit is new when
+    - no record of the file holds it, in a section a build has read (one whose title, or the title of the section it
+      was cut from, a record of the file bears): text added or rewritten since that section was last read. A section
+      no build ever read is left out, since a build leaves some out for good (`skip_reason`: a reference list);
+    - or it is one of ``fresh`` (`read_after`): text a build read first after the point a caller measures from.
+    None when the ledger holds no unit of the file: nothing tells its new text from its old. ``units`` is
+    `file_units(text)` when the caller keeps it."""
+    held = (read or {}).get("units") or set()
+    if not held:
+        return None
+    titles = read.get("titles") or set()
+    fresh = set(fresh)
+    rows: "list[tuple[PlannedSection, str]]" = []
+    for s, u, d in (units if units is not None else file_units(text)):
+        # 0.36.0: a piece of a long section counts as read when the section was read whole before it was cut
+        if d in fresh or (d not in held and ((s.title or "(whole file)") in titles
+                                             or bool(s.parent and s.parent in titles))):
+            rows.append((s, u))
+    return rows
