@@ -6044,3 +6044,60 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
     itself, and the docs.
   - The other 3 pin what still wakes: the edited note's old paragraph read whole without the ledger, an added note
     that states the idea, and the edited note's new text beside an added note.
+
+## A merge keeps the passage of the edge it folds away (2026-12-07)
+
+- **What it answers:** the first test project's merge of `a-estrella-optimo` into `optimalidad-de-a-estrella`
+  (2026-12-07 18:10Z, on 0.37.4). The build's report had offered it on the agent's own reading; the engine listed no
+  `possible_duplicates`, since the two labels are not twin names.
+  - Both nodes had a grounded `enables` edge from `heuristica-admisible`. The kept node's edge quoted §4.1.1 of the
+    classical-AI report, «es óptima si la heurística es admisible, es decir, si nunca sobreestima el coste real». The
+    folded node's quoted a cell of its §5 comparison table, «Óptima con heurística admisible (A\*)», the only claim
+    §5 had given.
+  - The merge was sound. One node retired, the two edges became one, still grounded, with its verdict and audit
+    unchanged. No edge was left without an end, and the projection's reconcile changed nothing.
+  - But `_merge_edge_pair` kept the winner's span and notes and dropped the other span. On a copy, the next build
+    planned §5 again as never extracted.
+  - That extractor's `known_nodes` (the nodes the section names) held `heuristica-admisible` but not
+    `optimalidad-de-a-estrella`. Writing the idea under the kept id would be QUARANTINED `collapses-into-known-verdict`.
+    Writing it under `a-estrella-optimo`, as §5's extractor did that morning, was ACCEPTED, and `possible_duplicates`
+    stayed empty, since 0.30.0 pairs only nodes one build wrote. The duplicate would have come back unannounced.
+  - I offered a one-off repair of the field edge and this fix. The user chose the fix: «prefiero esto que un parche
+    que solo sirva para una prueba».
+- **Decision: the folded edge's passages stay on the merged edge as `also stated:` segments**
+  (`KGEngine._carry_passages`, shared with 0.23.1's `_keep_first_passages`).
+  - The passages are its span and the `also stated:` passages its notes held, each unless the merged edge already
+    holds it (the same words, in the same file when both name one), at most `ALSO_MAX` beside the span.
+  - Coverage (`_span_groups`) counts them as it has counted a claim written again from another section since
+    0.23.1, so the section stays covered. A span-gone grounder sees the ones that still verify in `also_present`.
+  - The state, verdict attribution, notes and span the merged edge keeps are unchanged, so the audit and the
+    reconciler see what they saw before.
+  - The folded edge's `support:` and `span was:` segments are not carried: they record its verdict, which the merge
+    does not keep.
+  - kg_rename's dedup goes through the same pair function and keeps both passages too.
+- **Rejected alternatives:**
+  - (a) *Record each retired id and send a later write of it to the node it was merged into.* That would close the
+    re-coined id even for a section read again because its text changed. But it makes a write land under another id
+    than it named, it needs a ledger of merges, and the field merge left no record, so it would not help there either.
+    With the passage kept, the read that exposed the gap no longer happens.
+  - (b) *Keep the folded span as a `span was:` segment.* That segment means a span the claim no longer rests on
+    (0.27.0), and coverage does not count it. The claim still rests on the table cell.
+  - (c) *Record the section as read when the merge drops its only claim.* Records of a read belong to the extractor
+    that read the section (0.14.1). The claim is stated there, which a passage records truthfully.
+- **Not done:**
+  - A positive edge between the two merged nodes is still dropped with its passage. It would become a node's edge to
+    itself, and no edge that survives states it. Its section can read as never extracted. Not seen in the field.
+  - The field's dropped passage cannot be restored by the engine. No canon file holds it, and the stale projection
+    that still shows it is disposable, never a source. The next build reads §5 again there.
+- **Checked on field data:** copies of the first test project, this engine, no model.
+  - The project as merged: 839 nodes, 551 edges, 364 grounded. The next build plans §4.15 (`changed`, as before the
+    merge) and §5 (uncovered).
+  - The project with the folded node and its grounded edge put back: 840, 552, 365, as the field held before the
+    merge. Its next build plans §4.15 alone.
+  - The merge replayed on that copy: the same counts as the field's merge. The kept edge keeps §4.1.1's span, its
+    verdict time and its notes, and gains the table cell as `also stated:`. The projection leaves the canon as it is.
+    The next build plans §4.15 alone, and `/burgess:kg-ground` queues the same 2 counter-edges.
+- **Pinned in:** `tests/test_fix_merge_keeps_passage.py`, 9 tests.
+  - Against 0.37.5, 6 fail: the field case in miniature, the folded edge's kept passages, a negative survivor beside
+    a grounded passage, the verdict segments left out, either order, and the docs.
+  - The other 3 pin what was already so: the same passage kept once, the cap, and a span-less winner taking the span.

@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.37.6 — 2026-12-07
+
+A merge keeps the passage of the edge it folds away. On 2026-12-07 the user merged two nodes of the first test project
+that named one idea, `a-estrella-optimo` into `optimalidad-de-a-estrella`. Each had a grounded `enables` edge from
+`heuristica-admisible`: one quoted §4.1.1 of the classical-AI report, the other a cell of its §5 comparison table. The
+merge made them one edge and kept only §4.1.1's passage. §5 had given no other claim, so it read as never extracted,
+and on a copy of the project the next `/burgess:kg-build` planned it again. Now both passages stay.
+
+### Fixed
+
+- **The edge a merge folds away keeps its passages.**
+  - `kg_merge` moves every edge of the node it retires onto the node it keeps. When two edges then share one id it
+    makes them one, keeping the state that ranks higher (a rejection or a refutation always) with its span, notes and
+    verdict.
+  - Through 0.37.5 the other edge's span was dropped. A section no other claim quoted lost its coverage, and the next
+    build planned it again as never extracted. That extractor is shown the kept node only if the section names it, so
+    it could write the claim under the retired id once more, and the build would not offer the merge again: since
+    0.30.0 it pairs only nodes the same build wrote.
+  - Now the folded edge's span, and the `also stated:` passages its notes held, stay on the merged edge as
+    `also stated:` segments, at most eight beside its span. Since 0.23.1 a claim written again from another section
+    keeps its passages the same way, and coverage counts them, so the section stays covered.
+  - A rename that makes two edges one keeps both passages the same way.
+- **Checked** on a copy of the first test project as it stood before the merge, no model. Merging the two nodes again
+  keeps the table cell beside §4.1.1's passage, the projection leaves the canon as it is, and the next build plans one
+  section, §4.15, which it planned before the merge too, instead of two.
+
+### Not changed
+
+- The state, verdict, notes and span the merged edge keeps.
+- A positive edge between the two merged nodes is still dropped with its passage: it would become a node's edge to
+  itself.
+- The folded edge's `support:` and `span was:` segments record its verdict and are not carried.
+- The graph and every verdict: only a merge made with this release keeps both passages.
+
+### Upgrading
+
+- The engine's venv is rebuilt once, in the first session after the update. Since 0.37.5 `pyproject.toml` has raised
+  the minimum versions of two dependencies. model2vec goes to 0.11, which adds its Rust backend (`model2vec-rs`), and
+  anthropic, used only by the backend extra, goes to 2.17.0. That first session takes a little longer to connect.
+  model2vec serves only the divergence engine. Its vectors equal 0.10's to float32 rounding, so a near tie in an
+  advisory ranking can come out in the other order.
+- A session opened before the update keeps the old engine, so open a new one.
+- In the first test project the merge was made before this release, so the table cell is in no canon file and the
+  next `/burgess:kg-build` reads §5 again. If its extractor writes the idea as `a-estrella-optimo` again, the build
+  will not offer the merge; a merge of the two made with this release keeps both passages.
+
 ## 0.37.5 — 2026-12-07
 
 Adding a note and building it no longer makes an edited note be read whole. On 2026-12-07, after the classical-AI

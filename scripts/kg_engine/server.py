@@ -181,6 +181,17 @@ def _types_mergeable(a: str, b: str) -> bool:
     return a == b or UNDECLARED_TYPE in (a, b)
 
 
+def _passage_key(span, source_file) -> "tuple[str, str]":
+    """A passage as `KGEngine._carry_passages` compares two (0.23.1): its normalized words, and its file."""
+    return normalize_text(span or ""), source_file or ""
+
+
+def _same_passage(a: "tuple[str, str]", b: "tuple[str, str]") -> bool:
+    """The same passage: the same words, in the same file when both name one (0.23.1). An edge written before a
+    file was named on every edge (R4) names none, and is not told apart by its file."""
+    return a[0] == b[0] and (not a[1] or not b[1] or a[1] == b[1])
+
+
 def _parse_utc(text) -> "datetime | None":
     """An ISO time as `utcnow` writes it, as an aware datetime (a naive one read as UTC); None when it is not one."""
     from datetime import datetime, timezone
@@ -976,32 +987,14 @@ class KGEngine:
         loss to the other one (field build of 2026-11-22: Copilot §35, whose only edge §53 had re-written; noted in
         the field since 2026-11-07). Now, when the stored span still verifies, the incoming edge takes the stored
         span, file, confidence and notes, and its own passage is added as an `also stated:` segment
-        (`evidence.also_segment`, at most `ALSO_MAX`), which coverage counts. An incoming edge with no span never
-        blanks a stored one. Two cases keep the old update, carrying the passages already kept:
+        (`evidence.also_segment`, at most `ALSO_MAX`, `_carry_passages`), which coverage counts. An incoming edge
+        with no span never blanks a stored one. Two cases keep the old update, carrying the passages already kept:
         - the same passage written again (the same words, in the same file when both name one) updates the edge,
           its confidence and notes included, as before: an extractor restating its own edge;
         - a stored span that no longer verifies is replaced: the new passage re-anchors the edge, and the kept
           passages that still verify stay beside it."""
-        from .evidence import ALSO_MAX, also_passages, also_segment
-
-        def key(span, source_file):
-            return normalize_text(span or ""), source_file or ""
-
-        def same(a, b):
-            return a[0] == b[0] and (not a[1] or not b[1] or a[1] == b[1])
-
-        def carry(e, passages) -> bool:
-            """Add to `e`'s notes the passages it does not hold yet, never its own span, at most ALSO_MAX."""
-            have = [key(e.span, e.source_file)] + [key(sp, f) for sp, f in also_passages(e.notes)]
-            grew = False
-            for span, source_file in passages:
-                k = key(span, source_file)
-                if len(have) > ALSO_MAX or any(same(k, h) for h in have):
-                    continue
-                e.notes = self._append_note(e.notes, also_segment(span, source_file or ""))
-                have.append(k)
-                grew = True
-            return grew
+        from .evidence import also_passages
+        key, same, carry = _passage_key, _same_passage, self._carry_passages
 
         prev_by_id = {e.id: e for e in existing_edges}
         vs = None
@@ -1030,6 +1023,26 @@ class KGEngine:
                 if carry(e, incoming):
                     added.append(e.id)
         return added
+
+    @staticmethod
+    def _carry_passages(e: Edge, passages) -> bool:
+        """Add to `e`'s notes, as `also stated:` segments (`evidence.also_segment`), the passages it does not hold
+        yet: never its own span, never an empty one, at most `ALSO_MAX`. Whether the notes grew.
+
+        The one rule two paths keep a passage by: an edge written again while the canon holds it unverified
+        (`_keep_first_passages`, 0.23.1), and an edge a merge folds into another that shares its id
+        (`_merge_edge_pair`, 0.37.6). Coverage counts every passage kept this way (`_span_groups`)."""
+        from .evidence import ALSO_MAX, also_passages, also_segment
+        have = [_passage_key(e.span, e.source_file)] + [_passage_key(sp, f) for sp, f in also_passages(e.notes)]
+        grew = False
+        for span, source_file in passages:
+            k = _passage_key(span, source_file)
+            if not k[0] or len(have) > ALSO_MAX or any(_same_passage(k, h) for h in have):
+                continue
+            e.notes = KGEngine._append_note(e.notes, also_segment(span, source_file or ""))
+            have.append(k)
+            grew = True
+        return grew
 
     @staticmethod
     def _append_note(existing: str, addition: str) -> str:
@@ -3032,8 +3045,20 @@ class KGEngine:
         never-pruned negative information §1.7, else grounded > unverified), so the state is ALWAYS one
         a real edge already held. The verbatim span and verdict note are kept non-empty (never invented),
         and the verdict attribution (`verdict_by`/`verdict_at`) travels WITH the winning state so a
-        grounded/failed edge is never left as a verdict floating over empty support (§1.8). The function
-        is order-insensitive: swapping (a, b) yields the same merged edge."""
+        grounded/failed edge is never left as a verdict floating over empty support (§1.8).
+
+        The edge folded away keeps its passages (0.37.6): its span, and the `also stated:` passages its notes
+        held, stay on the merged edge as `also stated:` segments (`_carry_passages`), unless the merged edge
+        already holds them. Through 0.37.5 only the winner's span and notes were kept, so the section the other
+        edge quoted lost its coverage, and the next build read it again as never extracted, free to coin the
+        retired id once more. The 2026-12-07 field merge of `a-estrella-optimo` into `optimalidad-de-a-estrella`
+        dropped the cell of the report's §5 table, the only claim that section had given. The `support:` and
+        `span was:` segments of the folded edge's notes are not carried: they record its verdict, which the
+        merge does not keep.
+
+        Either order keeps the same state and, up to `ALSO_MAX`, the same passages. On a full tie (the same state
+        and provenance) the first edge wins: its span, notes and verdict attribution stay, and the second's span
+        joins them as an `also stated:` passage."""
         ra, rb = _MERGE_STATE_RANK[a.epistemic_state], _MERGE_STATE_RANK[b.epistemic_state]
         if ra != rb:
             hi, lo = (a, b) if ra > rb else (b, a)
@@ -3052,11 +3077,14 @@ class KGEngine:
                           else b.provenance)
         verdict_by, verdict_at = ((hi.verdict_by, hi.verdict_at)
                                   if state in GROUNDABLE_STATES else (None, None))
-        return Edge(source=hi.source, target=hi.target, relation=hi.relation,
-                    provenance=provenance, authored_by=hi.authored_by, epistemic_state=state,
-                    span=span, source_file=hi.source_file or lo.source_file,
-                    confidence=hi.confidence, confidence_score=hi.confidence_score,
-                    verdict_by=verdict_by, verdict_at=verdict_at, notes=(hi.notes or lo.notes))
+        merged = Edge(source=hi.source, target=hi.target, relation=hi.relation,
+                      provenance=provenance, authored_by=hi.authored_by, epistemic_state=state,
+                      span=span, source_file=hi.source_file or lo.source_file,
+                      confidence=hi.confidence, confidence_score=hi.confidence_score,
+                      verdict_by=verdict_by, verdict_at=verdict_at, notes=(hi.notes or lo.notes))
+        from .evidence import also_passages
+        KGEngine._carry_passages(merged, [(lo.span, lo.source_file)] + also_passages(lo.notes))
+        return merged
 
     def _dedup_rename_edges(self, edges: "list[Edge]") -> "list[Edge]":
         """Coalesce edges that collide on ONE canonical id AFTER a rename rewrote their endpoints —
@@ -8560,7 +8588,8 @@ def _register(mcp, engine: KGEngine) -> None:
         """Deliberately MERGE node `from_id` into the existing node `into_id` (both must exist), then
         retire `from_id`. Rewrites every edge endpoint `from_id`→`into_id`; where that collides two edges
         on one canonical id they are DEDUPED — failed/rejected negative information is sticky and never
-        pruned (§1.7), else grounded beats unverified, and the verbatim span + verdict note are kept;
+        pruned (§1.7), else grounded beats unverified, and the verbatim span + verdict note are kept, with
+        the other edge's passages beside them as `also stated:`, so the section it quoted stays covered;
         no verdict/span is ever forged, upgraded, or invented. Self-loops the rewrite creates are dropped.
         Keeps `into_id`'s node_type/label and REFUSES a merge across two different declared node_types.
         Returns the edges rewritten/deduped/dropped and the final counts."""
