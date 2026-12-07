@@ -42,7 +42,7 @@ dependencies = [
     # the donor's requirements.txt exactly.
     "numpy>=1.26,<3",           # geometry: embeddings, kernels, archives
     "scikit-learn>=1.7.2,<2",   # HashingVectorizer (hash embedder); the open-nicher k-means is numpy-only since 0.19.3
-    "model2vec>=0.10.0,<0.11",  # static embedder (potion-multilingual-128M), torch-free (I7)
+    "model2vec>=0.11.0,<0.12",  # static embedder (potion-multilingual-128M), torch-free (I7)
 ]
 
 [project.optional-dependencies]
