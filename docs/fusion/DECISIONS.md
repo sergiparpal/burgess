@@ -5884,3 +5884,113 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
     other 2 pin what the totals line relies on: `waiting_total` less the items listed, and the page the user saves
     being the candidate's address.
   - `tests/test_export.py`'s layout test now pins `links.filter(isLive)`.
+
+## A wake needs a quarter of an item's words, the report splits «unverified», source appendices are left out (2026-12-07)
+
+- **What it answers:** the first build of a long report in the first test project.
+  - On the user's request («Sí, cópialo») I copied their 200 KB report on classical AI into the project's notes.
+    Read on a copy before the build, the next `/burgess:kg-ground` would have held 76 items: 68 of the 120 ideas
+    waiting for a source, woken by the report, and 8 re-examination flags.
+  - The report is a note added since the ideas were recorded, so `_new_source_wakes` tests it whole, as 0.37.1 meant.
+    The bar (`WAKE_WORDS` = `BEARING_WORDS` = 3) counts any three of an item's words in one paragraph. The paragraphs
+    that woke them shared agente (25 ideas), agentes (10), deja, tarea, aunque, queda, mismas, aparece, debajo,
+    actual. The median idea met two such paragraphs.
+  - I offered to study the bar before the ground, and the user asked for it («Sí, estúdialo»). They then asked for a
+    0.37.4 with its recommendation and the «unverified» split queued on 2026-12-06 («Sí, prepárala»). The same
+    answer took the skip of the report's source appendices, if its build confirmed what the plan predicted.
+  - The plan had predicted that the build would give «Anexo A. Registro de fuentes» (4 pieces) and «Anexo C. Fuentes
+    descartadas» to extractors, since `buildplan._REFERENCE_TITLES` matches a source list only by its whole title.
+    The user's build (2026-12-07, 0.37.3) did, and each of the 5 extractors recorded its section as holding no edge.
+- **The study** (no model; copies of the first test project and of another one, each with its own index):
+  - Field history: no wake by words has ever led to a grounding. Every item the first test project ever recorded
+    unsupported is still waiting. The other project's 4 groundings after a record came through `found_for` or a
+    focused pass. 0.24.5 found the same for flags.
+  - Negatives: the 120 waiting ideas against the report; and 1,493 pairs of an idea and a file its last record lists,
+    a file it was judged against and found no support in.
+  - Positives: 60 ideas against their own section of the export they were pinned from; the 2 `support:` spans that
+    quote a passage other than the edge's own; and 682 concepts against the paragraph one of their grounded edges
+    quotes, a paraphrase of the concept.
+  - Woken or kept:
+
+    | Rule | Ideas × report (120) | Judged pairs (1,493) | Own sections (60) | Supports (2) | Concepts (682) |
+    |---|---|---|---|---|---|
+    | 3 words (0.24.4) | 68 | 658 | 60 | 2 | 636 |
+    | 3 words and 25 % | 4 | 78 | 60 | 2 | 627 |
+    | 3 words and 30 % | 1 | 19 | 60 | 2 | 622 |
+    | 3 words and 35 % | 0 | 5 | 60 | 2 | 607 |
+    | 4 words | 21 | 364 | | | 591 |
+    | 5 words | 6 | 149 | | | 533 |
+
+  - Rules that count only rare words (those in at most 1, 2 or 5 % of the corpus's 3,384 paragraphs) did worse: 3, 24
+    and 49 ideas woken by the report, and 87, 241 and 487 judged pairs.
+  - Shares: the paragraph that woke an idea falsely holds 9 to 19 % of its words (10th to 90th percentile). A support
+    holds at least 44 %, and a paraphrase a median of 83 % (10th percentile 33 %).
+  - The four earlier field wakes by words hold 14 to 21 %: c3d by the Catfish page (3 of 22 words) and c1f and both
+    c5a by the note edit of 2026-12-06. All four were recorded unsupported again.
+- **Decision 1: a wake also needs a quarter of the item's words** (`KGEngine.WAKE_SHARE` = 0.25).
+  - `groundplan.share_need` rounds the share up, after rounding to nine places so that 0.3 of 10 is 3.
+    `rank_units(share=)` raises its `need` to it; scores and order are unchanged, so a share filters units and never
+    reorders a grounder's passages. `Projector._bearing_files` passes it on.
+  - Both wake paths use it: a file tested whole, and an edited note's new text (0.37.1). So does `_comes_back`, so the
+    words a registration reports are those of the paragraph that holds the share. Through 0.37.3 they were the
+    best-scoring paragraph's, which may now wake nothing.
+  - It changes only items of more than 12 words (`need / share`). `found_for` and `no-words` are untouched.
+- **Decision 2: the re-examination flags keep three words.** The report's 8 flags are short items, 10 to 14 words,
+  holding 23 to 40 % of them, and a quarter would drop one (an `aprobacion…bridges` edge, 3 of 13 words). The share
+  answers a long item meeting three of its words by chance, which none of the 8 shows.
+- **Decision 3: the report counts the unverified nodes by provenance, with a line under the count.**
+  - The first test project's report reads «unverified 784 (hypothesized 120, span-present 664)». The line under it
+    says unverified is not pending. A hypothesized node is a proposal `/burgess:kg-ground` judges on its own, and one
+    recorded unsupported waits for a source. Any other node names a concept and is never queued (`kg_ground_plan`
+    counts them in `queue.extractor_nodes_not_queued`); its claims are its edges.
+  - Provenance rather than a «waiting» count: the report reads the derived rows only, and a waiting count needs the
+    unsupported ledger. In the field the hypothesized unverified nodes and the waiting ideas are the same 120.
+  - `/burgess:kg-view` gives the count the same way when it gives one.
+- **Decision 4: a source register and a list of discarded sources are reference lists, under an appendix's label
+  too** (`buildplan._REFERENCE_TITLES`).
+  - The new names are `registro de fuentes` and `fuentes descartadas`. Any name of the list may follow an appendix's
+    label: `anexo`, `apéndice`, `appendix` or `annex`, a label of up to 4 letters or digits, and a stop, colon or dash.
+  - The register is a table of the 155 sources the report cites (reference, DOI, type, level, access, the sections
+    citing it). The discard list gives the 96 sources its phases left out, each with its reason. Neither says
+    anything about the report's subject.
+  - The names stay whole, as 0.29.0 kept `fuentes`. In another test project «Fuentes (fichas)», a section of source
+    cards cut into 34 pieces, gave edges in 17 of them, and «Fuentes de error» names a topic.
+- **Rejected alternatives:**
+  - (a) *Four or five words.* Four still wake 21 of the 68 ideas and 364 judged pairs and keep 591 concepts. Five wake
+    6 and 149 and keep 533. The share wakes fewer and keeps more.
+  - (b) *Count rare words only.* Worse on both negative sets (see the study), and a word's rarity depends on the corpus
+    at hand.
+  - (c) *30 or 35 %.* 30 % wakes only c3d, and drops c3a, whose paragraph on production rules shares 6 of its 24
+    words, and 5 more concepts. 35 % drops 20 more concepts than 25 %. A quarter is above every false wake the field
+    has recorded (at most 21 %) and loses the least.
+  - (d) *The share for the flags too.* See decision 2.
+  - (e) *Skip every appendix.* The report's three other appendices (a traceability matrix, a glossary, a history of
+    corrections) held no edge either, but an appendix's label says nothing about what it holds: a glossary may
+    define, a matrix may restate a claim.
+  - (f) *Skip any title that names sources.* See decision 4.
+- **Accepted trade-offs:**
+  - A real support that shares less than a quarter of a long idea's words no longer wakes it: 9 of the 682 concepts'
+    paragraphs, and none of the 62 statements and supports. `find` (`found_for`) and a focused pass still reach it.
+  - The share is over the item's distinct words, at most 24 (`groundplan.NODE_TERMS_MAX`), so the longest ideas need
+    6 words in one paragraph.
+  - Two of the four ideas the report still wakes (c3l, c4c) meet their paragraph by coincidence, and a grounder will
+    record them unsupported again.
+  - A source register whose rows state a source's findings is left out with the rest. `--all` plans it.
+- **Checked on field data:** the copy of the first test project with the report added, before the build, with the
+  field's own index, this engine, no model.
+  - The next `/burgess:kg-ground` holds 12 items in 1 batch instead of 76 in 7: the ideas c3a, c3d, c3l and c4c, and
+    the same 8 flags (5 span-less edges, 3 nodes). 116 ideas keep waiting. The plan takes 0.9 s.
+  - The report reads «Nodes by epistemic_state: grounded 4, rejected 8, unverified 784 (hypothesized 120, span-present
+    664)».
+  - The build plan, made on the copy before the build, gives 30 sections in 5 waves instead of 35 in 6, and its line
+    names one section built piece by piece instead of two. In the field project the 5 sections stay recorded as
+    holding no edge, which leaves them out as well.
+- **Pinned in:** `tests/test_fix_wake_share.py`, 17 tests.
+  - Against 0.37.3, 11 fail. These cover the field case, a share held by one paragraph rather than the file, the
+    words a registration reports, an edit with three common words, the rounding, the unchanged scores, the report
+    split and the docs (two tests each), and the length of the test's own idea, measured with `share_need`.
+  - The other 6 pin what still wakes or flags: a quarter of the words, a short idea on three, `found_for`, an edit
+    with a quarter, a flag on three words, and a report with no unverified node.
+  - `tests/test_fix_view_legend_states.py`'s summary test now expects the split.
+  - `tests/test_fix_annex_source_lists.py`, 22 tests. Against 0.37.3, 12 fail: the nine titles now left out, the
+    pieces of a long register, the plan and the texts. The other 10 pin titles that are still read.

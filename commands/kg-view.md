@@ -59,10 +59,16 @@ its step gives.
        `spec_betweenness` only when the specificity gate earned promotion, else the structural-bridge advisory
        (§1.6); size is never the bridge metric, so the generality confound is never smuggled into it.
    - **`GRAPH_REPORT.md`** — headline counts (straight from `kg_metrics`, so they can't drift), the nodes by
-     state (0.37.3), the legend of the HTML's channels, per-community
-     breakdowns by the three axes (single-node communities share one entry), the never-pruned **falsification
-     memory**, the R3 **stale verdicts** (spans the source no longer contains), and per-source-file edge counts
-     (R4). A list longer than 50 shows the first 50 and says how many more there are.
+     state (0.37.3), with the unverified ones by provenance (0.37.4), the legend of the HTML's channels,
+     per-community breakdowns by the three axes (single-node communities share one entry), the never-pruned
+     **falsification memory**, the R3 **stale verdicts** (spans the source no longer contains), and per-source-file
+     edge counts (R4). A list longer than 50 shows the first 50 and says how many more there are.
+     If you give the user the nodes' counts, give the unverified ones split as the report does, and say what the
+     report's line under them says: unverified is not pending. A hypothesized node is a proposal
+     `/burgess:kg-ground` judges, or one waiting for a source; any other unverified node names a concept, which is
+     never queued, since what is judged about it are its edges. Through 0.37.3 the report gave one count, and on
+     the field «unverified 784» read as 784 items still to judge: 664 were concepts, 120 ideas waiting for a
+     source.
 3. Do **not** present either artifact as authoritative. They are a regenerable *view* of the canon; if the user
    wants to change the graph, that flows through `/burgess:kg-build` → `/burgess:kg-ground` (verdicts) — never through this view.
 4. Tell the user the views now follow the graph: after a later change, reloading the page shows it, with no

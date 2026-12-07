@@ -937,7 +937,9 @@ dir. `kind ∈ {html, report, all}` (default `all`).
   gate-aware (`spec_betweenness` only when `gate_on=1`, else the structural-bridge advisory — size is never
   the bridge metric).
 - **`GRAPH_REPORT.md`** — headline counts from `kg_metrics` (cannot drift), the nodes by state (0.37.3,
-  from the derived rows), the legend of the HTML's channels, per-community axis breakdowns
+  from the derived rows; since 0.37.4 the unverified ones by provenance, with a line saying that unverified is not
+  pending: a hypothesized node is a proposal `/burgess:kg-ground` judges or one waiting for a source, any other
+  names a concept that is never queued), the legend of the HTML's channels, per-community axis breakdowns
   (single-node communities share one entry), the never-pruned falsification list, R3 stale verdicts, and R4
   per-source-file edge counts. A list longer than 50 shows the first 50 and says how many more there are.
 - **Read-only / measure-never-gate**: consumes only the derived layer, writes only its two artifacts; never
@@ -1050,7 +1052,11 @@ ledger.
 ```
 
 - `skipped` on a section (0.23.1, `buildplan.skip_reason`) — left out of `sections_uncovered`: `reference-list`
-  (titled References, Bibliography, Referencias, Fuentes…), `back-matter` (a publisher's Rights and permissions, Cite this
+  (titled References, Bibliography, Referencias, Fuentes…; Registro de fuentes, Fuentes descartadas, and any of them
+  after an appendix's label (0.37.4, as «Anexo A. Registro de fuentes»): the user's report on classical AI keeps its
+  155 sources and the 96 it left out in two such appendices, and its first build found no edge in their 5
+  sections; the names stay whole, since a section of source cards, «Fuentes (fichas)», held edges in 17 of its 34
+  pieces), `back-matter` (a publisher's Rights and permissions, Cite this
   article, Author information, Funding, Competing interests…) or `empty` (no letter or digit below its heading,
   as a heading followed at once by its subheadings; a short section is planned, since one line can state an
   edge). On the field's two papers they were 37 of the 117 sections a new copy holds (43 of the 137 in the
@@ -1745,9 +1751,14 @@ the field pass of 2026-11-21 ran ten grounders over 120 pins, about 2.50 USD, an
 - **Since 0.24.0 such a file wakes only the items it bears on** (`KGEngine._new_source_wakes`): the items its
   record says `/burgess:kg-sources find` looked for it for (`found_for`, §1.27), and the items with a paragraph
   in it that shares their words (the 0.22.4 paragraph rule, `Projector._bearing_files`): a paragraph must share
-  three of its words (0.24.4, `KGEngine.WAKE_WORDS`; all of them for an item with fewer). Two, the
+  three of its words (0.24.4, `KGEngine.WAKE_WORDS`; all of them for an item with fewer), and a quarter of them for
+  an item of more than 12 (0.37.4, `KGEngine.WAKE_SHARE`, rounded up by `groundplan.share_need`). Two, the
   re-examination rule's bar until 0.24.5, woke 15 of the field's Spanish pins for an English page found for one:
   each shared exactly two cognates or generic words with it (agentes/agents, planes/plan, tests, local, token).
+  Three alone would have woken 68 of the field's 120 waiting ideas when the user added a 200 KB report to their
+  notes (2026-12-07), each by three or four common words (agente, deja, tarea, aunque), 9 to 19 % of an idea's
+  words: an idea runs to 24 words, and a long note holds three of them in some paragraph by chance. A quarter
+  wakes 4 of the 68. The re-examination flags keep three words alone (§1.11): their items are short.
   Words, not spellings (0.24.5, `groundplan.word_groups`): `test` and `tests` are one word. Through 0.23.1 any new
   usable file woke every waiting item: in the field one source would have sent all 119 waiting pins of a project
   back to a grounder. A source in another language than an item shares no words with it, so one registered by
@@ -1760,7 +1771,8 @@ the field pass of 2026-11-21 ran ten grounders over 120 pins, about 2.50 USD, an
   have been added since or made usable by a looser policy, and every new file is tested whole, as through 0.37.0.
   Then the whole note was: on a copy of the field project a two-sentence edit of a 59 KB note woke 112 of 120
   waiting pins, each by a paragraph it had been judged against, where its new text wakes 3. A section no build
-  has read yet (a new one) wakes nothing until a build reads it.
+  has read yet (a new one) wakes nothing until a build reads it. The new text is held to the bar a new file is,
+  a quarter of a long item's words included (0.37.4).
 
 ---
 
@@ -1842,10 +1854,12 @@ measures the filter the text passed before it was published, never whether a cla
   (§1.34) for, or found by a catalogue search (§1.32) for: by URL, by DOI, or for a proposal by its exact title,
   so a page saved from a browser still finds its item. The record keeps them in `found_for`, with the page's
   `doi`, and the result names them in `found_for`: they, and the items with a paragraph in the source that shares
-  three of their words, wake for the next `/burgess:kg-ground` (§1.26). `item-not-found` for an id the graph does not hold.
+  three of their words (and a quarter of them for an item of more than 12, 0.37.4), wake for the next
+  `/burgess:kg-ground` (§1.26). `item-not-found` for an id the graph does not hold.
 - `comes_back` (0.24.5) — the waiting items the registration wakes: those waiting for a source before the copy
   was written and not after (`KGEngine._waiting_items`), each with `id`, `kind` and `why`: `found_for` (the copy
-  was found for it), `words` (a paragraph of the copy shares three of its words, listed once each in `words`),
+  was found for it), `words` (a paragraph of the copy shares three of its words, and a quarter of them for an item
+  of more than 12 since 0.37.4; that paragraph's shared words, listed once each in `words`),
   `no-words` (it has no words to test, so any new usable source wakes it), or `other`. At most 30, with
   `comes_back_total`; `still_waiting` counts the items that keep waiting. Empty when the copy is not usable. The
   command reports these reasons and no others: through 0.24.4 the result had only `found_for`, and on the field

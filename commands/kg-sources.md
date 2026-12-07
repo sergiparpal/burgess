@@ -116,7 +116,8 @@ its step gives.
    `/burgess:kg-ground`, which judges them against it; the other waiting items (`still_waiting`) keep waiting.
    Name each item with the reason its `why` gives, never another:
    - `found_for`: the source was found for it;
-   - `words`: a paragraph of the source shares three of its words, the ones in `words`;
+   - `words`: a paragraph of the source shares three of its words, and a quarter of them for an item of more
+     than 12, the ones in `words`;
    - `no-words`: it has no words to test, so any new usable source brings it back.
    An empty `comes_back` means no waiting item comes back. When the result has `to_attack` (0.25.0), the source was
    found AGAINST those items (a scout proposed it with the stance `refutes`, or you named them in `against_items`):

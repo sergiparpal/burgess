@@ -1480,20 +1480,22 @@ class Projector:
         return [w for w in words if not w.isdigit()]
 
     @staticmethod
-    def _bearing_files(words, per_file: "dict[str, str]", cache: dict, need: int = 2) -> "list[str]":
+    def _bearing_files(words, per_file: "dict[str, str]", cache: dict, need: int = 2,
+                       share: float = 0.0) -> "list[str]":
         """The files of ``per_file`` (``{name: text}``) with a paragraph that shares at least ``need`` of the words
         of ``words`` (all of them for a claim with fewer; words, not spellings): `groundplan.rank_units` over
         `text_units`, the rule a grounder's `reexamine.context` is ranked by, so a flag stands only where its
         grounder will be shown such a passage (0.22.4). Two by default, the bar a stored flag from before 0.24.5
-        is re-tested at; a new flag and a wake ask for `BEARING_WORDS`. ``cache`` keeps each file's paragraph
-        forms for one pass."""
+        is re-tested at; a new flag and a wake ask for `BEARING_WORDS`. A wake also asks for ``share`` of the
+        words (0.37.4, `KGEngine.WAKE_SHARE`); a flag does not. ``cache`` keeps each file's paragraph forms for
+        one pass."""
         if not words:
             return []
         out = []
         for name, text in per_file.items():
             if name not in cache:
                 cache[name] = [text_forms(text[a:b]) for a, b in text_units(text or "")]
-            if rank_units(cache[name], words, need):
+            if rank_units(cache[name], words, need, share):
                 out.append(name)
         return out
 

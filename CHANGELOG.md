@@ -1,5 +1,72 @@
 # Changelog
 
+## 0.37.4 — 2026-12-07
+
+An idea waiting for a source no longer comes back to grounders because a long note shares three common words with it:
+a paragraph must now share a quarter of its words too. In the first test project, the report on classical AI added on
+2026-12-07 would have sent 68 of the 120 waiting ideas back to `/burgess:kg-ground`; now it sends 4. The graph report
+also says what its «unverified» nodes are, and a build no longer reads an appendix that only lists sources. The
+re-examination flags keep their bar of three words, and the report's other appendices are still read.
+
+### Changed
+
+- **A waiting item wakes by its words only where a paragraph shares a quarter of them too.**
+  - Since 0.24.4 a usable file an item was not judged against wakes it when one of its paragraphs shares three of the
+    item's words. The bar was set on short claims. An idea runs to 24 words, and a 200 KB note holds three of them in
+    some paragraph by chance.
+  - In the first test project, the user added a 200 KB report on classical AI to the notes on 2026-12-07. Read on a
+    copy, the next `/burgess:kg-ground` would have woken 68 of the 120 waiting ideas, each by a paragraph that shared
+    three or four common words with it (agente, deja, tarea, aunque…), 9 to 19 % of the idea's words. No wake by words
+    had ever ended in a grounding on the field.
+  - Now a paragraph must share three of the item's words and a quarter of them, rounded up, so nothing changes for an
+    item of 12 words or fewer. The bar holds for a new file and for an edited note's new text (0.37.1) alike. A source
+    found for an item still wakes it whatever its words, and an item with no words to test still wakes on any new
+    usable file.
+  - A registration's report (`comes_back`) lists, for an item that comes back by its words, the words of the paragraph
+    that holds the share.
+- **A build leaves out a source register and a list of discarded sources, under an appendix's label too.**
+  - The same report keeps its sources in «Anexo A. Registro de fuentes», a table of the 155 it cites, long enough to be
+    planned in 4 pieces, and in «Anexo C. Fuentes descartadas», the 96 its phases left out with the reason for each.
+    A build skipped a source list only when its title was the list's name alone («Fuentes», «Referencias»…), so both
+    were planned. The report's first build (2026-12-07, on 0.37.3) gave them five extractors, and each recorded its
+    section as holding no claim.
+  - Now «Registro de fuentes» and «Fuentes descartadas» name a source list, and any such name may follow an appendix's
+    label («Anexo A.», «Appendix B:», «Apéndice 2 —»). The names stay whole: in another test project «Fuentes
+    (fichas)», a section of source cards, gave claims in 17 of its 34 pieces. `--all` still plans these sections.
+- **The report counts the unverified nodes by provenance.** `GRAPH_REPORT.md` printed «unverified 784» for the first
+  test project's nodes, which reads as 784 items still to judge. 664 were concepts a build wrote, which
+  `/burgess:kg-ground` never queues (it judges the claims about them, their edges), and 120 were ideas waiting for a
+  source. The line now reads «unverified 784 (hypothesized 120, span-present 664)», with a line under it saying what
+  each kind is, and `/burgess:kg-view` reports the count that way.
+- **Checked** on a copy of the first test project with the report added, read with the field's own index, no model:
+  - the next `/burgess:kg-ground` holds 12 items instead of 76: the 4 ideas with a paragraph that holds a quarter of
+    their words (c3a, c3d, c3l, c4c) and the same 8 re-examination flags. 116 ideas keep waiting;
+  - none of the four earlier field wakes by words would have happened. Catfish woke c3d on 14 % of its words
+    (2026-12-06), and the note edit of 2026-12-06 woke c1f and both c5a on 19 to 21 %. All four were recorded
+    unsupported again;
+  - for 627 of the 682 concepts with a grounded edge, the paragraph one of those edges quotes holds a quarter of the
+    concept's words, where three words alone find 636;
+  - the report reads «unverified 784 (hypothesized 120, span-present 664)»;
+  - the build plan, made before the build, gives 30 sections in 5 waves instead of 35 in 6.
+
+### Not changed
+
+- The re-examination flags keep three words. A flag sends a rejected item to one more look, and the flagged items
+  are short: the report's 8 flags hold 23 to 40 % of their items' words, and a quarter would drop one of them.
+- The report's other appendices are still read: a traceability matrix, a glossary and a history of corrections. Their
+  first build found no claim in them either, but nothing in such a title says what an appendix holds.
+- A section the field build already recorded as holding no claim stays recorded: the plan leaves it out as before.
+- How a grounder's passages are ranked: the share filters paragraphs and never reorders them.
+- The graph and every verdict. The release changes which waiting items `/burgess:kg-ground` queues, the words a
+  registration reports for them, the report's count of unverified nodes, and which sections a build plans.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine, so open a new one.
+- A report an older version rendered is rendered again by the first read that projects the graph (0.15.1), so an
+  existing `GRAPH_REPORT.md` gets the split count by itself.
+
 ## 0.37.3 — 2026-12-06
 
 The view `/burgess:kg-view` renders now shows every state the graph holds. An obsolete edge had no key: it was drawn

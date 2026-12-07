@@ -323,8 +323,17 @@ def distinct_words(terms: "list[str]") -> "list[str]":
     return out
 
 
+def share_need(words: int, share: float) -> int:
+    """How many of an item's `words` (its distinct words, `word_groups`) a unit must share to hold `share` of
+    them (0.37.4): the fraction rounded up, 0 for no share. Rounded to nine places first, so 0.3 of 10 is 3, not
+    the 4 that float arithmetic gives."""
+    if share <= 0 or words <= 0:
+        return 0
+    return math.ceil(round(share * words, 9))
+
+
 def rank_units(unit_forms: "list[set[str]]", terms: "list[str]",
-               need: int = 2) -> "list[tuple[float, int, list[str]]]":
+               need: int = 2, share: float = 0.0) -> "list[tuple[float, int, list[str]]]":
     """`(score, index, matched terms)` for each unit that shares at least `need` of the words of `terms` (two by
     default; all of them when the node has fewer), best first, ties in source order. A term weighs log(units /
     units that use it), so a word that nearly every paragraph uses weighs almost nothing and the words that name
@@ -333,7 +342,11 @@ def rank_units(unit_forms: "list[set[str]]", terms: "list[str]",
     Words, not spellings (0.24.5, `word_groups`): through 0.24.4 a claim that wrote both `test` and `tests` met a
     two-word bar with a paragraph that said only `test`. On the field graph three of the seven Spanish pins an
     English abstract would have woken under the two-word rule shared one word with it in two spellings
-    (demo/demos, tests/test, versiones/version)."""
+    (demo/demos, tests/test, versiones/version).
+
+    ``share`` (0.37.4, the wake of an item waiting for a source alone) asks a unit to hold that share of the words
+    too (`share_need`), so it decides only for an item with more words than ``need / share``. The score is
+    unchanged, so passages rank as before."""
     n = len(unit_forms)
     if not n or not terms:
         return []
@@ -341,7 +354,8 @@ def rank_units(unit_forms: "list[set[str]]", terms: "list[str]",
     df = {t: sum(1 for fs in unit_forms if tforms[t] & fs) for t in terms}
     idf = {t: (math.log(n / df[t]) if df[t] else 0.0) for t in terms}
     group = word_groups(terms)
-    need = min(need, len(set(group.values())))
+    words = len(set(group.values()))
+    need = max(min(need, words), share_need(words, share))
     ranked = []
     for i, fs in enumerate(unit_forms):
         matched = [t for t in terms if tforms[t] & fs]

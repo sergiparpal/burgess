@@ -76,10 +76,16 @@ AGAIN_NEEDS_A_FILE = ("--again reads again the sections of the files it names: g
 # `fuentes` (0.29.0): the field's Spanish notes title their source lists «Fuentes» (450 to 12,500 characters each).
 # When 0.29.0's new relations made the ledger's records stop applying, 6 of the 14 sections the plan offered again
 # on that corpus were these (2026-11-27).
+# An appendix's label, `registro de fuentes` and `fuentes descartadas` (0.37.4): the user's 200 KB report on classical
+# AI (2026-12-07) keeps its sources in «Anexo A. Registro de fuentes» (a table of 155, planned in 4 pieces) and
+# «Anexo C. Fuentes descartadas» (96 sources and why each was left out). Its first build recorded all 5 as holding no
+# edge. The names stay whole: «Fuentes (fichas)», a section of source cards in another field note, held edges in 17
+# of its 34 pieces, and «Fuentes de error» names a topic.
 _REFERENCE_TITLES = re.compile(
-    r"^(?:\d+(?:\.\d+)*\.?\s+)?(?:references?|bibliography|bibliograf[ií]a|referencias(?: bibliogr[aá]ficas)?|"
-    r"refer[eê]ncias|fuentes(?: consultadas)?|works cited|literature cited|cited literature|"
-    r"literaturverzeichnis)\s*$", re.I)
+    r"^(?:(?:anexo|ap[eé]ndice|appendix|annex)\s+[a-z0-9]{1,4}\s*[.:—–-]?\s+)?"
+    r"(?:\d+(?:\.\d+)*\.?\s+)?(?:references?|bibliography|bibliograf[ií]a|referencias(?: bibliogr[aá]ficas)?|"
+    r"refer[eê]ncias|fuentes(?: consultadas| descartadas)?|registro de fuentes|works cited|literature cited|"
+    r"cited literature|literaturverzeichnis)\s*$", re.I)
 _BACK_MATTER_TITLES = re.compile(
     r"^(?:rights and permissions|about this (?:article|chapter|paper)|cite this (?:article|chapter|paper)|"
     r"share this (?:article|chapter|paper)|publisher[’'`]*s? note|additional information|author information|"
@@ -93,7 +99,8 @@ _ANY_WORD = re.compile(r"\w")
 
 def skip_reason(title: "str | None", text: str, parent: str = "") -> str:
     """Why a build leaves a section out (0.23.1), or "": `reference-list` (titled References, Bibliography,
-    Referencias, Fuentes…), `back-matter` (a publisher's Rights and permissions, Cite this article, Author information,
+    Referencias, Fuentes…, since 0.37.4 Registro de fuentes or Fuentes descartadas, and any of them after an
+    appendix's label, as «Anexo A. Registro de fuentes»), `back-matter` (a publisher's Rights and permissions, Cite this article, Author information,
     Funding, Competing interests…) or `empty` (no letter or digit below its heading, as a heading followed at once
     by its subheadings: nothing a verbatim span could quote). An extractor found no edge in any of them on the
     field's papers; each cost a run. `--all` plans them anyway.

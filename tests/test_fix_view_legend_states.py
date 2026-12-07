@@ -201,10 +201,13 @@ def test_the_report_mirrors_the_html_legend_and_counts_nodes_by_state():
     assert "dotted blue = an unverified proposal (provenance hypothesized)" in legend
     assert "dotted = hypothesized." not in legend
     metrics = {"nodes": 6, "edges": 0, "edges_by_epistemic_state": {}}
-    nodes = [{"epistemic_state": s} for s in ("unverified", "rejected", "grounded", "rejected", "unverified",
-                                              "unverified")]
+    nodes = [{"epistemic_state": s, "provenance": p} for s, p in (
+        ("unverified", "span-present"), ("rejected", "hypothesized"), ("grounded", "hypothesized"),
+        ("rejected", "hypothesized"), ("unverified", "hypothesized"), ("unverified", "span-present"))]
     summary = export._summary_lines(metrics, nodes)
-    assert "- **Nodes by epistemic_state:** grounded 1, rejected 2, unverified 3" in summary
+    # 0.37.4 splits the unverified count by provenance: tests/test_fix_wake_share.py
+    assert ("- **Nodes by epistemic_state:** grounded 1, rejected 2, unverified 3 (hypothesized 1, "
+            "span-present 2)") in summary
     assert not any("Nodes by" in ln for ln in export._summary_lines(metrics))
 
 
