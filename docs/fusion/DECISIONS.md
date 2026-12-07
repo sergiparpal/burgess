@@ -5994,3 +5994,53 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - `tests/test_fix_view_legend_states.py`'s summary test now expects the split.
   - `tests/test_fix_annex_source_lists.py`, 22 tests. Against 0.37.3, 12 fail: the nine titles now left out, the
     pieces of a long register, the plan and the texts. The other 10 pin titles that are still read.
+
+## A note a build read only after an item was judged is not the edited note (2026-12-07)
+
+- **What it answers:** the first test project's `/burgess:kg-ground` after the classical-AI report's build
+  (2026-12-07, on 0.37.4).
+  - The pass held 53 items. The build's 25 claims were all grounded, the 8 re-examination flags all rejected again,
+    and the 20 waiting ideas all recorded unsupported again. I had predicted 4 ideas, measured on a copy made before
+    the build.
+  - 16 of the 20 woke on paragraphs of the note edited on 2026-12-06 (0.37.1's field case), paragraphs they had been
+    judged against, with 5 to 7 shared words, at least a quarter of each idea's. The report woke the 4 predicted,
+    c3a, c3d, c3l and c4c (c4c by both files).
+  - The cause: `_new_source_wakes` reads a note by its new text only when every note new to the item's record that
+    the ledger of sections read knows can stand for an old hash the record lists and no usable file has now. For an
+    idea recorded before the edit, the edited note was new to its record and its old hash gone. Before the build the
+    ledger knew one new note for that one hash. The build read the report, the ledger knew two notes for it, and
+    both were tested whole.
+  - I reported it with this fix, and the user asked for it («Sí, prepárala»).
+- **Decision: a note counts toward the pairing only if the ledger held some of its text when the item was recorded**
+  (`KGEngine._ledger_knew`).
+  - The measure is `buildplan.read_after`'s, the one `_edited_note_forms` reads a note's new text by. A unit the
+    ledger's baseline took counts as held whenever the baseline was taken: a baseline stands for what a build had
+    read. A unit an extraction read first after the record (a write, or a section recorded as holding no edge) does
+    not count. A read in the record's own second counts as held.
+  - A note every unit of which a build read after the record is tested whole, as a note the ledger does not know has
+    been since 0.37.1. Its whole text is new to the item anyway: its new-text forms would be every unit it holds, less
+    the sections no build read.
+  - The count is unchanged: when the notes the ledger held outnumber the old hashes gone, every new file is tested
+    whole.
+- **Rejected alternatives:**
+  - (a) *Record each usable file's name beside its hash in the unsupported record, and pair by name.* Exact, a note
+    made usable by a looser policy included, but only for records written after the release: the field's records
+    hold hashes alone, and each would keep the count until its next record. It changes a record's format for a case
+    the field has not shown.
+  - (b) *Read every note the ledger knows by its new text, with no count.* The count guards against a note a looser
+    policy made usable since the record (`test_a_note_a_looser_policy_made_usable_is_read_whole`, 0.37.1). A build
+    read that note before the item was judged, so its new text would be empty, and it would wake nothing though the
+    item was never judged against it.
+- **Accepted trade-off:** a note a looser policy made usable since the record, an old hash gone and a note built
+  after the record, all between two records of one item, can pair the wrong note. The note made usable is then read
+  by its new text, which is none, and may miss an item it bears on. Exact pairing needs (a).
+- **Checked on field data:** a copy of the first test project as it stood just before the ground, made from the
+  copy taken before the build and the build's ledgers of sections read and of edgeless sections; this engine, no
+  model. 0.37.4 wakes 20 ideas, the fix 4 (c3a, c3d, c3l, c4c), and none that 0.37.4 leaves waiting. The 8 flags are
+  the same.
+- **Pinned in:** `tests/test_fix_note_known_at_record.py`, 8 tests.
+  - Against 0.37.4, 5 fail: the field case (the idea waits before the added note's build and after it), two notes the
+    ledger held for one old text with an added note built besides, a baseline taken after the record, the measure
+    itself, and the docs.
+  - The other 3 pin what still wakes: the edited note's old paragraph read whole without the ledger, an added note
+    that states the idea, and the edited note's new text beside an added note.

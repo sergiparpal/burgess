@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.37.5 — 2026-12-07
+
+Adding a note and building it no longer makes an edited note be read whole. On 2026-12-07, after the classical-AI
+report's build, the first test project's `/burgess:kg-ground` sent 20 waiting ideas back to grounders where a plan made
+before the build sent 4. 16 of them woke on paragraphs of a note edited the day before, paragraphs they had been judged
+against, and all 20 were recorded unsupported again. Now the plan wakes the same 4 after the build as before it.
+
+### Fixed
+
+- **A note a build read only after an item was judged counts as added since, never as the edited note.**
+  - Since 0.37.1 an edited note wakes a waiting item only by the text it gained since the item was recorded. To tell
+    an edited note, the engine pairs the notes new to the item's record with the old texts the record lists and no
+    usable file has now. It pairs only notes the ledger of sections read knows. When there are more of them than old
+    texts gone, it cannot tell which note was edited and reads them all whole.
+  - The ledger's knowledge was read as of the plan. In the first test project a note was edited on 2026-12-06, and
+    on 2026-12-07 the user added the classical-AI report to the notes and built it. Before the build the ledger knew
+    one new note, the edited one, for one old text gone. The build read the report, so the ledger knew two, and both
+    were read whole: 16 ideas woke on old paragraphs of the edited note.
+  - Now a note counts only if the ledger held some of its text when the item was recorded: a passage a build had
+    read by then, or one the ledger's baseline took. A note whose every passage a build read later was added since:
+    it is read whole and stands for no old text.
+- **Checked** on a copy of the first test project as it stood just before that ground (the ideas as they were, the
+  report built), no model: the next `/burgess:kg-ground` wakes 4 ideas instead of 20, c3a, c3d, c3l and c4c, the ones
+  the report itself bears on, and no other. The 8 re-examination flags are the same.
+
+### Not changed
+
+- A note a build had read before the item was judged still counts, so a note made usable since by a looser policy
+  still makes the engine read every new file whole when it outnumbers the old texts gone, as since 0.37.1.
+- The re-examination flags, which never paired notes: they read the text no file held at the previous projection.
+- The graph and every verdict. The release changes which waiting items `/burgess:kg-ground` queues, and the items
+  `find` lists and a registration's report names, which read the same test.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine, so open a new one.
+- In the first test project the 20 ideas were recorded again after that ground, so their records already list the
+  report: the fix shows the next time a note is edited and another one is added and built.
+
 ## 0.37.4 — 2026-12-07
 
 An idea waiting for a source no longer comes back to grounders because a long note shares three common words with it:
