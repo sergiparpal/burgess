@@ -444,6 +444,11 @@ two edges share one canonical id they are **deduped** (never duplicated, never a
   that state — it is never pruned. Otherwise the stronger of `grounded` > `unverified` wins.
 - The **verbatim span** and the stored **verdict note** are kept; provenance prefers `span-present`. No
   verdict or span is ever forged, upgraded, or invented — the merged state is always one a real edge held.
+- The edge folded away keeps its passages: its span, and the `also stated:` passages its notes held, stay on
+  the merged edge as `also stated:` segments (0.37.6), at most eight beside its span, which coverage counts as it
+  counts a claim written again from another section (0.23.1). Through 0.37.5 that span was dropped, so a section
+  no other claim quoted read as never extracted and the next build planned it again. The folded edge's
+  `support:` and `span was:` segments record its verdict and are not carried.
 - **Self-loops** the rewrite creates (`source == target`) are dropped and reported — **except** a
   `failed`/`rejected` self-loop, which is PRESERVED (negative information is never pruned, §1.7): a refuted
   edge lying directly between the two merged concepts survives as a degenerate self-loop so its verdict +

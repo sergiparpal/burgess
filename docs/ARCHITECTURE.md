@@ -540,7 +540,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
 - **Read/query (16):** `kg_ping`, `kg_scrub`, `kg_metrics`, `kg_status` (projection-free
   status + section coverage, where a span counts toward the file its edge's `source_file` names, as
   span verification does, and so does each `also stated:` passage an edge written again keeps beside its
-  first one (0.23.1), + the engine-resolved `source`), `kg_build_plan` (the `/burgess:kg-build` plan:
+  first one (0.23.1), as a merge keeps the passages of the edge it folds away (0.37.6, `KGEngine._carry_passages`),
+  + the engine-resolved `source`), `kg_build_plan` (the `/burgess:kg-build` plan:
   files, sections at each file's heading level, a long `##` section at its `###` subsections (0.36.0), and one
   with many of them (0.37.0), both listed in `long_sections`, per-section coverage, the sections an extraction
   recorded as holding no edge while their text and the pack's types are unchanged, the sections it leaves
@@ -601,7 +602,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   set `_live_subgraph` leaves out of the ranks); a node's state is a badge in the colour that state gives an
   edge's line (0.37.3).
 - **Write/ground (11):** `kg_write`, `kg_propose`, `kg_ground` (the verdict monopoly),
-  `kg_rename` (strict), `kg_merge` (deliberate merge; negative information sticky), `kg_operate`,
+  `kg_rename` (strict), `kg_merge` (deliberate merge; negative information sticky; the folded edge's
+  passages kept, 0.37.6), `kg_operate`,
   `kg_record_attack` (0.10.0: an adversarial attack that wrote no counter-edge, with its falsifying
   question, so the plan stops offering that hub until it gains a grounded claim or, since 0.35.0, new text
   that bears on it; it writes only the attack ledger and sets no state),
