@@ -1130,7 +1130,7 @@ graph already rejected. An obsolete edge exerts none either, and has a checkbox 
 a node shows its state, provenance, authorship and degree.
 
 **`GRAPH_REPORT.md`** carries the headline counts (straight from the engine, so they cannot drift),
-the nodes by state, the legend of the HTML's channels, per-community breakdowns across the three axes, the never-pruned falsification memory, the stale
+the nodes by state (the unverified ones by provenance, since unverified is not pending: a concept a build wrote is never queued, a proposal is), the legend of the HTML's channels, per-community breakdowns across the three axes, the never-pruned falsification memory, the stale
 verdicts (spans your source no longer contains), and per-source-file edge counts.
 
 ---

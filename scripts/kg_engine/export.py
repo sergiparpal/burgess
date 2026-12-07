@@ -193,7 +193,12 @@ def _summary_lines(metrics: dict, nodes: "list | None" = None) -> list:
     """The header + ``## Summary`` section: headline node/edge counts and the edges' epistemic_state
     breakdown, sourced from ``kg_metrics`` so they cannot drift from the canon; then the nodes' (0.37.3),
     counted over the derived rows the rest of the report reads, since ``kg_metrics`` does not break nodes down
-    (its default call keeps 0.19.0's shape). Through 0.37.2 the report never said how many nodes were judged."""
+    (its default call keeps 0.19.0's shape). Through 0.37.2 the report never said how many nodes were judged.
+
+    The unverified nodes are counted by provenance too (0.37.4), with a line on what that means. On the field's
+    first test project 0.37.3 printed «unverified 784», which reads as 784 items pending: 664 were concepts a
+    build wrote, which `kg_ground_plan` never queues (it queues their edges), and 120 were proposals waiting for
+    a source."""
     lines: list = []
     lines.append("# Knowledge graph report")
     lines.append("")
@@ -210,8 +215,21 @@ def _summary_lines(metrics: dict, nodes: "list | None" = None) -> list:
                      + ", ".join(f"{k} {v}" for k, v in sorted(by_state.items())))
     node_states = Counter(n.get("epistemic_state") for n in nodes or [] if n.get("epistemic_state"))
     if node_states:
+        unverified = Counter(n.get("provenance") or "unknown" for n in nodes or []
+                             if n.get("epistemic_state") == "unverified")
+
+        def _state(k: str, v: int) -> str:
+            if k == "unverified" and unverified:
+                return f"{k} {v} (" + ", ".join(f"{p} {c}" for p, c in sorted(unverified.items())) + ")"
+            return f"{k} {v}"
+
         lines.append("- **Nodes by epistemic_state:** "
-                     + ", ".join(f"{k} {v}" for k, v in sorted(node_states.items())))
+                     + ", ".join(_state(k, v) for k, v in sorted(node_states.items())))
+        if unverified:
+            lines.append("  - Unverified is not pending. A hypothesized node is a proposal `/burgess:kg-ground` "
+                         "judges on its own, and one recorded unsupported waits for a source. Any other node "
+                         "names a concept and is never queued: `/burgess:kg-ground` judges the claims about it, "
+                         "its edges, not the node.")
     return lines
 
 

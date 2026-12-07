@@ -5136,8 +5136,9 @@ class KGEngine:
         stance `refutes` are added on their own. They are recorded in `found_against`, are not woken to be
         grounded on it, and, when the copy is usable, are attacked by the next /burgess:kg-ground (`to_attack`).
         `comes_back` (0.24.5) lists the waiting items the copy wakes, each with `why`: `found_for`, or `words`
-        (a paragraph shares three of its words, listed), or `no-words` (it has none to test, so any new usable
-        source wakes it); `still_waiting` counts the others.
+        (a paragraph shares three of its words, and a quarter of them for an item of more than 12 since 0.37.4,
+        listed), or `no-words` (it has none to test, so any new usable source wakes it); `still_waiting` counts
+        the others.
         Writes only the evidence directory: no node, edge or verdict changes."""
         from . import evidence as ev
 
@@ -5299,8 +5300,9 @@ class KGEngine:
     def _comes_back(self, rec, text: str, before: "set[tuple[str, str]]") -> dict:
         """What a copy just registered brings back to the next /burgess:kg-ground (0.24.5): `comes_back`, the items
         that waited for a source before it and wait no more, each with `why` (`found_for`: it was found for them;
-        `words`: a paragraph of it shares `WAKE_WORDS` of their words, listed once each; `no-words`: an item with no
-        words to test, which any new usable source wakes; `other` should nothing here explain it), at most
+        `words`: a paragraph of it shares `WAKE_WORDS` of their words and `WAKE_SHARE` of them (0.37.4), listed once
+        each; `no-words`: an item with no words to test, which any new usable source wakes; `other` should nothing
+        here explain it), at most
         `COMES_BACK_MAX` of them; `comes_back_total`; and `still_waiting`. Through 0.24.4 the report gave
         `found_for` alone, and on the field the agent told the user that an item found for the copy came back
         because it shared words with it."""
@@ -5317,7 +5319,7 @@ class KGEngine:
                 continue
             item = nodes.get(iid) if kind == "node" else edges.get(iid)
             words = Projector._claim_words(item, kind, nodes) if item is not None else []
-            best = rank_units(forms, words, need=self.WAKE_WORDS) if words else []
+            best = rank_units(forms, words, need=self.WAKE_WORDS, share=self.WAKE_SHARE) if words else []
             if best:
                 items.append({"id": iid, "kind": kind, "why": "words", "words": distinct_words(best[0][2])})
             else:
@@ -5354,10 +5356,20 @@ class KGEngine:
     # words, not spellings.
     WAKE_WORDS = BEARING_WORDS
 
+    # …and at least this share of them, rounded up (0.37.4, `groundplan.share_need`), so it decides only for an item
+    # of more than 12 words. Three words alone wake a long item by chance. On 2026-12-07, a 200 KB report added to
+    # the field's first test project woke 68 of its 120 waiting ideas, each on three or four common words (agente,
+    # deja, tarea, aunque…), 9 to 19 % of an idea's words. No wake by words had ever ended in a grounding. On copies
+    # a quarter wakes 4 of the 68, none of the four earlier field wakes by words (all recorded unsupported again,
+    # at 14 to 21 % of an idea's words), and 627 of the 636 paragraphs the three-word rule finds for the graph's own
+    # concepts. The re-examination flags keep three words alone: their items are short.
+    WAKE_SHARE = 0.25
+
     def _new_source_wakes(self, kind: str, item, new_hashes, ctx: dict, record: "dict | None" = None) -> bool:
         """Whether a usable file an item was not judged against wakes it (0.24.0): one `find` looked for it for
         (the record's `found_for`), or one with a paragraph that shares at least `WAKE_WORDS` of its words (the
-        paragraph rule of the 0.22.4 re-examination, `Projector._bearing_files`, with a higher bar since 0.24.4).
+        paragraph rule of the 0.22.4 re-examination, `Projector._bearing_files`, with a higher bar since 0.24.4)
+        and, since 0.37.4, at least `WAKE_SHARE` of them, in a new file and in an edited note's new text alike.
         A file the context cannot name, or an item with no words to test, wakes it, as every new usable file did
         through 0.23.1. A source in another language than the item does not bear on it by words: a source
         registered by hand for it is reached with a focus, or named for it with `for_items`.
@@ -5393,9 +5405,10 @@ class KGEngine:
             forms = self._edited_note_forms(n, since, ctx) if n in edited else None
             if forms is None:
                 whole[n] = ctx["texts"][n]
-            elif rank_units(forms, words, self.WAKE_WORDS):
+            elif rank_units(forms, words, self.WAKE_WORDS, self.WAKE_SHARE):
                 return True
-        return bool(Projector._bearing_files(words, whole, ctx["cache"], need=self.WAKE_WORDS))
+        return bool(Projector._bearing_files(words, whole, ctx["cache"], need=self.WAKE_WORDS,
+                                             share=self.WAKE_SHARE))
 
     def _ledger_read(self, name: str, ctx: dict) -> "dict | None":
         """`read_units`' entry for a file in the ledger of sections read, read once per plan (0.37.1): None when
@@ -8751,9 +8764,10 @@ def _register(mcp, engine: KGEngine) -> None:
         /burgess:kg-sources find found it for, comma-separated; the ones the search log shows are added on their
         own). The level measures the filter the text passed, never whether a claim is true. Registering a source
         the policy accepts wakes the waiting items it was found for and those with a paragraph of it that shares
-        three of their words (0.24.0, 0.24.4); one it does not accept leaves them waiting. The answer's
-        `comes_back` lists the items that come back and why (`found_for`, `words` with the shared words,
-        `no-words`), and `still_waiting` how many keep waiting: report those, never guess. `against_items`
+        three of their words, and a quarter of them for an item of more than 12 (0.24.0, 0.24.4, 0.37.4); one it
+        does not accept leaves them waiting. The answer's `comes_back` lists the items that come back and why
+        (`found_for`, `words` with the shared words, `no-words`), and `still_waiting` how many keep waiting:
+        report those, never guess. `against_items`
         (0.25.0, comma-separated ids) names the items the source was found AGAINST; the ones a scout proposed it
         for with the stance `refutes` are added on their own (`found_against`). They are not woken to be
         grounded on it: when it is usable, the next /burgess:kg-ground has the adversarial grounder attack them

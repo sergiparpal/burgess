@@ -300,7 +300,8 @@ the flag at the next projection. `kg_ground_plan` queues the open flags on rejec
 flagged only where a paragraph of the changed text shares `projector.BEARING_WORDS` (3, since 0.24.5; 2 from 0.22.4)
 of the words of what it claims (`Projector._bearing_files`, `groundplan.rank_units`: the rule its grounder's context
 is ranked by), so a flag stands only where its grounder will be shown such a passage. The same bar wakes an item
-waiting for a source (`KGEngine.WAKE_WORDS`), and both count words, not spellings (`groundplan.word_groups`). The
+waiting for a source (`KGEngine.WAKE_WORDS`), which since 0.37.4 also asks for a quarter of a long item's words
+(`KGEngine.WAKE_SHARE`), and both count words, not spellings (`groundplan.word_groups`). The
 changed text is the text no file held at the previous projection (0.37.1, `Projector._new_source_units`: each
 projection stores the digests of its files' units, `source_units`, since 0.37.2 the units the ledger of sections
 read cuts, a paragraph, a list item, a table row; 0.37.1 stored paragraphs, `source_file_units`, and a numbered list
@@ -329,8 +330,8 @@ page was found for (`found_for`, from `for_items` and from the ledger by URL, DO
 proposal (`evidence.level_hint` from the catalogue's venue and type) and a stance the scout's reading of one
 passage: verdicts come only from `/burgess:kg-ground`. The same release narrows the wake rule: a usable file a
 waiting item was not judged against wakes it only when the file was found for it or bears on it
-(`KGEngine._new_source_wakes`, the paragraph rule above, with three shared words since 0.24.4), where through
-0.23.1 any such file woke every waiting item.
+(`KGEngine._new_source_wakes`, the paragraph rule above, with three shared words since 0.24.4 and a quarter of an
+item's words since 0.37.4), where through 0.23.1 any such file woke every waiting item.
 
 **Ideas attacked (0.25.0).** `/burgess:kg-sources find` searches for and against, and its scouts record each proposal's stance. A source a proposal says `refutes` an idea, or one registered `against_items`, is recorded in `found_against` (`KGEngine._found_items`) and does not wake the idea to be grounded. `kg_ground_plan` lists the live `[diverge]` pins with such a usable source and no attack since in `pin_attacks` (`_pin_attacks`). Stage 2 gives them to the adversarial grounder, which judges them on `kg_ground_item`'s `against_context`.
 
@@ -541,7 +542,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   files, sections at each file's heading level, a long `##` section at its `###` subsections (0.36.0), and one
   with many of them (0.37.0), both listed in `long_sections`, per-section coverage, the sections an extraction
   recorded as holding no edge while their text and the pack's types are unchanged, the sections it leaves
-  out (0.23.1: a reference list, a publisher's back matter, an empty section; `--all` plans them), the
+  out (0.23.1: a reference list, since 0.37.4 also a source register or a list of discarded sources, under an
+  appendix's label too; a publisher's back matter; an empty section; `--all` plans them), the
   covered sections whose text changed since their extraction (0.26.0: `changed`, any paragraph, list item
   or table row no record of the read-section ledger holds; `--again <file>` marks every covered section
   of the file, and since 0.34.0 every section of it recorded as holding no edge that the plan does not

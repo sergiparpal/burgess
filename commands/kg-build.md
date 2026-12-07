@@ -163,7 +163,8 @@ plan holds. Under `--again` (0.34.0) such a section of the named files comes bac
 `changed.was_edgeless`, the time of its record: launch it like any section to extract. `kg_section` gives it no
 `changed`, since no claim was written from it, so its extractor reads it whole, as a section never built. Say how
 many of the changed sections are these. A section with `skipped` (0.23.1) is one no extractor needs to read: a reference list
-(`reference-list`), a publisher's back matter such as Rights and permissions, Cite this article, Author
+(`reference-list`; also a source register or a list of discarded sources (0.37.4), under an appendix's label too,
+as «Anexo A. Registro de fuentes»), a publisher's back matter such as Rights and permissions, Cite this article, Author
 information or Funding (`back-matter`), or a section with no text under its heading (`empty`), as a heading
 followed at once by its subheadings. A short section is not one of them: a one-line note can state a claim. On
 the field's two papers such sections were 37 of the 117 a new copy holds, every one read in an earlier build
