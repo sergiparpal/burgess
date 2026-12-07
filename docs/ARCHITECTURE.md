@@ -312,7 +312,9 @@ new text lies in the section that holds its span, or new text shares three of th
 item was recorded (`KGEngine._edited_note_forms`, `buildplan.unread_units`), when the record lists an old text of
 it. Through 0.37.0 both read the whole changed file, and a two-sentence edit of a 59 KB note would have sent 112
 waiting pins and 66 rejected items to grounders; through 0.37.1 it flagged the 12 rejected claims quoting the note
-too, and it bears on 2.
+too, and it bears on 2. A note a build read only after the record is one added since (0.37.5,
+`KGEngine._ledger_knew`): it is tested whole and stands for no old text, so building a new note no longer makes an
+edited one be read whole.
 
 **Finding sources (0.24.0).** `/burgess:kg-sources find` suggests outside sources for the items waiting for one,
 the claims a grounder recorded as unsupported (`kg_record_unsupported`). `kg_source_find` lists them with what

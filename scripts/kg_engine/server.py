@@ -5377,11 +5377,19 @@ class KGEngine:
         A note edited since the item was judged (0.37.1) is tested by its new text alone (`_edited_note_forms`):
         the rest was there when its grounder judged it. ``record`` is the item's unsupported record. Its time is
         when the item was judged, and its `usable` list the files it was judged against. A note counts as edited
-        when its old text is among them: each note new to the record that the ledger of sections read knows must
-        have an old hash of its own, one the record lists and no usable file has now. When there are not that many,
-        a note may be one added since, or one a looser policy made usable, and every new file is tested whole.
-        Through 0.37.0 every edited note was: a two-sentence edit of a 59 KB note woke 112 of the field's 120
-        waiting pins, each by a paragraph it had been judged against, where its new text alone wakes 3."""
+        when its old text is among them: each note new to the record that the ledger of sections read knew when
+        the item was judged (`_ledger_knew`, 0.37.5) must have an old hash of its own, one the record lists and no
+        usable file has now. When there are not that many, a note may be one added since, or one a looser policy
+        made usable, and every new file is tested whole. Through 0.37.0 every edited note was: a two-sentence edit
+        of a 59 KB note woke 112 of the field's 120 waiting pins, each by a paragraph it had been judged against,
+        where its new text alone wakes 3.
+
+        A note a build read only after the record is one added since, as one the ledger does not know is: it is
+        tested whole and stands for no old hash. Through 0.37.4 the ledger's knowledge was read as of the plan,
+        so the build of an added note made two notes stand for the edited note's one old hash, and the edited
+        note was tested whole as well: on the field, a 200 KB report's build woke 16 waiting pins by paragraphs of
+        a note edited the day before, paragraphs they had been judged against, and all 16 were recorded
+        unsupported again. The plan before that build woke none of them."""
         from .groundplan import rank_units
         names = [ctx["files"].get(h) for h in new_hashes]
         if not all(names):
@@ -5395,7 +5403,7 @@ class KGEngine:
         recorded = (record or {}).get("usable")
         edited: "set[str]" = set()
         if since and isinstance(recorded, list):
-            notes = [n for n in names if n in ctx["notes"] and self._ledger_read(n, ctx)]
+            notes = [n for n in names if n in ctx["notes"] and self._ledger_knew(n, since, ctx)]
             if notes and len(notes) <= len(set(recorded) - ctx["usable"]):
                 edited = set(notes)
         whole: "dict[str, str]" = {}
@@ -5417,6 +5425,18 @@ class KGEngine:
             ctx["reads"] = self._read_sections()
         read = ctx["reads"].get(name)
         return read if read and read.get("units") else None
+
+    def _ledger_knew(self, name: str, since: str, ctx: dict) -> bool:
+        """Whether the ledger of sections read held some of a note's text at ``since``, the time an item was
+        recorded unsupported (0.37.5): a unit a baseline took, or one a build read first by then. The measure is
+        `read_after`'s, the one `_edited_note_forms` reads a note's new text by, so a note this counts holds old
+        text that the measure can tell from its new text. A note every unit of which a build read first after the
+        record was not built when the item was judged; `_new_source_wakes` tests it whole."""
+        read = self._ledger_read(name, ctx)
+        if not read:
+            return False
+        first = read.get("first") or {}
+        return bool(set(first) - read_after(first, None, since))
 
     def _edited_note_forms(self, name: str, since: str, ctx: dict) -> "list | None":
         """The paragraph forms of the text an edited note gained since ``since`` (0.37.1), the time an item was

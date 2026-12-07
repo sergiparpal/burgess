@@ -1766,13 +1766,17 @@ the field pass of 2026-11-21 ran ten grounders over 120 pins, about 2.50 USD, an
 - An edited note wakes an item only by the text it gained since the item was recorded (0.37.1,
   `KGEngine._edited_note_forms`): the paragraphs no build has read, in sections a build has read, and those a
   build read first after the record (the ledger of sections read, `buildplan.unread_units`). A note counts as
-  edited when the record lists its old text: each note new to the record that the ledger knows must have an old
-  hash of its own among the files the record lists and no usable file has now. When there are fewer, a note may
-  have been added since or made usable by a looser policy, and every new file is tested whole, as through 0.37.0.
-  Then the whole note was: on a copy of the field project a two-sentence edit of a 59 KB note woke 112 of 120
-  waiting pins, each by a paragraph it had been judged against, where its new text wakes 3. A section no build
-  has read yet (a new one) wakes nothing until a build reads it. The new text is held to the bar a new file is,
-  a quarter of a long item's words included (0.37.4).
+  edited when the record lists its old text: each note new to the record that the ledger knew when the item was
+  recorded (a unit a baseline took, or one a build read by then: `KGEngine._ledger_knew`, 0.37.5) must have an
+  old hash of its own among the files the record lists and no usable file has now. When there are fewer, a note
+  may have been added since or made usable by a looser policy, and every new file is tested whole, as through
+  0.37.0. Then the whole note was: on a copy of the field project a two-sentence edit of a 59 KB note woke 112 of
+  120 waiting pins, each by a paragraph it had been judged against, where its new text wakes 3. A note a build
+  read only after the record was added since: it is tested whole and stands for no old hash. Through 0.37.4 it
+  stood for one, so on the field the build of a 200 KB report added since made two notes stand for the one old
+  hash of a note edited the day before: both were tested whole, and 16 waiting pins woke on the edited note's old
+  paragraphs. A section no build has read yet (a new one) wakes nothing until a build reads it. The new text is
+  held to the bar a new file is, a quarter of a long item's words included (0.37.4).
 
 ---
 
