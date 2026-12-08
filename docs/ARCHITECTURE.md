@@ -808,9 +808,12 @@ the reason a text gives for its own hypothesis is `grounds` to that hypothesis (
 relation table the extractor, the grounder and the annotator share. An attack does not have to refute: a limit
 the source sets against a claim is `attacked_by`, the case its TAIL, even where the claim still holds elsewhere.
 The annotators have read an attack this way since 0.29.1, the grounders since 0.31.1 and the extractor since
-0.34.0, in one rule each of the three contracts holds after the shared table. A change in the extractor's
-contract changes no digest that keys an edgeless-section record, so `/burgess:kg-build --again <file>` reads that
-file's recorded sections again, under the contract as it stands (0.34.0).
+0.34.0, in one rule each of the three contracts holds after the shared table. Since 0.38.0 the extractor alone
+also writes a weakness of one concept as an attack on it, the limit a `failure` node, and reads a fact sheet's
+heading as naming the concept each of its fields speaks of: the grounders already read a sheet so, and their
+contract is unchanged. A change in the extractor's contract changes no digest that keys an edgeless-section
+record, so `/burgess:kg-build --again <file>` reads that file's recorded sections again, under the contract as it
+stands (0.34.0).
 `python -m kg_engine.pack validate pack/pack.yaml [source]` checks the contract and, with a
 source, coverage in both directions (did the pack capture the source's defined terms; is the
 glossary grounded in the source). Schema detail: `skills/burgess/references/pack-schema.md`;

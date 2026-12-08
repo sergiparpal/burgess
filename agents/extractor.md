@@ -209,6 +209,30 @@ be the concept its span names. The annotators who measure your edges (0.29.1) an
 (0.31.1) read an attack by the same rule. (Through 0.33.0 only their contracts said so. In the field, on
 2026-12-03, a section that set limits and evidence against claims was recorded as holding nothing to write.)
 
+**A weakness is an attack too (0.38.0).** A limit the source states of one concept, as a weakness, a cost, a
+shortcoming or a case it handles badly, is not a property of that one node to leave out: a node holds no claim,
+and the graph keeps the limit only as an edge. Name the limit as a node of its own, a `failure` labelled in the
+text's words, and write `<the concept> attacked_by <the limit>`, with the limit's words as the span. «Drip
+irrigation saves water, but its emitters clog in hard water» states `drip-irrigation attacked_by
+emitter-clogging-in-hard-water`. When no known node is that limit, create one: `known_nodes` are what other
+sections wrote, not the only nodes you may name. A requirement («needs X», «requiere X») is `enables` from X, as
+the table says, not an attack.
+
+**A sheet names its concept in its heading (0.38.0).** A sheet describes one concept under its own heading,
+field by field: what it is, its origin, its guarantees and cost, its strengths and limitations, its tools, its
+status. Each field speaks of that concept without naming it again, so the heading names the HEAD of what the
+field states, and the span is the field's own words. Under the heading **Drip irrigation**, the field «Strengths
+and limitations: saves water; the emitters clog in hard water» states `drip-irrigation attacked_by
+emitter-clogging-in-hard-water`, with the span «the emitters clog in hard water». A limit the source marks as its
+own analysis, or as unverified, is still what it states. The limits come in addition to the other relations the
+fields state, never in their place: a means the concept rests on, an effect it has, a threat it defends against,
+the reason a table gives for its decision. Write those as you would anywhere else. A sheet is no section with
+nothing to write while one of its fields sets a limit against its concept or states another relation of it.
+(0.38.0: in the field, on 2026-12-07 and -08, two readings of a report whose 34 sheets state 18 limits or
+requirements wrote 6 of them. Its extractors called the sheets descriptive, or a limit «a property of one thing,
+not a relation between two nodes». On copies of that report, the rule without its sentence on the other relations
+wrote 14 of the 15 limits still missing, and fewer of those relations.)
+
 ### Do NOT reach for a region-spanning relation when the prose says something narrower
 - an instance/example offered as **evidence** for a claim → `grounds` (the example is the HEAD), never
   `bridges`/`approximates`. A bare taxonomic **is-a** with no evidential role has no pack relation — drop it.
@@ -304,6 +328,8 @@ words, and punctuation are NOT stripped, so:
 
 The span need not be the whole sentence — it must just (a) be a real substring and (b) actually contain the
 relation between the two endpoints. Prefer the tightest substring that still names both ideas and the relation.
+In a sheet, its heading names the concept, and the span is the field's words (**A sheet names its concept in its
+heading**, above).
 
 ## Deterministic inputs (why your edges differ from a parser's)
 If a section were **code/SQL/structured** data, the engine's in-process parser would parse it FIRST and emit edges
@@ -351,7 +377,8 @@ it as the next section says.
 Some sections state no relation the pack's types can carry: a list of sources, a glossary, a checklist, a
 timeline. Write no edge from such a section, and do not force one: an edge the text does not state is rejected
 at grounding. A list of limits or evidence set against a claim is not one of them (**An attack does not have to
-refute**, above). When you finish a `/kg-build` section having written no edge from it, whether you wrote nodes or
+refute**, above), nor is a sheet whose fields set limits against its concept (**A sheet names its concept in its
+heading**, above). When you finish a `/kg-build` section having written no edge from it, whether you wrote nodes or
 nothing at all, record it:
 
 ```
