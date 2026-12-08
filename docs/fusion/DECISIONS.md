@@ -6163,3 +6163,116 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - With (a) undone alone, 5 fail: the field case, the claim written again, the claim with no read behind it, the
     twin check, and the changed section's `written`, whose section then comes back `whole`, none of it read. With (b)
     undone alone, 1 fails: the changed section's `written`.
+
+## A weakness is an attack too, and a sheet's heading names its concept (2026-12-08)
+
+- **What it answers:** the classical-AI report in the first test project, built on 2026-12-07 and read again with
+  `--again` on 2026-12-08. Its «4. Taxonomía y fichas por familia» holds 34 fact sheets. Each is a heading followed by
+  fields («- **Fortalezas y limitaciones:**», «- **Garantías y coste:**», …) that speak of the heading's concept
+  without naming it again. After both readings, I matched every canon span and `also stated:` passage against the
+  34 «Fortalezas y limitaciones» lines: 6 of the 18 limits or requirements they state had an edge. The extractors'
+  reports said why the others did not:
+  - they recorded sheet pieces as holding nothing to write («descriptive fact sheets»);
+  - they left a limit out as «a property of one thing, not a relation between two nodes»;
+  - one skipped a limit for want of a known failure node.
+
+  The adversarial grounder attacks hubs only, and a leaf technique is never a hub, so such a limit enters the graph
+  by extraction or not at all. I offered a study on copies, and the user approved it («Sí, estúdialo») and then
+  this release («Sí, prepárala»).
+- **What happened:** 0.34.0's rule makes a limit the source states an attack, the case its TAIL, but it was written
+  and checked for a passage that names both ends. Two older rules keep the HEAD in the span:
+  - «each end must still be the concept its span names»;
+  - «prefer the tightest substring that still names both ideas and the relation».
+
+  A sheet's field names neither: its concept is in the heading. And a limit of one concept read to the extractors as
+  a node's property, which the canon has no place for: a node holds no claim.
+- **Study** (2026-12-08 11:40–11:48Z, WSL, Claude Code 2.1.316, Sonnet orchestrators, the agents' own models; what
+  each arm should give declared in a scratch file before any run):
+  - *Setup.* Two copies of the project, set back to how they stood before the `--again` (839 nodes; 551 edges:
+    366 grounded, 184 rejected, 1 failed). In each, an orchestrator launched the 15 sheet pieces (plan sections
+    6–20) with the field's own `again` briefs, in waves of 6, 6 and 3, then ran `/burgess:kg-ground`.
+    - Arm A: main (0.37.7).
+    - Arm B: main plus the two paragraphs below, without their sentence on the other relations.
+    - The field's own `--again` is a second sample of A.
+  - *Targets.* The 15 limits or requirements the start state lacked: 12 never written, and 3 that only the field's
+    `--again` had written.
+  - *Results.* Every declared expectation held.
+    - A wrote 3 of the 15, and the grounder grounded 2. A recorded 9 of the 15 pieces as holding nothing to write;
+      those 9 hold 7 of the targets.
+    - B wrote 14, the grounder grounded 13, and B recorded 1 piece, which holds no target.
+    - All 14 of B's target edges have as HEAD the concept the sheet's heading names.
+    - B's 13 other claims were all grounded. They are mostly limits from «Garantías y coste»: no formal guarantee,
+      a cost, exact inference NP-hard.
+    - Cost: build $1.59 and $1.73, ground $0.79 and $1.95. Per grounded claim that is $0.48 and $0.14.
+  - *The one rejection* is the same in both arms. Both extractors took the known node
+    `coste-de-escribir-y-mantener-modelo-pddl` for «depende de que el modelo esté bien escrito». Both grounders
+    rejected it `wrong-node`, with a lead naming a dependence on a well-written model.
+  - *No rejection came from the heading.* The grounders' notes read the sheet as the subject («§4.7.2 (Dung y la
+    ICCMA) … stated limit of the ficha's technique»), so their contract needs no mirror clause. That clause was the
+    planned fallback had they rejected heading HEADs.
+  - *What B lost.* In the 15 pieces, B wrote 1 relation that is not a limit (a means: endgame databases enable
+    solving checkers). A wrote 4 such relations and the field's `--again` wrote 3: means, defences, two reasons a
+    table gives for a decision. The three samples share none of these relations, so one sample per arm cannot tell
+    noise from a shift of focus. The direction is still the one such a shift predicts: in two pieces B's extractors
+    wrote the limits and stopped. Hence the sentence below.
+  - *Also seen in B:*
+    - One twin, `redes-bayesianas-grafo-dirigido` beside `redes-bayesianas`. The known node's body is the
+      definition, but its label reads «(dinámicas y HMM)», and the extractor declined it for that.
+    - One ad hoc HEAD, the LLMs a study evaluated.
+    - Two hubs reopened by the new grounded claims, which the adversarial grounder attacked with two counter-edges.
+- **Decision:**
+  - `agents/extractor.md` gains two paragraphs after 0.34.0's rule, outside the shared block:
+    - «A weakness is an attack too»: a limit of one concept becomes a `failure` node in the text's words, and
+      `<the concept> attacked_by <the limit>`. The extractor creates that node when no known node is the limit. A
+      requirement is `enables` from X.
+    - «A sheet names its concept in its heading»: the heading names the HEAD of what each field states, the span is
+      the field's own words, and a limit marked as the text's own analysis or as unverified is still what it
+      states.
+  - The second paragraph also says that the limits come in addition to the other relations the fields state, never
+    in their place, and that a sheet with a field that sets a limit is not a section with nothing to write.
+  - The span rule and the section on recording a section with nothing to write point to it.
+  - The examples are a made-up drip-irrigation sheet, and no field claim is named (0.18.1).
+  - `skills/burgess/references/contract.md` and `docs/ARCHITECTURE.md` say so.
+- **Rejected alternatives:**
+  - *A clause for the grounders too* (a heading names the HEAD): they already read a sheet so, 14 of 14. A clause
+    would change what they judge with no case to answer.
+  - *A parser for sheets in the engine*, handing the extractor each field with its heading: the engine has no
+    notion of a sheet, and a parser for «- **Field:**» lines would fit one way of writing notes. The extractor
+    reads the shape whatever its markup.
+  - *Leave the limits to the adversarial grounder:* it attacks hubs only, and has no lead path.
+  - *Ship arm B's text as it was:* it wrote fewer of the sheets' other relations.
+  - *A rule on near-miss known nodes* for the rejection both arms shared: the extractor's contract already says
+    each end must be the concept its span names, and the grounder's lead writes the right node. The study had one
+    case, the same under main's contract.
+- **Live check of this release's text** (2026-12-08 11:56–12:02Z, set up as the study): arm C, a third copy set back
+  the same way, with the branch's `agents/extractor.md` on main's tree, measured against the study's thresholds.
+  - *Targets.* 13 of the 15 were written and 12 grounded; the rejection is the shared one above.
+    - The two missed are MYCIN's study, which no arm wrote, and HEARSAY-II's comparison with HARPY, which B wrote.
+    - 1 piece was recorded as holding nothing to write. It is 4.8, whose limits, its extractor said, belong to the
+      LLMs a study evaluated.
+  - *Other relations.* The text wrote 3 of the sheets' other relations, all means (`enables`); B wrote 1 and A 4.
+    - Two were grounded: A* is the core of heuristic planners, and endgame databases solved checkers.
+    - The third was rejected `wrong-node`. It took a known node, RETE's partial results, for chart parsing's table.
+  - *Other claims.* Of the 18 claims besides the targets, 16 were grounded. Besides RETE, the rejected one is «el
+    problema es NP-completo» as an attack on CDCL (`no-support`: a neutral fact beside the method's guarantees).
+    Another grounder grounded «la planificación STRIPS es PSPACE-completa» against the planners. A complexity class
+    in a sheet's guarantees is a gray zone the grounders split on.
+  - *The twin.* Bayesian networks again got a new node, `redes-bayesianas-probabilisticas`. The twin comes from the
+    known node's label, not from chance.
+  - *Hubs.* The new claims reopened three hubs, and the adversarial grounder attacked them with four counter-edges,
+    left unverified for the next pass. Three of them are limits in sheet fields that the extractors left out: A* is
+    impractical when the space is huge, A* is unsuited to continuous problems, and production systems handle
+    uncertainty badly.
+  - *Cost.* Build $1.74, ground $2.62. In all, 28 of the 31 claims written were grounded.
+- **Not done:**
+  - the near-miss known node above;
+  - the twin, which 0.30.0's same-wave check cannot see because the known node is older than the build;
+  - MYCIN's «fue un estudio pequeño, no un despliegue», a limit of the evidence rather than of the concept, which
+    no arm wrote;
+  - the annotators' contract, since no `/burgess:kg-eval` has measured a sheet;
+  - the complexity class read as a limit (one rejection in 31), left to the grounders;
+  - a sheet limit that the extractors still leave out. On a hub, the adversarial grounder writes it; on a leaf, a
+    later `--again` reads it.
+- **Pinned in:** `tests/test_feat_sheet_limits.py`, 9 tests. Against main, 8 fail; the ninth pins what main already
+  does, that only the extractor holds the rule. In `tests/test_fix_extractor_attack_rule.py`, the pin on the
+  edgeless section's sentence now ends before its period, which 0.38.0 continues.

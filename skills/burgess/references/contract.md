@@ -338,6 +338,10 @@ Anything outside these lists QUARANTINES as undeclared-type (§3). Use these in 
 - An attack does not have to refute: a limit the source sets against a claim is `attacked_by`, the case its TAIL
   (the annotators since 0.29.1, the grounders since 0.31.1, the extractor since 0.34.0, which also learned that a
   list of such limits is not a section with nothing to write).
+- A weakness of one concept is an attack too: the extractor writes `<the concept> attacked_by <the limit>`, the limit
+  a `failure` node in the text's words, and a requirement as `enables` (0.38.0). In a fact sheet, the heading names
+  the concept each field speaks of, the span is the field's words, and its limits come in addition to the sheet's
+  other relations.
 
 ---
 

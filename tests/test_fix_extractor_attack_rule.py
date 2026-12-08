@@ -75,8 +75,9 @@ def test_a_list_of_limits_is_not_a_section_with_nothing_to_write():
     assert ("Under a header that sets its items against a claim, each item that limits that claim is such an attack, "
             "and a list of them is not, for being a list, a section with nothing to write.") in rule
     edgeless = _flat(_read(EXTRACTOR).split("## A section that states no relation", 1)[1].split("\n## ", 1)[0])
+    # 0.38.0 goes on with a sheet whose fields set limits against its concept (test_feat_sheet_limits.py).
     assert ("A list of limits or evidence set against a claim is not one of them (**An attack does not have to "
-            "refute**, above).") in edgeless
+            "refute**, above)") in edgeless
 
 
 def test_the_rule_follows_the_relation_table_outside_the_shared_block():

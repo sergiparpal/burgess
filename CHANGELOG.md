@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.38.0 — 2026-12-08
+
+The extractor now writes the limits a fact sheet sets against its concept. The first test project holds a report of 34
+sheets, each a heading followed by fields such as «Fortalezas y limitaciones». After two full readings, 6 of the 18
+limits or requirements those fields state had reached the graph. The extractors called the sheets descriptive, or
+left a limit out as a property of one thing rather than a relation between two. Now a weakness of one concept is
+written as an attack on it, and a sheet's heading names the concept its fields speak of.
+
+### Added
+
+- **A weakness of one concept is written as an attack on it.**
+  - Since 0.34.0 the extractor writes a limit the text sets against a claim as `attacked_by`. That reached a limit
+    whose passage names what it limits. A limit stated of one concept («its performance is hard to predict»,
+    «formalizing is costly») was left out as a property of one node. But a node holds no claim: the graph keeps a
+    limit only as an edge.
+  - Now the extractor names the limit as a `failure` node, in the text's words, and writes
+    `<the concept> attacked_by <the limit>`. When no node in the graph is that limit, it creates one. A requirement
+    («needs X») is `enables` from X, as the relation table already says.
+- **A sheet's heading names the concept its fields speak of.**
+  - A fact sheet describes one concept under its own heading, and each field below it speaks of that concept
+    without naming it again: its origin, its guarantees and cost, its strengths and limitations, its tools, its
+    status. The extractor now reads the heading as the subject of what each field states, and takes the field's own
+    words as the passage. A limit the text marks as its own analysis, or as unverified, is still what it states.
+  - The limits come in addition to the sheet's other relations, never in their place. A sheet with a field that sets
+    a limit against its concept is not a section with nothing to write.
+- **Checked** on copies of the first test project. The 15 sheet pieces of the report were extracted with the
+  field's own briefs, then grounded, with what each run should give declared beforehand.
+  - **0.37.7's instructions:** 3 of the 15 limits still missing were written, and 2 were grounded. 9 of the 15
+    pieces were recorded as holding nothing to write.
+  - **The rule without its sentence on the other relations:** 14 written, 13 grounded. Its 13 other claims, mostly
+    the limits stated in «Garantías y coste», were all grounded. It wrote 1 of the sheets' other relations, where
+    0.37.7's instructions wrote 4.
+  - **This release's text:** 13 written, 12 grounded, and 1 piece recorded as holding nothing to write. It wrote 3
+    of the sheets' other relations, and 2 were grounded. Of its 18 claims besides the limits sought, 16 were
+    grounded. One of the two rejected read a complexity class the text states of a problem as a limit of the method
+    that solves it. The other took a node already in the graph for a near one.
+  - The one limit rejected in every run is the same. Each extractor took a node already in the graph, a cost of
+    writing the model, for a sheet's «depends on the model being well written». Each grounder rejected it as the
+    wrong node and left a lead naming the right one.
+  - The grounders read a sheet's heading as the subject of its fields without being told. No claim was rejected
+    for its subject.
+
+### Not changed
+
+- The grounders' and the annotators' instructions.
+- The engine, the canon and every verdict.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old instructions, so open a new one.
+- A sheet read under the old instructions keeps what it wrote. To read a file's sheets under the new ones, run
+  `/burgess:kg-build --again <its file>`. It reads every section of the file again, one extractor each.
+
 ## 0.37.7 — 2026-12-08
 
 A section that only states again a claim another section wrote is recorded as read. In the first test project's build
