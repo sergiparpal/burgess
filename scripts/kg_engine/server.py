@@ -1272,6 +1272,10 @@ class KGEngine:
                                    existing_node_ids={n.id for n in existing_nodes},
                                    restore=restore, max_edges_per_kb=self.max_edges_per_kb)
         nodes = merge_results_into_nodes(results)
+        # 0.37.7: the passages as this write sent them, taken before `_keep_first_passages`. That gives a claim the
+        # canon holds unverified the span it was first written with, in place, so after it the claim's span names
+        # the section that wrote it first, not the one this extraction read.
+        sent = self._write_spans(results)
         also_stated = self._keep_first_passages(nodes, existing_edges)
         # The NEW notes this write creates untyped (0.6.1): a node an edge names that the payload does not
         # declare and the canon does not hold yet becomes a placeholder, with no node_type and no body. It
@@ -1327,10 +1331,11 @@ class KGEngine:
             out["dispositions"][Disposition.REJECTED.value] += len(refused)
             out["refused_hypotheses"] = len(refused)
         if lane == "text-claim" and not rolled_back:
-            # 0.26.0: an extraction's write records the text of the sections it read (`_record_reads_after_write`)
-            self._record_reads_after_write(results)
+            # 0.26.0: an extraction's write records the text of the sections it read (`_record_reads_after_write`),
+            # by the passages it sent (0.37.7)
+            self._record_reads_after_write(sent)
             # 0.30.0: and compares the nodes it created with those written since its section was read
-            self._note_twins(results, nodes, existing_nodes)
+            self._note_twins(sent, nodes, existing_nodes)
         # Cache the response under the idempotency key (bounded LRU) so an exact retry replays it verbatim.
         # Do NOT cache a rolled-back batch: a rollback is a transient failure (e.g. an I/O error), and a
         # retry should be allowed to actually write, not replay the failure.
@@ -3929,15 +3934,21 @@ class KGEngine:
         finally:
             self.canon.release_lock()
 
-    def _record_reads_after_write(self, results) -> None:
+    def _record_reads_after_write(self, spans: "list[tuple[str, str]]") -> None:
         """After a text-claim kg_write (0.26.0): record as read each section kg_section served this engine whose
-        current text a span of the write quotes. Under /kg-build an extractor reads its section with kg_section
-        and sends one kg_write, so that write is where its extraction ends; a crash before it records nothing,
-        and the section stays offered. Never fatal: a write is never refused or undone for its record."""
-        if not self._sections_read:
-            return
-        spans = self._write_spans(results)
-        if not spans:
+        current text one of ``spans`` quotes, the passages the write sent (`_write_spans`). Under /kg-build an
+        extractor reads its section with kg_section and sends one kg_write, so that write is where its extraction
+        ends; a crash before it records nothing, and the section stays offered. Never fatal: a write is never
+        refused or undone for its record.
+
+        The passages are the ones the write sent, taken before `_keep_first_passages` (0.37.7). A claim the canon
+        holds unverified keeps the span it was first written with, and the passage written later goes beside it
+        as `also stated:`, which coverage counts. Through 0.37.6 the record read the edge after that swap, so the
+        span named the section that wrote the claim first. A section whose only claims another section had
+        written never had its read recorded, and every plan offered it `changed` while those claims stayed
+        unjudged. In the field build of 2026-12-07 the classical-AI report's §4.15 re-stated one claim §2 had
+        written, and the build launched a second extractor for it a minute after the first."""
+        if not self._sections_read or not spans:
             return
         try:
             texts = self.source_set().texts
@@ -3960,7 +3971,8 @@ class KGEngine:
     @staticmethod
     def _write_spans(results) -> "list[tuple[str, str]]":
         """``(normalized span, file key or "")`` for each edge of a write that carries a span: what ties the write
-        to the sections its extractor read (``_record_reads_after_write``, ``_note_twins``)."""
+        to the sections its extractor read (``_record_reads_after_write``, ``_note_twins``). kg_write takes them
+        before `_keep_first_passages` changes a re-stated claim's span (0.37.7)."""
         spans: "list[tuple[str, str]]" = []
         for r in results:
             item = getattr(r, "item", None)
@@ -3979,7 +3991,7 @@ class KGEngine:
         except Exception as e:  # noqa: BLE001 — bookkeeping for a merge offer; the section is what matters
             logger.debug("read snapshot skipped (%s)", type(e).__name__)
 
-    def _note_twins(self, results, nodes: "dict[str, Node]", existing_nodes) -> None:
+    def _note_twins(self, spans: "list[tuple[str, str]]", nodes: "dict[str, Node]", existing_nodes) -> None:
         """After a text-claim kg_write (0.30.0): pair each node the write created with any node another write added
         after this write's section was read, when their names are near-identical (``buildplan.twin_names``) and a
         merge could join them (``_types_mergeable``). Those are the nodes two extractors of one wave wrote for one
@@ -3988,17 +4000,16 @@ class KGEngine:
         `span-present-provenance`). The pairs wait for kg_build_plan's ``possible_duplicates``, and the build asks
         the user; nothing merges here.
 
-        The write's sections are the ones kg_section served whose current text a span of the write quotes, as for
-        the read ledger. A node the write itself names, new or not, is never a twin of another node of the same
-        write: one extractor that writes both means two concepts. Never fatal: a write is never refused or undone
-        for its comparison."""
+        The write's sections are the ones kg_section served whose current text one of ``spans`` quotes, the
+        passages the write sent, as for the read ledger (`_record_reads_after_write`, 0.37.7). A node the write
+        itself names, new or not, is never a twin of another node of the same write: one extractor that writes
+        both means two concepts. Never fatal: a write is never refused or undone for its comparison."""
         if not self._seen_at_read:
             return
         try:
             before = {n.id: n for n in existing_nodes}
             new = [n for nid, n in nodes.items() if nid not in before]
-            spans = self._write_spans(results) if new else []
-            if not spans:
+            if not (new and spans):
                 return
             texts = self.source_set().texts
             seen: "set[str] | None" = None
@@ -4071,7 +4082,14 @@ class KGEngine:
         (0.34.1): the new text is the section's ``text`` itself, which the answer already holds. Through 0.34.0
         ``new`` repeated it unit by unit, so the answer held the section twice. In the field, on 2026-12-03,
         a 44 KB section read with ``--again`` came to about 95,000 characters, past the tool's output limit, and
-        its extractor had to read the answer from the file the harness saved."""
+        its extractor had to read the answer from the file the harness saved.
+
+        A claim is written from the section when its span lies in it, or (0.37.7) one of the passages a later
+        section's write of it kept beside the span (`also stated:`, 0.23.1), which coverage counts too. ``span``
+        is then that passage, the words the section states the claim with, and ``also_stated: true`` says the
+        claim's own span lies elsewhere. Through 0.37.6 such a claim was left out, so the extractor of the section
+        that re-stated it was never told it was written and wrote it again."""
+        from .evidence import also_passages
         texts = self.source_set().texts
         named, anywhere = self._covered_spans(texts)
         norm = normalize_text(s.text)
@@ -4087,13 +4105,15 @@ class KGEngine:
             new = [u for u in units if unit_digest(u) not in reads["units"]]
         if not new:
             return None
-        written = []
+        written = []   # (edge, the passage the section states it with, whether that is a kept `also stated:` one)
         for n in self._canon_baseline().values():
             for e in n.edges:
-                own = SourceSet._key(e.source_file) if e.source_file else ""
-                if e.span and e.span.strip() and own in ("", name) and normalize_text(e.span) in norm:
-                    written.append(e)
-        written.sort(key=lambda e: e.id)
+                for i, (span, source_file) in enumerate([(e.span, e.source_file)] + also_passages(e.notes)):
+                    own = SourceSet._key(source_file) if source_file else ""
+                    if span and span.strip() and own in ("", name) and normalize_text(span) in norm:
+                        written.append((e, span, i > 0))
+                        break
+        written.sort(key=lambda w: w[0].id)
         scrub = lambda t: self.kg_scrub(t)["scrubbed"] if t else t  # noqa: E731 — the session scrub, as for text
         view = {"again": again, "since": reads["at"] if reads else None}
         if len(new) == len(units):
@@ -4101,8 +4121,9 @@ class KGEngine:
         else:
             view["new"] = [scrub(u) for u in new]
         view["written"] = [{"id": e.id, "source": e.source, "relation": e.relation, "target": e.target,
-                            "epistemic_state": e.epistemic_state.value, "span": scrub(e.span)}
-                           for e in written[:WRITTEN_LIMIT]]
+                            "epistemic_state": e.epistemic_state.value, "span": scrub(span),
+                            **({"also_stated": True} if also else {})}
+                           for e, span, also in written[:WRITTEN_LIMIT]]
         view["written_more"] = max(0, len(written) - WRITTEN_LIMIT)
         return view
 
@@ -8936,9 +8957,10 @@ def _register(mcp, engine: KGEngine) -> None:
         under claims they rejected, each with that span.
         A section extracted before whose text has changed since adds `changed`: `new`, the paragraphs, list
         items and table rows no earlier extraction read, and `written`, the claims already written from the
-        section. Write claims from `new` only, and none already in `written`. When every unit is new, as always
-        with `again=true` (for `/burgess:kg-build --again`), `changed` says `whole: true` instead of `new`: the
-        new text is `text` itself, not sent twice. A section with no edge written from it (one recorded as
+        section (one another section wrote first comes with the words this section states it in, marked
+        `also_stated`). Write claims from `new` only, and none already in `written`. When every unit is new, as
+        always with `again=true` (for `/burgess:kg-build --again`), `changed` says `whole: true` instead of `new`:
+        the new text is `text` itself, not sent twice. A section with no edge written from it (one recorded as
         holding none, which `--again` brings back) gets no `changed`: extract it whole.
         A piece of a `##` section the plan cuts at its `###` subsections (a long one, or one with many
         subsections) adds `parent`, that section's title; extract from the piece alone, as from any section.

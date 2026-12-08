@@ -324,7 +324,9 @@ says so with `changed`:
   itself, which the engine does not send twice (0.34.1; through 0.34.0 a long section came back twice, past the
   tool's output limit).
 - `changed.written`: the claims already written from the section, each with its `id`, `source`, `relation`,
-  `target`, `epistemic_state` and `span`. `changed.written_more` counts the ones past the list.
+  `target`, `epistemic_state` and `span`. A claim another section wrote first and this section states again comes
+  with `also_stated: true`, and its `span` is the words this section states it in (0.37.7). `changed.written_more`
+  counts the ones past the list.
 
 Write the claims the new text states, and nothing else: `changed.new`, or all of `text` under `changed.whole`.
 `text` is still the whole section: read it for the context a new paragraph leans on, and copy every span from

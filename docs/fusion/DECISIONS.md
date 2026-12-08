@@ -6101,3 +6101,65 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - Against 0.37.5, 6 fail: the field case in miniature, the folded edge's kept passages, a negative survivor beside
     a grounded passage, the verdict segments left out, either order, and the docs.
   - The other 3 pin what was already so: the same passage kept once, the cap, and a span-less winner taking the span.
+
+## A write that states a claim again records the section it read (2026-12-08)
+
+- **What it answers:** why every plan of the first test project since the classical-AI report's build (2026-12-07,
+  on 0.37.3) has offered the report's §4.15 «Zonas frontera» as `changed`. 0.37.6's field check saw it again. The
+  user asked me to study it on copies («Sí, estúdialo»), then for this fix («Sí, prepárala»).
+  - §2 «Delimitación» wrote `e_esquemas-colocan-ilp-en-aprendizaje-automatico__grounds__ilp-arboles-mdp-son-fronterizos`
+    at 11:23:40Z, from «Eso confirma su carácter fronterizo». §4.0 stated it again, in a write that held other claims.
+  - §4.15's extractor (11:26:25Z) wrote that claim alone, from its own passage. It came back ACCEPTED `deduped`, the
+    passage kept as `also stated:`, and no read was recorded. The build's plan between waves offered §4.15 `changed`.
+    A second extractor (11:27:24Z) was told `written: []`, wrote the claim again, with the same result.
+  - The cause: `_keep_first_passages` (0.23.1) gives the incoming edge the stored span in place, and that edge is
+    `r.item` itself, since `merge_results_into_nodes` attaches the items. `_record_reads_after_write` then took the
+    spans through `_write_spans(results)` and found the stored one, which lies in §2. Coverage counts the
+    `also stated:` passage, so §4.15 was covered with none of its units read. `_note_twins` took the same spans.
+  - And `_changed_view` found a claim for `written` by its own span alone.
+  - It closes by itself once the claim is judged: a write onto a judged claim is QUARANTINED
+    `collapses-into-known-verdict`, and the span it sent records the read. The claim was grounded at 12:24:31Z, so
+    the project's next build spends one more extractor on §4.15 whatever the release.
+  - How often: since 0.26.0 those two are the only extractor runs, across the three test projects, whose every edge
+    deduped onto a stored claim. The n1 project has one more section covered only by an `also stated:` passage, and
+    it holds a read record: its write held another claim too.
+- **Decision:**
+  - (a) `kg_write` takes the passages the write sent (`_write_spans(results)`) before `_keep_first_passages` runs.
+    The read record (`_record_reads_after_write(sent)`) and the twin check (`_note_twins(sent, …)`) use them.
+  - (b) `_changed_view`'s `written` also lists a claim whose `also stated:` passage lies in the section, with that
+    passage as `span` and `also_stated: true`. A claim whose own span lies there is listed by its span, as before.
+    `kg_section`'s description, the extractor's prompt and the tools reference say so.
+  - The canon does not change: the claim keeps its first span, and the new passage stays `also stated:`.
+- **Rejected alternatives:**
+  - (a) *Have `_keep_first_passages` give the node a changed copy and leave `r.item` as sent.* It would fix the same
+    two readers, but by splitting what the node holds from what every later reader of `results` holds. None of them
+    reads a span today. Taking the passages first names what the two need: the words the extraction sent, which
+    name the section it read.
+  - (b) *Count a section covered only by `also stated:` passages as read.* A passage says what a section states, not
+    which of its text an extractor read. A section whose text changed after its claim was written again would read as
+    read, and its new text would never be offered.
+  - (c) *Write the missing record for §4.15, by hand or in the release.* A record of a read belongs to the extraction
+    that read the section (0.14.1), and none says which text §4.15's extractors read. The next build reads it once
+    more and closes it.
+- **Not done:**
+  - A read lost before this release is not restored (rejected (c)). §4.15 is the only section left that way in the
+    three test projects.
+  - `written` stays capped at 60 (`WRITTEN_LIMIT`), claims stated again included.
+- **Checked on field data:** copies of the first test project, both engines, no model.
+  - The project set back to 11:26Z on 2026-12-07: the claim unverified, its verdict fields dropped, its notes cut to
+    §4.0's passage. The reconciler leaves a grounded claim edited to `unverified` alone, so the copy holds. §4.15 is
+    uncovered.
+  - §4.15's write, sent again. On 0.37.6 it is ACCEPTED `deduped` with no read, and the next plan offers §4.15
+    `changed`, 32 of 40 units new. A second extractor is told `written: []`, and its write changes nothing: the
+    field's two runs. On the fix the first write records §4.15, and the next plan leaves it alone.
+  - The project as it is: both engines offer §4.15 `changed`, since no record holds its read. On the fix its
+    `changed.written` lists the claim, grounded, with §4.15's passage and `also_stated: true`; 0.37.6 lists none. A
+    write of the claim is QUARANTINED on both and records the read, and the next plan leaves §4.15 alone.
+- **Pinned in:** `tests/test_fix_restated_claim_records_read.py`, 10 tests.
+  - Against 0.37.6, 6 fail: the field case, the claim written again by a second extractor, a write whose claim was
+    first written with no read behind it, the changed section's `written`, the twin check, and the docs.
+  - The other 4 pin what was already so: the first span with the passage beside it, a judged claim's write
+    quarantined and its section recorded, the first section's `written`, and a twin the write could not see.
+  - With (a) undone alone, 5 fail: the field case, the claim written again, the claim with no read behind it, the
+    twin check, and the changed section's `written`, whose section then comes back `whole`, none of it read. With (b)
+    undone alone, 1 fails: the changed section's `written`.
