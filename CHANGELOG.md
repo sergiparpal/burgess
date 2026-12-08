@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.37.7 — 2026-12-08
+
+A section that only states again a claim another section wrote is recorded as read. In the first test project's build
+of 2026-12-07, §4.15 «Zonas frontera» of the classical-AI report stated again the one claim §2 «Delimitación» had
+written. Its extractor's write was accepted and its passage kept beside the claim's, but no read was recorded. The build
+sent a second extractor to §4.15 a minute later, with the same result, and every plan since has offered §4.15 as
+changed. Now the write records the section it read.
+
+### Fixed
+
+- **A write records the sections it read by the passages it sent.**
+  - Since 0.23.1 a claim the canon holds unverified, written again from another passage, keeps the span it was first
+    written with and takes the new passage as `also stated:`. Coverage counts that passage, so its section is covered.
+  - Since 0.26.0 an extraction's `kg_write` records the text of the sections it read, found by the passages it
+    wrote. Through 0.37.6 it took them after the claim had kept its first span, so they named the section that wrote
+    the claim first. A section whose claims were all written again that way was covered with none of its text read,
+    and every plan offered it as `changed` until its claims were judged. A write onto a judged claim is quarantined,
+    and its passage does record the read.
+  - Now the record takes the passages as the write sent them. So does the same-wave twin check (0.30.0), which
+    compares the nodes a write creates with those written since its section was read.
+- **A changed section's extractor is told the claims the section states again.**
+  - `kg_section`'s `changed.written` lists the claims already written from a changed section, so its extractor writes
+    only what is new. Through 0.37.6 it found them by their span alone and left out a claim the section stated again:
+    §4.15's second extractor was told of none, and wrote the claim once more.
+  - Now such a claim is listed too, with `span` set to the words this section states it in and `also_stated: true`.
+- **Checked** on copies of the first test project, no model. Set back to how it stood when §4.15's extractor wrote,
+  the same write on 0.37.6 records no read, and the next plan offers §4.15 as changed, 32 of its 40 units new, as in
+  the field. On 0.37.7 it records the read, and the next plan leaves §4.15 alone. On the project as it is now,
+  §4.15's `changed.written` lists the claim with §4.15's words.
+
+### Not changed
+
+- The canon: the claim keeps its first span, and the new passage stays beside it as `also stated:`.
+- A write onto a judged claim is still quarantined `collapses-into-known-verdict`, and still records the read.
+- Coverage, the plan's rules and every verdict.
+
+### Upgrading
+
+- A session opened before the update keeps the old engine, so open a new one. The engine's venv is not rebuilt.
+- A read lost before this release stays lost: the release does not write the record. In the first test project the
+  next `/burgess:kg-build` offers §4.15 as changed once more, the only section left that way in the three test
+  projects. Its extractor is now told the claim §4.15 states, already grounded, and its write or its record closes
+  the section.
+
 ## 0.37.6 — 2026-12-07
 
 A merge keeps the passage of the edge it folds away. On 2026-12-07 the user merged two nodes of the first test project

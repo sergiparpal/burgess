@@ -1103,7 +1103,11 @@ ledger.
   up): the work left, the resume signal. `sections_edgeless` counts the edgeless ones.
 - **The read-section ledger** (0.26.0, `<project>/.kg-read-sections.jsonl`, engine state, never canon). One line
   per section read: `{file, section, title, text_sha256, units: [16-hex digests], at, by}`.
-  - `by: "write"`: the extraction's `kg_write` quoted a section `kg_section` served it.
+  - `by: "write"`: the extraction's `kg_write` quoted a section `kg_section` served it, by the passages the write
+    sent (0.37.7). A claim the canon holds unverified, written again from another section, keeps its first span and
+    takes the new passage as `also stated:` (0.23.1). Through 0.37.6 the record read that first span, so a section
+    whose claims other sections had all written first was never recorded, and every plan offered it `changed` until
+    those claims were judged.
   - `by: "record"`: its extractor recorded that the new text held nothing new (§1.24).
   - `by: "baseline"`: see `baseline`, below.
 
@@ -1236,7 +1240,9 @@ launched by `/burgess:kg-build` extracts from (0.5.0). `source_file` is a basena
   - `whole: true` (0.34.1), in place of `new`, when every unit of the section is new: the new text is `text`
     itself, not sent twice;
   - `written`: the claims already written from the section (`{id, source, relation, target, epistemic_state,
-    span}`, up to 60), and `written_more` counts the rest;
+    span}`, up to 60), and `written_more` counts the rest. A claim another section wrote first, whose passage here
+    the canon keeps as `also stated:`, is listed too (0.37.7), with `span` the words this section states it in and
+    `also_stated: true`;
   - `since` and `again`.
 
   The extractor writes what the new text states (`new`, or all of `text` under `whole`) and nothing `written`
