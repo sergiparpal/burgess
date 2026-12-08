@@ -6276,3 +6276,68 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_feat_sheet_limits.py`, 9 tests. Against main, 8 fail; the ninth pins what main already
   does, that only the extractor holds the rule. In `tests/test_fix_extractor_attack_rule.py`, the pin on the
   edgeless section's sentence now ends before its period, which 0.38.0 continues.
+
+## A name written with a symbol names a node (2026-12-08)
+
+- **What it answers:** in the first test project, the claim that A* returns an optimal solution when its heuristic is
+  admissible was written under three ids:
+  - `optimalidad-de-a-estrella` («Optimalidad de A*»), by the classical-AI report's build of 2026-12-07 at 11:24Z;
+  - `a-estrella-optimo` («A* es óptima»), two minutes later, by the extractor of the report's comparison table, whose
+    cell reads «Óptima con heurística admisible (A\*)». The user merged it that day; that merge is the one whose
+    dropped passage 0.37.6 fixed;
+  - `solucion-optima-de-a-estrella` («Solución óptima devuelta por A*»), on 2026-12-08, by the `--again` extractor of
+    the mechanisms file's «4.16. Algoritmo A*». Its build offered the merge, which waits for the user.
+
+  Neither extractor had `a-estrella` or `optimalidad-de-a-estrella` among its known nodes: their transcripts show 60
+  nodes (98 more past the cap) and 55. The known-nodes study of 2026-12-08 found why. I offered the fix as a small
+  release, and the user approved it («Sí, prepáralo»).
+- **What happened:** `related_nodes` names a node when at least half the content words of its id or label occur in
+  the text. `_words` keeps a word of three letters or more, or a number of two digits or more. «A*» folds to `a`, one
+  letter, so the label «A*» had no word, and only the id could name the node. The id spells «estrella», and
+  «Optimalidad de A*» kept `optimalidad` alone. Both sections write «A*» and «óptima», and neither writes «estrella» or
+  «optimalidad».
+- **Decision:**
+  - `buildplan._symbol_words`: a word of one or two letters or digits with `*`, `#`, `+` or `++` right after it,
+    folded, symbol included. A backslash before the symbol, Markdown's escape (`A\*`, `C\#`, `C\+\+`), is read
+    without the backslash; the report writes «A\*» nine times, once as `**…A\***`, where the asterisks after the
+    escape close the emphasis. No word comes from emphasis or arithmetic: one an asterisk precedes (`*A*`), or a
+    letter, digit or symbol follows (`a*b`, `1+1`, `**IA**`, `N1**`).
+  - `_name_words` is `_words` plus `_symbol_words`. `related_nodes` reads it on the text and on each name, and so does
+    `_name_sets`, so `twin_names` compares the same names.
+  - Every other reader keeps `_words`: the search words of `kg_context` and `query_graph`, the wake and bearing words,
+    and the grounder's node terms. Those count shared words, with thresholds set on field data (0.37.4's quarter of an
+    item's words), and no one measured what a one-letter word with a symbol would add there.
+  - `skills/burgess/references/tools.md` says so.
+- **Rejected alternatives:**
+  - *Change `_words` itself:* that would move every threshold above for the sake of naming.
+  - *Keep every word under three letters in names:* «A», «IA» and «de» would name nodes by a letter or two, which the
+    three letters are there to stop (`tests/test_known_nodes.py` pins one-letter words).
+  - *Drop the symbol (`a*` → `a`):* «A*» and «A», or «C++» and «C», would be one word.
+  - *Rank a half-found name higher, or raise the cap,* for the comparison table: that changes every long section's
+    list for one case. Not done, below.
+- **Checked** (read-only on the first test project, no model; scratchpad scripts `symcheck.py` and `symscope.py`):
+  - *The two extractors.* Each one's known nodes, recomputed with 0.38.0's words on the canon as it stood at its
+    `kg_section` call (the nodes created before it), match what its transcript shows: 60 of 60, and 55 of 55. With
+    0.38.1's words, the section on A* lists `a-estrella` 12th and `optimalidad-de-a-estrella` 29th of 57. The
+    comparison table names 160 nodes. There `a-estrella` comes 25th and `optimalidad-de-a-estrella` 119th, past the
+    cap of 60, because every name found whole ranks before a name half found.
+  - *Every section.* On today's canon (1048 nodes, 5 of them with «A*» or «D*» in a name), across the 213 sections of
+    the project's ten notes, 13 lists change, 11 in what they hold.
+    - «A*» enters 7 lists and its optimality 3. 14 nodes fall past the cap in sections that name more than 60.
+    - Three of those fell because the section writes their other words but not their symbol: «D* Lite» named by
+      «SWE-bench Lite», the node on A*'s memory named by «memoria», and «Optimalidad de A*» named by «ni completitud
+      ni optimalidad». The rule demotes them as it should.
+    - No node stops being named.
+- **Not done:**
+  - *The comparison table's case:* above.
+  - *Near-miss reuse of a known node.* Of the project's 9 `wrong-node` rejections since 2026-12-04, 7 reused a known
+    node named like the concept but about another thing, and the grounder caught each one with a lead. The same study
+    tried a known node's first body line in `known_nodes` and a rule to read it, on copies set back before those
+    claims. Wrong reuse fell from 8 of 18 to 0, but the `--again` extractors wrote fewer of the claims sought (14 →
+    11) and reused a right node less often (18 → 14 of 24). The bar declared before the runs failed, so nothing was
+    released.
+  - *A claim left out when another written edge already names its node.* The study saw it in every arm (6 of 9 in
+    three sections on main): an `--again` extractor judges the section covered. A candidate for its own study.
+- **Pinned in:** `tests/test_fix_symbol_names.py`, 20 tests. With 0.38.0's word rule in place of `_name_words`, 11
+  fail. The other 9 pin the symbol words themselves and what stays as it was: a letter alone, another symbol,
+  emphasis, arithmetic, a longer word such as «IDA*», and `_words`.

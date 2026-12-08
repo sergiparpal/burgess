@@ -302,6 +302,36 @@ def _words(text: str) -> "list[str]":
             if w not in _STOPWORDS and (len(w) >= 3 or (w.isdigit() and len(w) >= 2))]
 
 
+# Short names written with a symbol (0.38.1). `_words` keeps words of three letters or more, so a name such as «A*»,
+# «C++» or «C#» had nothing left to match. In the first test project, `a-estrella` («A*») and
+# `optimalidad-de-a-estrella` («Optimalidad de A*») were never among the known nodes of a section that states A*'s
+# optimality, and its extractors wrote that claim under a new id twice: from the report's comparison table
+# (2026-12-07) and from the mechanisms file's section on A* (2026-12-08). A word of one or two letters or digits with
+# `*`, `#`, `+` or `++` right after it is a name word too, symbol included, in a name and in a text alike. So is one
+# whose symbol carries Markdown's backslash escape (`A\*`, the report's own spelling), read without the backslash.
+# Markdown emphasis and arithmetic are not: such a word follows no asterisk (`*A*`), and no letter, digit or symbol
+# follows its plain symbol (`**IA**`, `a*b`). The section on A* now lists both nodes; the comparison table names 160
+# nodes, and there «Optimalidad de A*», half found, still ranks past the cap.
+_SYMBOL_WORD = re.compile(
+    r"(?<![^\W_])(?<!\*)([^\W_]{1,2})"
+    r"(?:(\*|#|\+\+?)(?![\w*#+])"             # A*, C#, C++
+    r"|(\\\*|\\#|\\\+(?:\\\+)?)(?![\w\\]))",  # A\*, C\#, C\+\+: emphasis may close right after (`**A\***`)
+    re.UNICODE)
+
+
+def _symbol_words(text: str) -> "list[str]":
+    """The short words of `text` written with a symbol (`A*` → `a*`, `C++` → `c++`, `C#` → `c#`, `A\\*` → `a*`),
+    folded (0.38.1)."""
+    return [m.group(1) + (m.group(2) or m.group(3).replace("\\", "")) for m in _SYMBOL_WORD.finditer(_fold(text))]
+
+
+def _name_words(text: str) -> "list[str]":
+    """The words a node's name is matched by: its content words (`_words`) and its short words written with a
+    symbol (`_symbol_words`, 0.38.1). `related_nodes` and `twin_names` read names this way, in names and in text;
+    every other reader of words keeps `_words`."""
+    return _words(text) + _symbol_words(text)
+
+
 def _forms(word: str) -> "set[str]":
     """`word` and the singulars it could be the plural of: `mecanismos` → `mecanismo`, `senales` → `senal`
     and `senale`. Applied to both sides, so a singular and a plural of one word always share a form."""
@@ -320,7 +350,9 @@ def related_nodes(text: str, nodes: "Iterable", *, degree: "Mapping[str, int] | 
 
     A node is named when at least half the content words of its id, or of its label, occur in `text`,
     singular or plural, accents ignored: `meta-radar` is named by a section that says "RADAR", and
-    `experimentos-con-oraculo` by one that says "experimento con oráculo".
+    `experimentos-con-oraculo` by one that says "experimento con oráculo". A short word written with a symbol
+    counts as a word, symbol included (`_name_words`, 0.38.1): `a-estrella`, labelled «A*», is named by a section
+    that says "A*", and «C++» or «C#» by one that says so.
 
     In a canon of a few hundred nodes a long section names a hundred of them that way, mostly through
     words every other name shares (`revision`, `agente`), so the order is what decides what an extractor
@@ -330,12 +362,12 @@ def related_nodes(text: str, nodes: "Iterable", *, degree: "Mapping[str, int] | 
     """
     nodes = list(nodes)
     present: "set[str]" = set()
-    for w in _words(text):
+    for w in _name_words(text):
         present |= _forms(w)
     names = []
     df: "dict[str, int]" = {}
     for n in nodes:
-        sets = [ws for ws in (set(_words(n.id.replace("-", " "))), set(_words(n.label or ""))) if ws]
+        sets = [ws for ws in (set(_name_words(n.id.replace("-", " "))), set(_name_words(n.label or ""))) if ws]
         names.append(sets)
         for w in set().union(*sets) if sets else ():
             df[w] = df.get(w, 0) + 1
@@ -372,8 +404,8 @@ def related_nodes(text: str, nodes: "Iterable", *, degree: "Mapping[str, int] | 
 # this is the comparison: near-identical names, which a merge then puts to the user, never decides.
 
 def _name_sets(node) -> "list[frozenset[str]]":
-    """The content words of a node's id and of its label: the two names `related_nodes` reads."""
-    return [frozenset(ws) for ws in (_words(node.id.replace("-", " ")), _words(node.label or "")) if ws]
+    """The words of a node's id and of its label (`_name_words`): the two names `related_nodes` reads."""
+    return [frozenset(ws) for ws in (_name_words(node.id.replace("-", " ")), _name_words(node.label or "")) if ws]
 
 
 def twin_names(a, b) -> bool:

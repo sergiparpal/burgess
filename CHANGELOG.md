@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.38.1 — 2026-12-08
+
+A node named with a symbol, such as «A*», «C++» or «C#», is among the known nodes of a section that writes that name.
+In the first test project, the claim that A* returns an optimal solution when its heuristic is admissible is
+`optimalidad-de-a-estrella` («Optimalidad de A*»), beside `a-estrella` («A*»). On 2026-12-08 the mechanisms file's
+section on A* had neither among its known nodes, and its extractor wrote the claim under a new id, as the report's
+comparison table had the day before. A word under three letters never counted towards a name, so «A*» had nothing to
+match. Now it counts, symbol included, and that section lists both nodes. The comparison table names 160 nodes, and
+«Optimalidad de A*» still falls past the cap of 60 there.
+
+### Fixed
+
+- **A short word written with a symbol is a name word.**
+  - `kg_section` lists the canon nodes its section names: those with at least half the content words of their id or
+    label in the text (`buildplan.related_nodes`). Through 0.38.0 those words left out everything under three
+    letters. So the label «A*» had no word at all, and «Optimalidad de A*» only «optimalidad». Both sections write
+    «A*» and «óptima», never «optimalidad» or the ids' «estrella».
+  - Now a word of one or two letters or digits with `*`, `#`, `+` or `++` right after it counts, symbol included, in
+    a name and in a text alike. So does one whose symbol carries Markdown's backslash escape, as the report writes
+    «A\*». Markdown emphasis (`*A*`, `**IA**`) and arithmetic (`a*b`, `1+1`) do not count.
+  - The same names give a grounder its `known_nodes` for a lead (0.35.2). They also decide when two extractors of one
+    wave wrote one concept under two ids (`twin_names`, 0.30.0): two nodes both labelled «A*» are now such a pair.
+- **Checked** on the first test project, reading only, no model.
+  - Each extractor that wrote the claim under a new id was given known nodes, as its transcript shows. Computed again
+    with 0.38.0's words on the canon as it stood at each call, the lists match what the extractors got: 60 of 60, and
+    55 of 55.
+  - With 0.38.1's words, the section on A* lists `a-estrella` 12th and `optimalidad-de-a-estrella` 29th of 57. The
+    comparison table names 160 nodes. There `a-estrella` comes 25th, but «Optimalidad de A*», with half its label
+    found, comes 119th, past the cap of 60. That table's case is not covered.
+  - Across the project's 213 sections, on today's canon, 11 lists change what they hold. «A*» enters 7 of them and
+    its optimality 3. In sections that name more than 60 nodes, 14 nodes fall past the cap. Three of them fell
+    because the section writes only their other words: «D* Lite», for one, was named by «SWE-bench Lite». No node
+    stops being named.
+
+### Not changed
+
+- What an extractor is shown of a known node: its id, label and type. Whether two names are one concept stays its
+  call, and nothing merges by itself.
+- Every other use of a text's words keeps words of three letters or more: search (`kg_context`, `query_graph`), and
+  the words by which new text wakes a waiting item or bears on a claim.
+- The canon, the plan's rules and every verdict.
+
+### Upgrading
+
+- `pyproject.toml` changes only its version line, so the venv is not rebuilt for this version.
+- A session opened before the update keeps the old engine, so open a new one.
+- A claim already written under a new id stays until it is merged. In the first test project,
+  `solucion-optima-de-a-estrella` waits for the merge its build offered. Once it is merged, a new reading of the
+  section on A* lists the node it was merged into.
+
 ## 0.38.0 — 2026-12-08
 
 The extractor now writes the limits a fact sheet sets against its concept. The first test project holds a report of 34

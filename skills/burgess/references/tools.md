@@ -1222,7 +1222,11 @@ launched by `/burgess:kg-build` extracts from (0.5.0). `source_file` is a basena
 - `known_nodes` (0.6.0) — up to 60 canon nodes whose NAME the section mentions, as `{id, label,
   node_type}`, so the extractor can reuse an id another section wrote instead of coining a near-duplicate.
   - **What counts as named** (`buildplan.related_nodes`): at least half the content words of the node's id or
-    label occur in the section, singular or plural, accents and function words ignored.
+    label occur in the section, singular or plural, accents and function words ignored. A short word written
+    with a symbol, such as «A*», «C++» or «C#», counts as a word, symbol included (0.38.1). Through 0.38.0 a word
+    under three letters never counted, so a node labelled «A*» was never named, and a section on A* saw neither it
+    nor «Optimalidad de A*». Markdown emphasis (`*A*`, `**IA**`) is no such word. The check for two extractors of
+    one wave writing one concept under two ids (`twin_names`, 0.30.0) reads names the same way.
   - **Order:** the rarity-weighted share of the name found (an IDF over the canon's names, so `radar`
     outweighs `codigo`), then the weight found, then degree, then id.
   - **What it does not do:** it only decides what the extractor is shown. Whether a concept is the same stays
