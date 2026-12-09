@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.38.2 — 2026-12-09
+
+A section that repeats a sentence of a build's first write is read too. On 2026-12-09 the first test project built
+the NeSy report, a file it had never read. Its summary, «1. Resumen ejecutivo», wrote a claim on «las restricciones de
+formato degradan el razonamiento», and that sentence comes back in the source table of «4.11 Decodificación
+restringida». That first write recorded the second section as read, with no extractor behind it, and the build ended
+without it: its two limit lines never reached the graph. Now a file's first read record takes no section as read on a
+passage the section it records holds too, so the build's next plan offers that section and it is read.
+
+### Fixed
+
+- **A file's first read record lays no baseline on the passages the section it records holds.**
+  - Since 0.26.0 each extraction records the text it read in the read-section ledger. A file with no record yet gets
+    a baseline at its first plan or its first record: each section a claim's passage lies in is taken as read, so a
+    file built before 0.26.0 is not read again in full (`KGEngine._record_reads`).
+  - For a new file, that first record is its first build's first write, and the only passages the canon holds of the
+    file are that write's own. Through 0.38.1 any other section that repeated one of them was recorded `baseline`:
+    covered, its text in the ledger, so no plan offered it again.
+  - Now a passage that a section recorded at that moment holds lays no baseline, since that section is where it was
+    read. Another section that holds it is covered with none of its text read, so the plan offers it `changed`,
+    every unit new, and its extractor reads it whole and is told the claim already written from it.
+  - A later write's passage already worked that way. In the same build, other sections' passages covered «4.14
+    Agentes y arquitecturas cognitivas híbridas» and «8. Atribución del mérito y debate» before their wave, and both
+    were read in it.
+  - A file built before 0.26.0 keeps the baseline its old claims' passages lay, except on a passage the section read
+    now holds too: the other section that holds it is read once.
+- **Checked** on a copy of the first test project as it stood before the build, no model. The summary's write was
+  sent again. On 0.38.1 it records «4.11» `baseline`, and the next plan leaves it alone. On 0.38.2 it records the
+  summary alone, and the next plan offers «4.11» `changed`, 34 of 34 units new. In the read ledgers of the three test
+  projects, «4.11» is the only section a write recorded this way.
+
+### Not changed
+
+- The plan's own baseline, for a file with no record at all (built before 0.26.0, or its ledger lost), still takes
+  every covered section as read. Nothing tells which section an old passage was read in.
+- In the first test project, the record of «4.11» was taken out of the ledger by hand on 2026-12-09, so the next build
+  there reads it on either version.
+
 ## 0.38.1 — 2026-12-08
 
 A node named with a symbol, such as «A*», «C++» or «C#», is among the known nodes of a section that writes that name.

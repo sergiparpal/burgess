@@ -3894,7 +3894,8 @@ class KGEngine:
         the ledger holds no record of yet first gets the baseline of its other covered sections: their text now
         is taken as the text their extraction read. Without it, the first record of a file built before 0.26.0
         would make every other covered section of it look changed in full, and the next build would read them
-        all again. False when the lease or the file could not be had (`_append_read_lines`)."""
+        all again. A passage one of the sections recorded now also holds lays no baseline (0.38.2): that section
+        is where it was read. False when the lease or the file could not be had (`_append_read_lines`)."""
         reads = self._read_sections()
         texts = self.source_set().texts
         at, lines, groups, mark = utcnow(), [], None, self._audit_mark()
@@ -3902,7 +3903,17 @@ class KGEngine:
             if name not in reads and name in texts and by != "baseline":
                 if groups is None:
                     groups = self._covered_spans(texts)
-                spans = groups[0].get(name, set()) | groups[1]
+                # 0.38.2: a passage a section read now holds shows nothing about another section that holds it
+                # too. A file's first record is most often the first write of its first build, whose passages
+                # are the only ones the file has, so through 0.38.1 any other section that repeated one of them
+                # was recorded read without an extractor. In the field build of 2026-12-09 the NeSy report's §2
+                # (its summary) quoted «las restricciones de formato degradan el razonamiento», which §16's source
+                # table repeats: §16 was recorded `baseline` at that first write and no plan offered it again.
+                # A file built before 0.26.0 keeps the baseline its old passages lay; one of them that the
+                # section read now holds too leaves the other section to be offered once, `changed`, and read.
+                read_now = [normalize_text(s.text) for s in secs]
+                spans = {sp for sp in groups[0].get(name, set()) | groups[1]
+                         if not any(sp in text for text in read_now)}
                 taken = {s.index for s in secs}
                 for s in plan_sections(texts[name])[1]:
                     if s.index not in taken and any(sp in normalize_text(s.text) for sp in spans):
