@@ -551,7 +551,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   or table row no record of the read-section ledger holds; `--again <file>` marks every covered section
   of the file, and since 0.34.0 every section of it recorded as holding no edge that the plan does not
   leave out, read whole as a section never built (`was_edgeless`); a file built before the ledger gets a `baseline`, its current text taken as the text its
-  extraction read), the claims whose span the source no longer holds (`spans_gone`), the wave size; it
+  extraction read, and since 0.38.2 a file's first record lays it on no passage a section it records also
+  holds), the claims whose span the source no longer holds (`spans_gone`), the wave size; it
   reads the typed arguments and the option text it is handed, so the command needs no shell; with
   `--leads`, the sections holding the leads rejected claims carry; 0.30.0: every plan carries
   `planned_at`, and one given the build's first as `since` lists `possible_duplicates`, the pairs of

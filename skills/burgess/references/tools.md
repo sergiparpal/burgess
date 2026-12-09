@@ -1118,7 +1118,11 @@ ledger.
   (built before 0.26.0, or the ledger lost) records their current text as the text their extraction read. From
   then on an edit is seen; one made before it is not, and `--again` (below) reads such a file. The plan takes the
   lease without waiting: a held one gives `{"sections": 0, "files": [], "not_recorded": n}`, and the next plan,
-  or the file's first extraction record, lays it.
+  or the file's first extraction record, lays it. That record lays it on no passage a section it records also
+  holds (0.38.2): such a passage was read there, and says nothing about another section that repeats it. A new
+  file's first record is its first build's first write, whose passages are the only ones it has, so through
+  0.38.1 a section that repeated one of them was recorded read with no extractor, and no plan offered it again
+  (field build of 2026-12-09: a report's summary quoted a sentence its §16 source table repeats).
 - `spans_gone` (0.26.0, `{grounded, unverified, grounded_ids}`) — the live claims whose span the planned files no
   longer hold: a sentence deleted or rewritten after they were written. Since 0.27.0 the next `/burgess:kg-ground`
   judges each one again (§1.4): grounded on the passage that states it now, which moves its span there, or

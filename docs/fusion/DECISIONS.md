@@ -6341,3 +6341,60 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_symbol_names.py`, 20 tests. With 0.38.0's word rule in place of `_name_words`, 11
   fail. The other 9 pin the symbol words themselves and what stays as it was: a letter alone, another symbol,
   emphasis, arithmetic, a longer word such as «IDA*», and `_words`.
+
+## A file's first read record lays no baseline on a passage the section it records holds (2026-12-09)
+
+- **What it answers:** why the NeSy report's section «4.11 Decodificación restringida» was never read in the first
+  test project's build of 2026-12-09 (0.38.1), its first build of that file. The user asked me to review the build
+  («Ya está, revísalo»), approved taking the section's record out of the ledger («Sí, quítala»), then asked for this
+  fix («Sí, prepárala»).
+  - The build planned 35 sections in 6 waves and launched 34 extractors. «4.11» was in none of them: the plan between
+    waves counted it covered, and the ledger held its text.
+  - The ledger's first record of the file, at 16:45:42Z, came from the summary's write («1. Resumen ejecutivo»):
+    `write` for the summary, and a `baseline` for «4.11». The write's one claim,
+    `restricciones-de-formato decreases razonamiento-del-llm`, quotes «las restricciones de formato degradan el
+    razonamiento». «4.11» repeats that sentence in its source table («Let Me Speak Freely? | Estudio empírico: las
+    restricciones de formato degradan el razonamiento de los LLM»).
+  - The cause: `_record_reads` (0.26.0) gives a file with no record a baseline at its first record. It records as
+    read every other section that a passage of the canon's claims on the file lies in, so that a file built before
+    0.26.0 does not read as changed in full. For a new file, those passages are only the first write's, and a
+    section that repeats one of them was recorded read with no extractor behind it.
+  - What was lost: whatever «4.11» states that no other section does, its two limit lines among it (grammar decoding
+    deforms the LLM's distribution, and it guarantees the form, not the content).
+  - A later write's passage already took the path the first write's now takes. In the same build, other sections'
+    passages covered «4.14 Agentes y arquitecturas cognitivas híbridas» and «8. Atribución del mérito y debate»
+    before their wave, and the plans between waves offered them `changed` (42 of 49 and 70 of 70 units new). Both
+    were read in their wave, and the build's report did not count them as edited sections.
+- **Decision:** when `_record_reads` lays a file's first-record baseline, it leaves out every passage that a section
+  recorded in the same call holds: that section is where the passage was read. Another section holding it is
+  covered with none of its text read, so the plan offers it `changed`, and `kg_section` gives its extractor the whole
+  text (`whole: true`) and the claim already written from it (`written`). A file built before 0.26.0 keeps the
+  baseline its old passages lay, except on a passage the section read now holds too. `_record_reads`' docstring,
+  `skills/burgess/references/tools.md` and `docs/ARCHITECTURE.md` say so.
+- **Rejected alternatives:**
+  - *No first-record baseline at all (the plan's alone).* A file built before 0.26.0 whose first plan could not take
+    the lease would then read as changed in full at its first write, and its next build would read every covered
+    section again: the case 0.26.0's first-record baseline is there for (`test_fix_changed_sections.py`).
+  - *Leave out only the passages this write sent.* It needs the write's passages carried into a function that the
+    edgeless record (`kg_record_edgeless_section`) shares, and it would still baseline a section on an old passage
+    that the section read now holds too. Nothing tells which of the two sections that old passage was read in, and
+    erring toward reading costs one extractor where erring the other way loses the section silently.
+  - *Record which section each passage was read in.* For the old claims the baseline is there for, nothing did.
+  - *Mark a covered section none of whose text was read as unread rather than `changed`.* The build already extracts
+    it in its wave, as it did «4.14» and «8.», and its extractor gets the claim already written from it.
+- **Not done:**
+  - The plan's own baseline, for a file with no read record at all (built before 0.26.0, or its ledger lost), still
+    takes every covered section as read. It reads no section, so no passage can be left out.
+  - Records laid before this release are not touched. In the read ledgers of the three test projects (295, 32 and
+    17 records), «4.11» is the only section a write's first record laid this way. Its record was taken out by hand
+    at 17:22Z with the user's approval: binary edit, CRLF kept, under the canon lock, backup in the scratchpad. A copy
+    of the project with it taken out plans «4.11» alone, `changed`, 28 of 34 units new.
+- **Checked on field data:** a copy of the first test project as it stood before the build, no model. The summary's
+  write sent again, with the field's two nodes, its claim and its passage:
+  - On 0.38.1 the ledger gets `baseline` for «4.11» and `write` for the summary, and the next plan leaves «4.11»
+    alone, covered and not changed.
+  - On the fix it gets the summary's `write` alone, and the next plan offers «4.11» `changed`, 34 of 34 units new.
+- **Pinned in:** `tests/test_fix_first_write_baseline.py`, 7 tests. Against 0.38.1, 5 fail: the field case, what its
+  extractor is shown, the section read afterwards, an old passage the section read now holds too, and the docs. The
+  other 2 pin what was already so: a file built before 0.26.0 keeps the baseline its old passages lay, and its first
+  plan's whole baseline.
