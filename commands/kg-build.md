@@ -19,6 +19,10 @@ You do **not** call `kg_write` yourself, and you **never** assert a verdict — 
 plugin's files, and do not write helper scripts: the tools this command declares do all of it. In auto mode
 Claude Code ignores a command's permission to use Bash, so every shell command would wait on its classifier,
 or on the user. If a step seems to need a shell or a file, stop and report it instead of working around it.
+Should Claude Code save a plan to a file all the same («Output too large»), `Read` that file whole (allow_large if
+Read asks): it is the one file this command reads. Never read it with a shell or a script, and never act on its
+preview alone. On 2026-12-09 an orchestrator read such a plan with a PowerShell script it wrote, and Claude Code
+stopped three of those calls for the user's approval (0.38.3).
 
 <!-- plain-words:begin (every command holds this block; tests/test_fix_annotators_and_plain_words.py keeps the ten identical) -->
 **Talk to the user in plain words (0.29.1).** This text cites the plan's sections (§1.7) and names the engine's
@@ -114,7 +118,11 @@ mode**, below.)
   `chars`, `covered`, `edgeless` on a section recorded as holding no edge, `skipped` on one the plan leaves
   out, and `changed` on a covered section whose text changed since its extraction, or, under `--again`, on a
   section recorded as holding no edge, which then carries `changed.was_edgeless` instead of `edgeless`), its
-  `heading_level` and any `note`.
+  `covered_sections`, its `heading_level` and any `note`.
+  - `covered_sections` (0.38.3) lists by number the covered sections with nothing new to read. They have no row
+    in `sections[]`, so a row with `covered: true` always has `changed`. Through 0.38.2 each had a row, and the
+    plan of a project of 253 sections, 203 of them such, grew past what Claude Code shows in an answer: it was
+    saved to a file, and the build stopped on permission prompts while a script read it.
   - `heading_level` is 2 for `## ` sections. It is 3 when the file's only `## ` heading is its title and its
     `### ` subsections carry the content (FALLO 4).
   - A `## ` section of 20,000 characters or more whose body holds two or more `### ` subsections is planned at
@@ -149,9 +157,9 @@ mode**, below.)
 What you are about to build reaches the user without you (`announce`, above): the files, the number of sections,
 the wave size and where it came from, and the pieces to extract of the sections planned at their subsections. A
 section built whole before it was planned at its subsections (0.36.0, 0.37.0) is covered piece by piece now, so
-each piece no claim quotes is extracted as a section never built, one extractor each. A section whose `covered` is
-`true` already has
-span-present edges, from an earlier or interrupted build: skip it, unless it has `changed`. A section with
+each piece no claim quotes is extracted as a section never built, one extractor each. A section listed only by
+its number, in `covered_sections`, already has span-present edges, from an earlier or interrupted build, and no
+text that no extraction read: skip it. A section with
 `changed` (0.26.0) was extracted before, and its text changed since: `changed.new_units` of its `changed.of`
 paragraphs, list items or table rows hold text no extraction read. Its extractor writes what is new, and nothing
 it already wrote.
@@ -339,10 +347,10 @@ cancelled request — call `kg_build_plan` again with the same two arguments, pl
 planned_at>"`, and once more after the last wave: steps 3 and 4 read that last plan. Probe once every extractor
 launched so far has returned: a section whose extractor has not returned still reads as to extract, and is never
 re-launched while that extractor runs. It reads the **canon** and
-the ledgers of edgeless and read sections (it never projects): its `covered` flags show which sections already
-carry a span-present edge, `edgeless` which ones an extractor recorded as holding none, and `changed` which
-covered ones still hold text no extraction read. Re-launch only the sections still to extract (re-writes are
-idempotent anyway). Under `--again` every covered section stays `changed`, and so does every section recorded
+the ledgers of edgeless and read sections (it never projects): a section that now carries a span-present edge
+and holds nothing new has left `sections[]` for `covered_sections`, `edgeless` marks the ones an extractor
+recorded as holding none, and `changed` the covered ones that still hold text no extraction read. Re-launch only
+the sections still to extract (re-writes are idempotent anyway). Under `--again` every covered section stays `changed`, and so does every section recorded
 as holding no edge, so probe with the plan without `--again`, or count the extractors that reported back. A section stays to extract after its launch when its
 extractor wrote no span-present edge and recorded nothing (every edge REJECTED, or the record left out):
 re-launch such a section at most once, then report it instead of looping. `kg_status()` stays available for

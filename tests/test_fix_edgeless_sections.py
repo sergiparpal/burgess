@@ -71,6 +71,12 @@ def _rows(plan: dict) -> "dict[str, dict]":
     return {s["title"]: s for f in plan["files"] for s in f["sections"]}
 
 
+def _covered(plan: dict) -> "list[str]":
+    """The covered sections with nothing new to read, which the plan lists by number only (0.38.3), by title."""
+    titles = {s.index: s.title for s in plan_sections(DOC)[1]}
+    return [titles[n] for f in plan["files"] for n in f["covered_sections"]]
+
+
 def _to_extract(plan: dict) -> "list[str]":
     return [t for t, s in _rows(plan).items() if not s["covered"] and "edgeless" not in s]
 
@@ -146,7 +152,7 @@ def test_an_edge_written_later_makes_the_section_covered(eng):
     _record(eng)
     _cover(eng, "Ashby, *An Introduction to Cybernetics*, 1956")
     plan = eng.kg_build_plan("", "")
-    assert _rows(plan)["Fuentes"]["covered"] is True and "edgeless" not in _rows(plan)["Fuentes"]
+    assert _covered(plan) == ["Fuentes"] and "Fuentes" not in _rows(plan)    # no row, so no `edgeless` (0.38.3)
     assert plan["sections_edgeless"] == 0
 
 
@@ -205,7 +211,7 @@ def test_a_covered_section_records_a_read_never_an_edgeless_section(eng):
     out = eng.kg_record_edgeless_section(FILE, 1, NOTE)
     assert out["ok"] and out["recorded"] == "read" and out["covered"] is True, out
     assert not _ledger(eng).exists()
-    assert _rows(eng.kg_build_plan("", ""))["Argumento"]["covered"] is True
+    assert _covered(eng.kg_build_plan("", "")) == ["Argumento"]
 
 
 @pytest.mark.parametrize("source_file, section, note, error", [

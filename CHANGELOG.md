@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.38.3 — 2026-12-09
+
+The build plan lists a built section by its number only. On 2026-12-09 the first test project's plan grew past what
+Claude Code shows in an answer once the NeSy report joined it: 253 sections, a row each, 58,206 characters. Claude Code
+saved every plan and progress probe of the build to a file. `/burgess:kg-build` declares no tool to read one, and its
+orchestrator read them with a PowerShell script it wrote, which Claude Code stopped three times in two builds for the
+user's approval. 203 of those rows were covered sections with nothing new to read, which the build needs nothing from.
+Now a file's covered sections with nothing new are listed by number, and the same project's plan comes to 25,019
+characters.
+
+### Fixed
+
+- **A covered section with nothing new to read is no row of the plan.**
+  - `kg_build_plan` gave every section of every file a row: its number, title and size, and whether a claim covers
+    it. Once a project is built, most rows are covered sections holding no new text, so the plan grew with the
+    project rather than with the build's work. The first test project's plan was 47–48 KB on 2026-12-08 and 59–62
+    KB on 2026-12-09, after a report of 35 sections joined it. Claude Code shows an answer of up to about 50 KB.
+  - Now a file's `sections[]` holds the sections the build acts on or accounts for: the ones to extract, uncovered
+    or `changed`, the ones recorded as holding no edge, and the ones the plan leaves out. The file's
+    `covered_sections` lists the others by number. The counts, the waves and the line the hook shows are unchanged.
+  - Between waves, a section an extractor wrote from moves from `sections[]` to `covered_sections`.
+  - `/burgess:kg-build` says so. It also says that a plan saved to a file all the same is read whole with Read,
+    never with a shell or a script.
+- **Checked** on a copy of the first test project as its next build finds it (253 sections: 204 covered with nothing
+  new, 28 recorded as holding no edge, 21 left out): the plan comes to 57,739 characters on 0.38.2 and 25,019 on
+  0.38.3. A made-up file of 400 built sections gives 85,136 and 5,782.
+
+### Not changed
+
+- A project's first build still lists every section, since each one is to extract. A plan past about 50 KB is still
+  saved to a file, which the command now says to Read whole.
+- A section recorded as holding no edge keeps its row and its note: 9 KB of the first test project's plan.
+
 ## 0.38.2 — 2026-12-09
 
 A section that repeats a sentence of a build's first write is read too. On 2026-12-09 the first test project built

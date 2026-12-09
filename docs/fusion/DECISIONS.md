@@ -6398,3 +6398,58 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   extractor is shown, the section read afterwards, an old passage the section read now holds too, and the docs. The
   other 2 pin what was already so: a file built before 0.26.0 keeps the baseline its old passages lay, and its first
   plan's whole baseline.
+
+## The build plan lists a built section by its number (2026-12-09)
+
+- **What it answers:** why the first test project's two builds of 2026-12-09 stopped on permission prompts. I found
+  it reviewing the build of «4.11 Decodificación restringida» («Ya está, revísalo»): its orchestrator had read the
+  plan with a PowerShell script. The user asked for this fix («Sí, prepárala»).
+  - Once the NeSy report joined the project, every `kg_build_plan` answer of the session was 59–62 KB (Claude Code:
+    «Output too large (59.2KB)» up to «(61.9KB)»), ten of them in the two builds. On 2026-12-08, with 213 sections,
+    the plan was 47–48 KB and was shown whole.
+  - Claude Code saves an answer past about 50 KB to a file. In the live check of 2026-12-03 (0.34.1, above), 45,695
+    characters were shown and 50,030 were saved.
+  - `/burgess:kg-build` declares no tool to read such a file, and says to stop and report when a step seems to need a
+    shell or a file. Instead, the orchestrator wrote a PowerShell script in its scratchpad and ran it on each saved
+    plan. Claude Code stopped three of those calls for the user's approval (`outsideReadsBlocked`): two in the NeSy
+    build and one in the build of «4.11». The others ran.
+  - In the plan of «4.11»'s build (58,206 characters), 52,793 were `files[].sections`. 203 of its 253 rows were
+    covered sections with nothing new to read, which no extractor and no line of the report needs.
+- **Decision:** a file's `sections` holds the sections the build acts on or accounts for: to extract (uncovered or
+  `changed`), recorded `edgeless`, or `skipped`.
+  - A covered section with nothing new is listed only by its number, in the file's `covered_sections`. A covered row
+    is never edgeless or skipped, so `changed` is the one thing that keeps a covered section a row.
+  - The counts, `waves`, `announce`, `long_sections` and the leads plan are unchanged.
+  - kg-build.md says so in three places: where it lists the plan's fields, where it says which sections to skip, and
+    in the progress probe. It also says to Read a plan saved to a file anyway, whole, never with a shell or a script.
+  - The tool's description, tools.md and ARCHITECTURE.md say so too.
+- **Rejected alternatives:**
+  - *Send the plan as minified JSON.* FastMCP serializes a tool's dict with `indent=2`, and a string answer would skip
+    that. It brings the copy's plan from 57,743 to 37,410 characters, still growing with the project. With this
+    change it would come to 16,167. It is a change to the tool surface of its own, so it is not done.
+  - *Keep a row per covered section, without its title and size.* `{"section": n, "covered": true}` is still about 70
+    characters at the server's indentation, 14 KB for the project's 203 rows. A number is about 12.
+  - *Tell the orchestrator to Read the saved file.* Kept as the fallback, not the fix: each probe would still put the
+    whole plan in its context, seven times in a build of six waves.
+  - *Raise `MAX_MCP_OUTPUT_TOKENS`.* It is a user setting, not the plugin's (as for 0.34.1).
+  - *Drop the notes of the edgeless rows.* They are 9 KB of the project's plan, and the report names the edgeless
+    sections and says why. Not needed now.
+- **Not done:**
+  - A project's first build lists every section, since every one is to extract. A first plan of about 300 sections
+    or more, at the field's title lengths, still passes 50 KB, and its orchestrator now Reads the saved file.
+  - The rows of edgeless sections keep their notes.
+- **Checked on field data:** a copy of the first test project and its data folder, as its next build finds them
+  (after «4.11» was built, 2026-12-09 ~20:00Z), no model.
+  - The copy holds 253 sections: 0 to extract, 204 covered with nothing new, 28 edgeless and 21 skipped.
+  - The plan as the server sends it is 57,739 characters on 0.38.2 and 25,019 on this branch, with the same counts.
+  - The figures include `source.path`, the copy's folder.
+- **Pinned in:** `tests/test_fix_compact_build_plan.py`, 8 tests.
+  - Against 0.38.2, 5 fail:
+    - the plan's rows and numbers;
+    - a changed section keeping its row, with the hook's line unchanged;
+    - a written section moving to its number between waves;
+    - `--again` listing every covered section;
+    - a made-up file of 400 built sections, 85,136 characters before and 5,782 now, under a quarter of the largest
+      answer Claude Code showed whole.
+  - The other 3 pin the texts.
+  - 13 tests in 7 files that read a covered section's row now read its number.

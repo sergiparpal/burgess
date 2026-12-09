@@ -237,26 +237,33 @@ def _seed(eng: KGEngine, span: str, source_file: str) -> None:
                                                     source_file=source_file)]), Node(id="b")], message="seed")
 
 
-def _covered(plan: dict) -> set:
-    return {(f["file"], s["title"]) for f in plan["files"] for s in f["sections"] if s["covered"]}
+def _covered(eng: KGEngine, plan: dict) -> set:
+    """(file, title) of every covered section. One with nothing new to read is no row since 0.38.3, only its
+    number in the file's `covered_sections`: its title comes from the file's own sections."""
+    texts = eng.source_set().texts
+    out = {(f["file"], s["title"]) for f in plan["files"] for s in f["sections"] if s["covered"]}
+    for f in plan["files"]:
+        titles = {s.index: s.title or "(whole file)" for s in plan_sections(texts[f["file"]])[1]}
+        out |= {(f["file"], titles[n]) for n in f["covered_sections"]}
+    return out
 
 
 def test_coverage_counts_a_span_toward_its_own_file_and_section(eng):
     _seed(eng, "Sin grupo de control.", "Fábricas de software.md")
     plan = eng.kg_build_plan("", "")
-    assert _covered(plan) == {("Fábricas de software.md", "Evidencia")}   # not Revisión's «Casos»
+    assert _covered(eng, plan) == {("Fábricas de software.md", "Evidencia")}   # not Revisión's «Casos»
     assert plan["sections_uncovered"] == plan["sections_total"] - 1
 
 
 def test_an_unattributed_span_still_covers_any_file(eng):
     _seed(eng, "Sin grupo de control.", "")
-    assert _covered(eng.kg_build_plan("", "")) == {("Fábricas de software.md", "Evidencia"),
-                                                   ("Revisión humana.md", "Casos")}
+    assert _covered(eng, eng.kg_build_plan("", "")) == {("Fábricas de software.md", "Evidencia"),
+                                                        ("Revisión humana.md", "Casos")}
 
 
 def test_a_span_from_the_heading_covers_its_section(eng):
     _seed(eng, "Qué aprender", "Fábricas de software.md")
-    assert _covered(eng.kg_build_plan("", "")) == {("Fábricas de software.md", "Qué aprender")}
+    assert _covered(eng, eng.kg_build_plan("", "")) == {("Fábricas de software.md", "Qué aprender")}
 
 
 def test_the_plan_carries_no_section_text(eng):

@@ -166,6 +166,12 @@ def _rows(plan: dict) -> "dict[str, dict]":
     return {s["title"]: s for f in plan["files"] if f["file"] == FILE for s in f["sections"]}
 
 
+def _covered(plan: dict) -> "list[str]":
+    """The covered sections with nothing new to read, which the plan lists by number only (0.38.3), by title."""
+    titles = {s.index: s.title for s in plan_sections(doc())[1]}
+    return [titles[n] for f in plan["files"] if f["file"] == FILE for n in f["covered_sections"]]
+
+
 def _piece(i: int) -> str:
     return f"{PARENT}{SUBSECTION_SEPARATOR}E{i}. Fuente {i}"
 
@@ -202,9 +208,10 @@ def test_the_plan_lists_the_pieces_and_kg_section_serves_them(eng):
 def test_coverage_and_edgeless_records_go_piece_by_piece(eng):
     assert eng.kg_section(FILE, 4)["ok"]                       # the extractor of card 3 reads it, then writes
     _write_claim(eng, 3)
-    rows = _rows(eng.kg_build_plan(""))
-    assert rows[_piece(3)]["covered"] is True
-    assert [t for t, r in rows.items() if r["covered"]] == [_piece(3)]
+    plan = eng.kg_build_plan("")
+    rows = _rows(plan)
+    assert _covered(plan) == [_piece(3)] and _piece(3) not in rows
+    assert not any(r["covered"] for r in rows.values())
     # a record needs a read of that very piece (0.14.1): reading card 3 does not stand behind card 4's
     refused = eng.kg_record_edgeless_section(FILE, 5, "Una ficha sin relación que escribir.")
     assert not refused["ok"] and "no kg_section call" in refused["error"]
@@ -233,8 +240,8 @@ def test_a_long_section_built_whole_before_comes_back_piece_by_piece(eng):
     _old_whole_read(eng)
     plan = eng.kg_build_plan("")
     rows = _rows(plan)
-    assert rows[_piece(3)]["covered"] is True and "changed" not in rows[_piece(3)]
-    others = [r for t, r in rows.items() if t.startswith(PARENT) and t != _piece(3)]
+    assert _covered(plan) == [_piece(3)] and _piece(3) not in rows
+    others = [r for t, r in rows.items() if t.startswith(PARENT)]
     assert len(others) == CARDS - 1 and not any(r["covered"] or "changed" in r or "edgeless" in r for r in others)
     assert plan["sections_uncovered"] == CARDS + 2 - 1 and plan["sections_changed"] == 0
     assert "baseline" not in plan                                 # the file has a record: no baseline laid
