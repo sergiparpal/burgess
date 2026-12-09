@@ -68,6 +68,12 @@ def _rows(plan: dict) -> "dict[str, dict]":
     return {s["title"]: s for f in plan["files"] for s in f["sections"]}
 
 
+def _covered(plan: dict) -> "list[str]":
+    """The covered sections with nothing new to read, which the plan lists by number only (0.38.3), by title."""
+    titles = {s.index: s.title for s in plan_sections(DOC)[1]}
+    return [titles[n] for f in plan["files"] for n in f["covered_sections"]]
+
+
 def _ledger(e: KGEngine) -> Path:
     return e.canon.root / READ_SECTIONS
 
@@ -168,7 +174,7 @@ def test_the_field_case_a_claim_added_to_a_built_section_is_extracted(eng, src):
     out = eng.kg_write({"nodes": NEW_NODES, "edges": [NEW_EDGE]})
     assert out["dispositions"]["ACCEPTED"] == 3
     plan = eng.kg_build_plan("", "")
-    assert "changed" not in _rows(plan)["Argumento"] and plan["sections_changed"] == 0
+    assert _covered(plan) == ["Argumento"] and "Argumento" not in _rows(plan) and plan["sections_changed"] == 0
     assert [ln["by"] for ln in _lines(eng)] == ["write", "write"]
 
 
@@ -376,7 +382,7 @@ def _flat(text: str) -> str:
 def test_the_build_extracts_the_changed_sections_and_says_so():
     flat = _flat(CMD)
     assert "**`--again` as the first word** (0.26.0)" in flat
-    assert "unless it has `changed`. A section with `changed` (0.26.0) was extracted before" in flat
+    assert "no text that no extraction read: skip it. A section with `changed` (0.26.0) was extracted before" in flat
     assert "`sections_changed` (0.26.0), the covered ones to extract again" in flat
     assert "When the plan has `baseline`, say in a sentence" in flat
     assert "When it has `spans_gone`, say how many claims quote a sentence the notes no longer hold." in flat

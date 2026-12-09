@@ -162,7 +162,8 @@ def test_the_same_words_in_another_file_are_another_passage(tmp_path):
     out = eng.kg_write({"edges": [{**_edge(ONE), "source_file": "b.md"}]})
     assert out["also_stated"] == [EID] and ev.also_passages(_stored(eng).notes) == [(ONE, "b.md")]
     plan = eng.kg_build_plan("", "")
-    assert [s["covered"] for f in plan["files"] for s in f["sections"]] == [True, True]
+    # each file's one section is covered, with nothing new to read: a number, not a row (0.38.3)
+    assert [(f["covered_sections"], f["sections"]) for f in plan["files"]] == [([1], []), ([1], [])]
 
 
 def test_at_most_eight_passages_are_kept_beside_the_first(tmp_path):
@@ -185,7 +186,8 @@ def test_the_build_plan_counts_the_kept_passages(doc):
     eng.kg_write({"nodes": NODES, "edges": [_edge(ONE)]})
     eng.kg_write({"edges": [_edge(TWO)]})
     plan = eng.kg_build_plan("", "")
-    assert [s["covered"] for s in plan["files"][0]["sections"]] == [True, True] and plan["sections_uncovered"] == 0
+    assert plan["files"][0]["covered_sections"] == [1, 2] and plan["files"][0]["sections"] == []
+    assert plan["sections_uncovered"] == 0
 
 
 # --------------------------------------------------------------------------- page furniture

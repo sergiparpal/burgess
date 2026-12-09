@@ -1045,7 +1045,8 @@ ledger.
   "source": {"path": "C:/docs/fuente", "exists": true, "files": ["Fábricas de software.md", "notas.md"]},
   "files": [
     {"file": "Fábricas de software.md", "heading_level": 2,
-     "sections": [{"section": 1, "title": "Resumen", "chars": 2778, "covered": false}]}
+     "sections": [{"section": 1, "title": "Resumen", "chars": 2778, "covered": false}],
+     "covered_sections": []}
   ],
   "sections_total": 16,
   "sections_uncovered": 15,
@@ -1073,6 +1074,14 @@ ledger.
   when the file's only `## ` heading is its title and two or more `### ` subsections carry the content
   (FALLO 4); a `note` says so. The text before a file's first heading is not a section; a file with no
   heading at that level is one section titled `(whole file)`. Headings inside fenced code never count.
+- `files[].covered_sections` (0.38.3) — the numbers of the file's covered sections with nothing new to read, which
+  have no row in `sections[]`: a row is a section to extract, `changed`, `edgeless` or `skipped`, so a row with
+  `covered: true` always has `changed`. The counts below take every section, listed or not. Through 0.38.2 each
+  section had a row. The first test project holds 253 sections, 203 of them covered with nothing new, and once a
+  report of 35 sections joined it (2026-12-09) its plan came to 58,206 characters. Claude Code saves an answer past
+  about 50 KB to a file; `/burgess:kg-build` declares no tool to read one, and its orchestrator read each plan of
+  the build with a PowerShell script it wrote, which Claude Code stopped three times in two builds for the user's
+  approval. On a copy of that project the next build's plan comes to 25,019 characters instead of 57,739.
 - **A long section (0.36.0, `sources.LONG_SECTION_CHARS`)** — a `## ` section of 20,000 characters or more whose
   body holds two or more `### ` subsections is planned at those subsections: one section, and one extractor, per
   subsection, titled «section › subsection», and the text before its first `### `, when it holds any, is a section

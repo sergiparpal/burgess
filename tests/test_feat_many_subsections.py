@@ -181,6 +181,12 @@ def _rows(plan: dict) -> "dict[str, dict]":
     return {s["title"]: s for f in plan["files"] if f["file"] == FILE for s in f["sections"]}
 
 
+def _covered(plan: dict) -> "list[str]":
+    """The covered sections with nothing new to read, which the plan lists by number only (0.38.3), by title."""
+    titles = {s.index: s.title for s in plan_sections(doc(6, 1_200))[1]}
+    return [titles[n] for f in plan["files"] if f["file"] == FILE for n in f["covered_sections"]]
+
+
 def test_the_plan_lists_the_section_and_its_note_names_both_rules(eng):
     plan = eng.kg_build_plan("")
     entry = next(f for f in plan["files"] if f["file"] == FILE)
@@ -214,8 +220,8 @@ def test_a_section_built_whole_before_comes_back_piece_by_piece(eng):
         f.write(line + "\n")
     plan = eng.kg_build_plan("")
     rows = _rows(plan)
-    assert rows[_piece(3)]["covered"] is True and "changed" not in rows[_piece(3)]
-    others = [r for t, r in rows.items() if t.startswith(PARENT) and t != _piece(3)]
+    assert _covered(plan) == [_piece(3)] and _piece(3) not in rows
+    others = [r for t, r in rows.items() if t.startswith(PARENT)]
     assert len(others) == 5 and not any(r["covered"] or "changed" in r or "edgeless" in r for r in others)
     assert plan["sections_uncovered"] == 7 and plan["sections_changed"] == 0
 

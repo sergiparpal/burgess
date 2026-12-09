@@ -3456,6 +3456,17 @@ class KGEngine:
         text and the pack's types are still the ones that extraction read. ``sections_uncovered`` counts the
         uncovered sections to extract, not edgeless, and ``sections_edgeless`` the others.
 
+        **A covered section with nothing new to read is listed by its number (0.38.3).** A file's ``sections`` holds
+        the sections the build acts on or accounts for: the ones to extract (uncovered, or ``changed``), the ones
+        recorded ``edgeless``, and the ones it leaves out (``skipped``). A covered section with no new text is no row
+        of it: the file's ``covered_sections`` lists its number, and the counts take it as before. Through 0.38.2
+        every section had a row. The first test project holds 253 sections, 203 of them covered with nothing new,
+        and once the NeSy report joined it (2026-12-09) its plan came to 58,206 characters. Claude Code saves an
+        answer past about 50 KB to a file, and `/kg-build` declares no tool to read one: its orchestrator read each
+        plan with a PowerShell script it wrote, against the command's text, and Claude Code stopped three of those
+        calls in two builds for the user's approval. On a copy of that project as its next build finds it, the plan comes
+        to 57,739 characters with a row per section and to 25,019 without the covered ones.
+
         **A long section is planned at its subsections (0.36.0).** A `##` section of ``LONG_SECTION_CHARS`` characters
         or more whose body holds two or more `###` subsections gives one row, and one extractor, per subsection, titled
         ``section › subsection``; the file's ``long_sections`` lists each such section with the section numbers its
@@ -3596,7 +3607,11 @@ class KGEngine:
             edgeless += sum(1 for r in rows if "edgeless" in r)
             left_out += sum(1 for r in rows if "skipped" in r)
             changed += sum(1 for r in rows if "changed" in r)
-            entry = {"file": name, "heading_level": level, "sections": rows}
+            # 0.38.3: a covered section with nothing new to read is no row, only a number (a covered row is never
+            # edgeless or skipped, so `changed` is the one thing that keeps it a row)
+            entry = {"file": name, "heading_level": level,
+                     "sections": [r for r in rows if not r["covered"] or "changed" in r],
+                     "covered_sections": [r["section"] for r in rows if r["covered"] and "changed" not in r]}
             if level == 3:
                 entry["note"] = "the sections are this file's ### subsections: its only ## heading is its title"
             elif len(secs) == 1 and not secs[0].title:
@@ -8654,7 +8669,8 @@ def _register(mcp, engine: KGEngine) -> None:
     @_tool_result
     def kg_build_plan(arguments: str = "", configured_wave_size: str | int | None = "", since: str = "") -> dict:
         """Plan a /burgess:kg-build: the configured source files to build, each file's sections (numbered, with
-        title, size and whether a span-present edge already covers them), and the wave size. Pass the
+        title, size and whether a span-present edge already covers them), and the wave size. A covered section
+        with nothing new to read is no row: its number is in the file's `covered_sections`. Pass the
         command's typed `$ARGUMENTS` VERBATIM as `arguments` — the engine splits it: an optional subset
         (a file, folder or glob inside the configured source_path) and an optional trailing wave size —
         and the `extract_wave_size` option as the command text carries it as `configured_wave_size`.

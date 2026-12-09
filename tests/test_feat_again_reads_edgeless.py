@@ -79,6 +79,12 @@ def _rows(plan: dict, name: str = FILE) -> "dict[str, dict]":
     return {s["title"]: s for f in plan["files"] if f["file"] == name for s in f["sections"]}
 
 
+def _covered(plan: dict) -> "list[str]":
+    """The covered sections with nothing new to read, which the plan lists by number only (0.38.3), by title."""
+    titles = {s.index: s.title for s in plan_sections(DOC)[1]}
+    return [titles[n] for f in plan["files"] if f["file"] == FILE for n in f["covered_sections"]]
+
+
 def _units(section: int, doc: str = DOC) -> int:
     return len(section_units(plan_sections(doc)[1][section - 1].text))
 
@@ -174,8 +180,8 @@ def test_an_edge_written_from_it_makes_it_covered(eng):
             "body": "Solo un equipo lo ha probado."}
     assert eng.kg_write({"nodes": [node], "edges": [attack]})["dispositions"]["ACCEPTED"] == 2
     plan = eng.kg_build_plan("", "")
-    matices = _rows(plan)["Matices"]
-    assert matices["covered"] is True and "edgeless" not in matices and "changed" not in matices
+    # covered, with nothing new to read: no row, only its number (0.38.3), as the built Argumento
+    assert _covered(plan) == ["Argumento", "Matices"] and "Matices" not in _rows(plan)
     assert plan["sections_edgeless"] == 1                                # the other file's glossary
     # A covered section under `--again` is read again as 0.26.0 reads one: no `was_edgeless`.
     assert _rows(eng.kg_build_plan(f"--again {FILE}", ""))["Matices"]["changed"] == {"again": True,
