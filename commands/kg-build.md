@@ -122,7 +122,8 @@ mode**, below.)
   - `covered_sections` (0.38.3) lists by number the covered sections with nothing new to read. They have no row
     in `sections[]`, so a row with `covered: true` always has `changed`. Through 0.38.2 each had a row, and the
     plan of a project of 253 sections, 203 of them such, grew past what Claude Code shows in an answer: it was
-    saved to a file, and the build stopped on permission prompts while a script read it.
+    saved to a file, and the build stopped on permission prompts while a script read it. `sections_covered`
+    counts them (0.38.4).
   - `heading_level` is 2 for `## ` sections. It is 3 when the file's only `## ` heading is its title and its
     `### ` subsections carry the content (FALLO 4).
   - A `## ` section of 20,000 characters or more whose body holds two or more `### ` subsections is planned at
@@ -137,9 +138,11 @@ mode**, below.)
   - A file with no heading at that level is one section holding the whole file.
   - The text before a file's first heading (usually a title and a byline) is not a section.
 - `wave_size`, and `wave_size_from`: `argument`, `option` or `default`.
-- `sections_total`; `sections_uncovered`, the uncovered sections to extract; `sections_changed` (0.26.0), the
-  covered ones to extract again; `sections_edgeless`, the ones recorded as holding no edge; `sections_skipped`
-  (0.23.1), the ones the plan leaves out; and `waves`, the number of waves the sections to extract need.
+- `sections_total`; `sections_covered` (0.38.4), the covered sections with nothing new to read, the ones the
+  files' `covered_sections` list; `sections_uncovered`, the uncovered sections to extract; `sections_changed`
+  (0.26.0), the covered ones to extract again; `sections_edgeless`, the ones recorded as holding no edge;
+  `sections_skipped` (0.23.1), the ones the plan leaves out; and `waves`, the number of waves the sections to
+  extract need. Every section is in one of those five counts, so they add up to `sections_total`.
 - `again: true` when the line began with `--again`.
 - `planned_at` (0.30.0), the time of this plan. Keep the first plan's as it came: every later `kg_build_plan` call
   of this build passes it as `since` (the progress probe, below), and only those calls list
@@ -381,7 +384,10 @@ Optionally spot-check structure with `mcp__plugin_burgess_burgess__query_graph(n
 
 ### 3. Report
 
-Summarize the build back to the user:
+Summarize the build back to the user. Every number you give is one the engine returned, or a sum of such
+numbers: the plan's `sections_*` counts and `waves`, the writes' `dispositions`, `kg_metrics()`. Never count the
+items of a list yourself. On 2026-12-10 an orchestrator added up the plan's eleven `covered_sections` lists by
+hand and told the user that 184 sections were already built, for 204 (0.38.4).
 
 - **What was built** — the files and sections from the plan, the wave size and where it came from, and any
   section still to extract at the end (with its extractor's reason).

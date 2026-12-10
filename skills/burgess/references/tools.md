@@ -1049,6 +1049,7 @@ ledger.
      "covered_sections": []}
   ],
   "sections_total": 16,
+  "sections_covered": 0,
   "sections_uncovered": 15,
   "sections_edgeless": 1,
   "sections_skipped": 0,
@@ -1076,7 +1077,8 @@ ledger.
   heading at that level is one section titled `(whole file)`. Headings inside fenced code never count.
 - `files[].covered_sections` (0.38.3) — the numbers of the file's covered sections with nothing new to read, which
   have no row in `sections[]`: a row is a section to extract, `changed`, `edgeless` or `skipped`, so a row with
-  `covered: true` always has `changed`. The counts below take every section, listed or not. Through 0.38.2 each
+  `covered: true` always has `changed`. The counts below take every section, listed or not, and `sections_covered`
+  (0.38.4) counts these. Through 0.38.2 each
   section had a row. The first test project holds 253 sections, 203 of them covered with nothing new, and once a
   report of 35 sections joined it (2026-12-09) its plan came to 58,206 characters. Claude Code saves an answer past
   about 50 KB to a file; `/burgess:kg-build` declares no tool to read one, and its orchestrator read each plan of
@@ -1110,6 +1112,11 @@ ledger.
 - `sections_uncovered` counts the uncovered sections to extract, neither edgeless nor skipped, and
   `sections_changed` (0.26.0) the covered ones marked `changed`. `waves` is theirs together (÷ `wave_size`, rounded
   up): the work left, the resume signal. `sections_edgeless` counts the edgeless ones.
+- `sections_covered` (0.38.4) counts the covered sections with nothing new to read, the numbers the files'
+  `covered_sections` list. Every section is in one count, so `sections_covered`, `sections_uncovered`,
+  `sections_changed`, `sections_edgeless` and `sections_skipped` add up to `sections_total`. Through 0.38.3 no
+  count took those sections: on 2026-12-10 the orchestrator of a build with nothing to extract added up the first
+  test project's eleven lists by hand and told the user that 184 sections were built, for 204.
 - **The read-section ledger** (0.26.0, `<project>/.kg-read-sections.jsonl`, engine state, never canon). One line
   per section read: `{file, section, title, text_sha256, units: [16-hex digests], at, by}`.
   - `by: "write"`: the extraction's `kg_write` quoted a section `kg_section` served it, by the passages the write

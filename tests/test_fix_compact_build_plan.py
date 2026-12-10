@@ -175,12 +175,12 @@ def test_the_command_reads_the_numbers_and_never_reads_a_saved_plan_with_a_shell
 
 def test_the_tool_and_the_references_say_it():
     assert ("A covered section with nothing new to read is no row: its number is in the file's "
-            "`covered_sections`.") in _flat(SERVER)
+            "`covered_sections`") in _flat(SERVER)
     assert "**A covered section with nothing new to read is listed by its number (0.38.3).**" in SERVER
     tools = _flat(TOOLS)
     assert ("`files[].covered_sections` (0.38.3) — the numbers of the file's covered sections with nothing new to "
             "read") in tools
-    assert "since 0.38.3 a covered section with nothing new to read only by its number (`covered_sections`)" in _flat(ARCH)
+    assert "since 0.38.3 a covered section with nothing new to read only by its number (`covered_sections`" in _flat(ARCH)
 
 
 def test_the_plan_example_in_the_reference_parses():
