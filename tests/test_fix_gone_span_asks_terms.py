@@ -348,6 +348,8 @@ def test_the_contract_the_command_and_the_references_say_so():
     assert "`kg_ground` refuses `obsolete` with `terms-not-asked` until it has (0.28.3, " in architecture
     assert "the paragraphs of the claim's file written or rewritten since it was last judged (`new_text`" in architecture
     server = _read("scripts", "kg_engine", "server.py")
-    assert "Before `obsolete`, ask kg_ground_item once with your own `terms` (0.28.3)" in server
-    assert "When none of these states it, ask once with `terms` before you mark it obsolete" in server
-    assert "so `span_gone` also holds `new_text` (0.28.3)" in server
+    # 0.38.5: the tool descriptions name the refusal and the view; the grounder's contract holds the rule
+    flat = " ".join(server.split())
+    assert "`obsolete` is refused until you asked kg_ground_item once with your own `terms` (`terms-not-asked`)" in flat
+    assert ("`span_gone`, for a claim whose passage left its file (the sections of that file now, `elsewhere`, "
+            "`also_present`, `new_text`)") in flat

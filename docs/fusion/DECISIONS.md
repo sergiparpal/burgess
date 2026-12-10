@@ -6497,3 +6497,84 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - The command, the references and the reference's example.
   - Two pins of `tests/test_fix_compact_build_plan.py` now end before the words this release adds to the
     sentences they quote.
+
+## A passage several sections repeat is placed by its claim's nodes (2026-12-10)
+
+- **What it answers:** the first test project's third ground of 2026-12-10, on 0.38.4. I found it reviewing that run
+  («Ya está, revísalo»), and the user asked for this fix («Sí, prepárala»).
+  - The adversarial grounder had written a counter-edge against DeepProbLog,
+    `deepproblog attacked_by deepproblog-sin-linea-base-simbolica`, on «No hay línea base simbólica».
+  - Three sheets of the NeSy report close with that line: Semantic loss (4.1.1), DeepProbLog (4.2.1) and Neural
+    Theorem Provers (4.3.3), in build sections 6, 7 and 8.
+  - `kg_ground_item` placed a span in the first section that holds it. The next ground's grounder would have judged
+    the claim on semantic loss's sheet, and its `known_nodes` would have listed that sheet's nodes.
+  - Since 0.38.0 the extractor writes a fact sheet's limits against its concept, and a sheet's template lines are
+    such limits. The case will come back with every report written as sheets.
+  - A second case was already in the graph, found while checking this fix. On 2026-12-09 a grounder judged a limit
+    of PDDL planning with language models, «depende de un solo modelo», and was shown LINC's sheet (4.10.1). That
+    sheet reads «la mejora no depende de un solo modelo». The grounder asked for passages with its own words and
+    found the PDDL sheet (4.14.3). Its grounding was held for a second grounder, who confirmed it. Both steps were
+    spent on finding the section the engine could have shown first.
+- **Decision:** one rule places a passage that several sections of its file hold word for word, wherever the engine
+  locates a claim by its span (`groundplan.naming_index`).
+  - The rule takes the section whose excerpt around the passage holds the most words of the claim's two nodes. Those
+    words are the nodes' ids and labels, read as `known_nodes` reads a name (`buildplan.names_found`: singular or
+    plural, accents ignored).
+  - Then it takes the section whose whole text holds the most of those words, then the first, as through 0.38.4.
+  - `kg_ground_item`'s `context` is that section. `context.also_in` lists the others, at most `ALSO_IN_SECTIONS`
+    (3), each with its excerpt, so a grounder sees that the line repeats and where.
+  - The same rule also places:
+    - `known_nodes`;
+    - a lead, by the lead's own ends;
+    - a proposal's `shared_context`;
+    - the passages of `grounded_on`, `span_gone.also_present`, `passage` and `confirm`;
+    - the section whose new text flags a rejected or failed claim (`Projector._span_file_bears`, whose docstring
+      already said it watched the section `kg_ground_item` shows).
+  - The grounder's contract gets **A passage several sections repeat**, and `/burgess:kg-ground`'s brief gets a
+    sentence. The contract's example line is made up (0.18.1).
+- **Rejected alternatives:**
+  - *Show every section that holds the span, none first.* That leaves the grounder to choose, and a claim could
+    still be judged on the wrong sheet. The engine has the nodes' names to choose by, and `also_in` keeps the other
+    sections in view.
+  - *Remember the section an extractor read a claim from.* No record ties a claim to the read it came from: the
+    read ledger records sections, and the canon records a file and a span. The field's counter-edge was written by
+    an adversarial grounder, which reads the file itself.
+  - *Count the nodes' words in the whole section first.* A long section can name a concept far from the line. The
+    words around the line say which sheet it closes, and the whole section only breaks ties.
+- **Also in this release:** the trim of `kg_ground`'s and `kg_ground_item`'s tool descriptions.
+  - Claude Code cuts an MCP tool's description at 4,096 characters. I found the cut on 2026-12-07 in the MCP log
+    (`Tool "kg_ground" description truncated from 8103 to 4096 chars`, and 5,932 for `kg_ground_item`). It was
+    already in every session's log since about 2026-11-26, when a Claude Code update brought the limit.
+  - I checked the same day and found no practical effect. Only the two grounders hold these tools, and their
+    contracts state every rule the cut hid, in more detail. The user decided the trim would ride the first release
+    that touches either tool, not a release of its own («Sí, déjalo»).
+  - Both descriptions now list what the engine checks and returns, and point to the grounder's contract for each
+    case's rule. They are 3,374 and 2,977 characters long.
+  - Every refusal code a grounder may meet is still named, so a refusal reads as the rule it is.
+  - `tests/test_fix_tool_descriptions_fit.py` keeps all 48 descriptions under 4,096. The longest is
+    `kg_ground_plan`'s, at 3,434.
+- **Not changed:**
+  - `kg_ground_plan`'s queue order, by the first section that holds a span.
+  - A build's coverage, where every section that holds a span counts as covered.
+  - The read records.
+  - A span that one section holds.
+  - The adversarial grounder's contract.
+- **Checked on field data:** a copy of the first test project, taken on 2026-12-10 at 11:53Z, with no model.
+  - 8 of its 757 spans lie in more than one section: 7 grounded claims and the unverified counter-edge.
+  - 2 of the 8 are now placed in a later section.
+  - The counter-edge is placed in DeepProbLog's sheet (section 7, «4.2 Programación lógica probabilística
+    neuronal»), with sections 6 and 8 in `also_in`. Its `known_nodes` open with
+    `inferencia-exacta-exponencial-deepproblog`.
+  - The PDDL limit is placed in section 19, «4.14», rather than 15, «4.10».
+  - The counter-edge's `kg_ground_item` answer is 9,458 characters, with two excerpts in `also_in` of 2,109 and
+    1,973.
+- **Pinned in:** `tests/test_fix_repeated_span_section.py`, 13 tests. 12 of them fail against 0.38.4, and the one
+  that passes pins that a span one section holds gets no `also_in`. The tests cover:
+  - the view, the first sheet and a claim that names no sheet;
+  - the cap, `known_nodes`, and a held passage;
+  - the leads plan and `kg_section(leads=true)`;
+  - the projector's flag, both ways;
+  - the rule's order, `claim_names` and `names_found`.
+  - Also pinned: `tests/test_fix_tool_descriptions_fit.py`, 3 tests. Two pins of
+    `tests/test_feat_rejected_new_passage.py` and `tests/test_fix_gone_span_asks_terms.py` that quoted the old
+    descriptions now quote the new ones.

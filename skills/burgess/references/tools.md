@@ -1516,6 +1516,16 @@ under another, the relation already grounded, and the lead stayed pending, since
   It is the paragraph and its neighbours, at most 3000 characters, and for a long table the rows around the
   span under the table's header and rule rows, with a `…` line where rows were skipped (0.8.0: before, a row
   reached the grounder without the header that names its columns).
+  **A span several sections repeat (0.38.5, `groundplan.naming_index`).** A span that several sections of its
+  file hold word for word, such as a line every fact sheet of a report closes with, is shown in the section whose
+  excerpt around it holds the most words of the edge's two nodes (their ids and labels, read as `known_nodes`
+  reads a name: `buildplan.names_found`), then the one whose whole text does, then the first. `context.also_in`
+  then lists the others in source order, at most `KGEngine.ALSO_IN_SECTIONS` (3), each `{section, title,
+  excerpt}`; it is absent when one section holds the span. The same choice places a passage wherever the engine
+  locates a claim by its span: `known_nodes`, the leads plan and `kg_section(leads=true)` (by the lead's own
+  ends), a proposal's `shared_context`, the context of `grounded_on`, `span_gone.also_present`, `passage` and
+  `confirm`, and the section whose new text flags a rejected or failed claim for re-examination
+  (`Projector._span_file_bears`). Through 0.38.4 every one of them took the first section that held the span.
 - `shared_context` — for an edge with no span, a proposal, in place of `context` (0.18.0); `null` for an edge
   with a span. It holds the source sections where both ends are discussed. An end is discussed where the span
   of one of its live edges lies (its named file, else the first configured file that holds it), and a node

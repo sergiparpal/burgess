@@ -343,6 +343,20 @@ def _forms(word: str) -> "set[str]":
     return forms
 
 
+def names_found(text: str, names: "Iterable[str]") -> int:
+    """How many distinct words of `names` (node ids and labels, read as `related_nodes` reads a name: `_name_words`,
+    an id's hyphens as spaces) `text` holds, singular or plural, accents ignored (0.38.5). The engine compares by it
+    the sections that repeat one passage word for word, to place a claim in the one that names its nodes
+    (`KGEngine._naming_section`)."""
+    wanted = {w for name in names if name for w in _name_words(name.replace("-", " "))}
+    if not wanted:
+        return 0
+    present: "set[str]" = set()
+    for w in _name_words(text):
+        present |= _forms(w)
+    return sum(1 for w in wanted if _forms(w) & present)
+
+
 def related_nodes(text: str, nodes: "Iterable", *, degree: "Mapping[str, int] | None" = None,
                   limit: int = KNOWN_NODES_LIMIT) -> "tuple[list, int]":
     """``(nodes, total)``: the nodes whose NAME `text` mentions, most specifically named first, at most

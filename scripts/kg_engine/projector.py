@@ -30,7 +30,7 @@ from .buildplan import (_STOPWORDS, _WORD, _fold, _forms, read_after, read_units
 from .canon import GROUND_AUDIT, READ_SECTIONS, Canon, _git
 from .graphio import node_link_data
 from .groundaudit import AuditIndex, audit_key, read_audit_index
-from .groundplan import node_terms, rank_units, text_forms, text_units
+from .groundplan import claim_names, naming_index, node_terms, rank_units, text_forms, text_units
 from .harness import idf_seeds, node_specificity
 from .harness import specificity as _specificity_gate
 from .model import (Edge, EpistemicState, FAILURE_STATE_VALUES, NON_LIVE_STATE_VALUES, Node, Provenance,
@@ -1391,7 +1391,9 @@ class Projector:
         (0.37.2), ``rows`` being that file's new units (`_new_source_units`). It does when
         - its span is no longer in the file: the text its verdict judged is gone;
         - a new unit lies in the section that holds its span, the context its verdict read and the one its
-          grounder is shown again (`kg_ground_item`'s ``context``, the section `KGEngine._span_context` finds);
+          grounder is shown again (`kg_ground_item`'s ``context``, the section `KGEngine._span_context` finds:
+          of several that repeat the span word for word, the one that names the claim's nodes, 0.38.5,
+          `groundplan.naming_index`; through 0.38.4 the first, here and there);
         - or a new unit anywhere in the file shares `BEARING_WORDS` of the words of what it claims
           (`_claim_words`, the source-set rule's bar): text that may state it, which its grounder is shown as
           ``since_rejection`` (0.33.0).
@@ -1415,7 +1417,9 @@ class Projector:
         nspan = normalize_text(e.span or "")
         if not nspan.strip() or nspan not in c["whole"]:
             return True
-        where = next(((a, b) for a, b, norm in c["sections"] if nspan in norm), None)
+        holding = [(a, b) for a, b, norm in c["sections"] if nspan in norm]
+        names = claim_names((e.source, e.target), by_id)   # of several, the section its grounder is shown (0.38.5)
+        where = holding[naming_index([text[a:b] for a, b in holding], e.span, names)] if holding else None
         if where is None:
             # before the first section (a title, a byline), else across sections: that stretch is its context
             where = (0, c["first"]) if nspan in normalize_text(text[:c["first"]]) else (0, len(text))
