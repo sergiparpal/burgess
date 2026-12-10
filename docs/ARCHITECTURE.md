@@ -544,8 +544,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   + the engine-resolved `source`), `kg_build_plan` (the `/burgess:kg-build` plan:
   files, sections at each file's heading level, a long `##` section at its `###` subsections (0.36.0), and one
   with many of them (0.37.0), both listed in `long_sections`, per-section coverage (since 0.38.3 a covered section
-  with nothing new to read only by its number (`covered_sections`), so a plan stays short once a project is
-  built), the sections an extraction
+  with nothing new to read only by its number (`covered_sections`, counted in `sections_covered` since 0.38.4), so
+  a plan stays short once a project is built), the sections an extraction
   recorded as holding no edge while their text and the pack's types are unchanged, the sections it leaves
   out (0.23.1: a reference list, since 0.37.4 also a source register or a list of discarded sources, under an
   appendix's label too; a publisher's back matter; an empty section; `--all` plans them), the

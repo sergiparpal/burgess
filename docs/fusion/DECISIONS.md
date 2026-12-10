@@ -6453,3 +6453,47 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
       answer Claude Code showed whole.
   - The other 3 pin the texts.
   - 13 tests in 7 files that read a covered section's row now read its number.
+
+## The build plan counts the sections it lists by number (2026-12-10)
+
+- **What it answers:** a wrong number in the first test project's build report of 2026-12-10, the first build on
+  0.38.3. I found it reviewing the field run («Ya está, revísalo»), and the user asked for this fix («Sí,
+  prepárala») rather than letting it ride the next release that touches the plan.
+  - The build had nothing to extract. Its plan came back whole (24,983 characters), with no file saved and no
+    PowerShell call, so 0.38.3 did what it was for.
+  - Its report told the user «184 secciones ya extraídas, sin texto nuevo desde que se leyeron». The plan's eleven
+    `covered_sections`
+    lists hold 204 (13 + 19 + 12 + 26 + 25 + 7 + 32 + 9 + 1 + 8 + 52): 253 sections, 204 covered, 28 edgeless
+    and 21 skipped.
+  - Since 0.38.3 those sections are listed only by number, and no count took them. The command never asked for the
+    figure: the orchestrator gave it in plain words and added the lists up by hand.
+- **Decision:** `kg_build_plan` gives `sections_covered`, the total length of the files' `covered_sections`.
+  - The five counts split the sections: `sections_covered`, `sections_uncovered`, `sections_changed`,
+    `sections_edgeless` and `sections_skipped` add up to `sections_total`. A covered row is never edgeless or
+    skipped, and a row carries at most one of `edgeless`, `skipped` and `changed`.
+  - kg-build.md names the new count among the plan's, and says the five add up.
+  - The report's opening says that every number given is one the engine returned, or a sum of such numbers (the
+    plan's counts and `waves`, the writes' `dispositions`, `kg_metrics()`), and never a count of a list's items.
+  - The tool's description, tools.md and ARCHITECTURE.md say so too.
+- **Rejected alternatives:**
+  - *The command line alone* («never count a list»). The report would then reach the number of built sections by
+    taking four counts from the total, arithmetic it can get wrong too, for a figure the user reads.
+  - *A count in each file entry.* The report would add up eleven numbers instead of eleven lists.
+  - *Drop the figure from the report.* The command never asked for it, but the user reads what a build has
+    already done, and a right number serves better than none.
+- **Not done:** the report's other numbers already come from tool results (the dispositions and `kg_metrics()`),
+  and none of them was wrong in this build. `/burgess:kg-ground`'s report is not touched. In the ground run
+  reviewed the same day, its list of attacked hubs and the nodes its counter-edges sit on did not match: two
+  counter-edges against the hub `atajos-de-razonamiento` sit on its neighbours `bears` and
+  `supervision-de-conceptos`, which the attack brief allows (it attacks a hub's incident claims), and which the
+  engine counts by the hub its notes name (`groundplan.attacked_hub`).
+- **Checked on field data:** a copy of the first test project as its build of 2026-12-10 found it, no model:
+  `sections_covered` is 204, and 204 + 0 uncovered + 0 changed + 28 edgeless + 21 skipped = 253. The plan comes to
+  25,045 characters, 26 more than on 0.38.3.
+- **Pinned in:** `tests/test_fix_plan_covered_count.py`, 9 tests, all of which fail against 0.38.3 (`KeyError` on
+  the count, or a missing text).
+  - The count, the five counts adding up, a changed section, a write between waves, `--again` and two files.
+  - The tool's answer through the MCP server, with its description under 4,096 characters.
+  - The command, the references and the reference's example.
+  - Two pins of `tests/test_fix_compact_build_plan.py` now end before the words this release adds to the
+    sentences they quote.

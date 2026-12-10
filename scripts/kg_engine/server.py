@@ -3465,7 +3465,11 @@ class KGEngine:
         answer past about 50 KB to a file, and `/kg-build` declares no tool to read one: its orchestrator read each
         plan with a PowerShell script it wrote, against the command's text, and Claude Code stopped three of those
         calls in two builds for the user's approval. On a copy of that project as its next build finds it, the plan comes
-        to 57,739 characters with a row per section and to 25,019 without the covered ones.
+        to 57,739 characters with a row per section and to 25,019 without the covered ones. ``sections_covered``
+        (0.38.4) counts them, so that every section is in one count: ``sections_total`` is the sum of
+        ``sections_covered``, ``sections_uncovered``, ``sections_changed``, ``sections_edgeless`` and
+        ``sections_skipped``. On 2026-12-10 the orchestrator of that project's next build, which had nothing to
+        extract, added up the eleven lists by hand and told the user that 184 sections were built, for 204.
 
         **A long section is planned at its subsections (0.36.0).** A `##` section of ``LONG_SECTION_CHARS`` characters
         or more whose body holds two or more `###` subsections gives one row, and one extractor, per subsection, titled
@@ -3627,6 +3631,9 @@ class KGEngine:
                                  "«section › subsection»")
             files.append(entry)
         plan = {**out, "ok": True, "files": files, "sections_total": total,
+                # 0.38.4: the covered sections with nothing new to read, which the files' `covered_sections` list by
+                # number: counted here, so that no report adds those lists up by hand
+                "sections_covered": sum(len(f["covered_sections"]) for f in files),
                 "sections_uncovered": uncovered, "sections_edgeless": edgeless,
                 # left out by `buildplan.skip_reason` (0.23.1); `--all` as the first word plans them too
                 "sections_skipped": left_out,
@@ -8670,7 +8677,8 @@ def _register(mcp, engine: KGEngine) -> None:
     def kg_build_plan(arguments: str = "", configured_wave_size: str | int | None = "", since: str = "") -> dict:
         """Plan a /burgess:kg-build: the configured source files to build, each file's sections (numbered, with
         title, size and whether a span-present edge already covers them), and the wave size. A covered section
-        with nothing new to read is no row: its number is in the file's `covered_sections`. Pass the
+        with nothing new to read is no row: its number is in the file's `covered_sections`, and
+        `sections_covered` counts them. Pass the
         command's typed `$ARGUMENTS` VERBATIM as `arguments` — the engine splits it: an optional subset
         (a file, folder or glob inside the configured source_path) and an optional trailing wave size —
         and the `extract_wave_size` option as the command text carries it as `configured_wave_size`.

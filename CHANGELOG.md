@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.38.4 — 2026-12-10
+
+The build plan counts the built sections it lists by number. Since 0.38.3 a covered section with nothing new to
+read is listed only by its number, in its file's `covered_sections`, and no count took those sections. On
+2026-12-10 the first test project's build had nothing to extract. Its plan came back whole, with no file and no
+shell, but the build's report told the user that 184 sections were already built: its orchestrator had added up
+the eleven files' lists by hand, and they hold 204.
+
+### Fixed
+
+- **The plan counts the sections it lists by number.**
+  - `kg_build_plan` gives `sections_covered`: the covered sections with nothing new to read, the ones the files'
+    `covered_sections` list.
+  - Every section is in one of five counts (covered, uncovered, changed, edgeless and skipped), and they add up to
+    `sections_total`.
+  - `/burgess:kg-build`'s report gives only numbers the engine returned, or sums of them, and never counts the
+    items of a list itself.
+- **Checked** on the field and on a copy of it:
+  - On 0.38.3, the first test project's build of 2026-12-10 got its plan whole (24,983 characters), with no file
+    saved and no PowerShell call. The wrong number came from the report alone.
+  - On a copy of that project, `sections_covered` is 204 of its 253 sections, with 28 edgeless and 21 skipped. The
+    plan grows by 26 characters, to 25,045.
+
+### Not changed
+
+- The plan's rows and lists, its other counts, the waves and the line the hook shows are as in 0.38.3.
+- The leads plan (`--leads`) has no section counts, and gets none.
+
 ## 0.38.3 — 2026-12-09
 
 The build plan lists a built section by its number only. On 2026-12-09 the first test project's plan grew past what
