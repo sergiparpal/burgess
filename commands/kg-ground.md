@@ -269,7 +269,10 @@ of the source (for an edge with no span, a proposal: shared_context, the source 
 are discussed, and, for a proposal from /burgess:kg-perturb, passage, the span a second reading of the source
 wrote it from, with its excerpt; for a node: source_context, the source sections that share the most of its
 words, with excerpts; for an item a registered source was found for: search_context, that source's sections
-ranked by the words the scout searched for it with). Do not read files. When the item and a source are in
+ranked by the words the scout searched for it with). A context with also_in holds a span that several
+sections repeat word for word, such as a line every sheet of a report closes with: it comes in the section
+that names the edge's two nodes, also_in lists the others, and you judge the claim on the section about its
+own nodes. Do not read files. When the item and a source are in
 different languages and nothing in the excerpts bears on it, you may ask kg_ground_item once more with
 terms, at most 8 words in the source's language naming what the item claims (your contract says how). Any
 support you find after that is held for a second grounder, and kg_ground answers needs_confirmation: report

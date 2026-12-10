@@ -238,6 +238,19 @@ writes as given: its extractor reuses the node, the relation may already hold a 
 (`collapses-into-known-verdict`), and the lead stays pending (`_pending_leads`), as two grounders' lead did in the
 field on 2026-12-04.
 
+**A passage several sections repeat (0.38.5).** A report of fact sheets can close every sheet with the same line,
+and since 0.38.0 such a line is a whole limit, written against the concept of the sheet it closes: only the sheet
+around it says which. Wherever the engine locates a claim by its span, a span that several sections of its file hold
+word for word is placed in the one that names the claim's two nodes (`groundplan.naming_index`: the most words of
+their ids and labels in the excerpt around the span, read as `known_nodes` reads a name, then in the whole section,
+then the first). That is the section `kg_ground_item` shows (`context`, with the others in `context.also_in`), the
+one `known_nodes` lists from, the one `--leads` gives a lead's extractor (placed by the lead's own ends), the one a
+proposal's `shared_context` counts, and the one whose new text flags a rejected or failed claim
+(`Projector._span_file_bears`). Through 0.38.4 every one of them took the first section that held the span, and in
+the field on 2026-12-10 a grounder was shown one sheet's line for an attack on another sheet's concept.
+`kg_ground_plan` still orders its queue by the first section that holds a span, and a build still counts every
+section that holds one as covered.
+
 **External sources (0.21.0, `evidence.py`).** Through 0.20.2 every verdict was judged against the configured
 sources, the user's own notes, so `grounded` meant "my notes say it", and the only outside support was a
 `support_note` the engine could not check. `kg_source_add` registers an outside text: the engine fetches the

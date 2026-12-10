@@ -6279,7 +6279,9 @@ class KGEngine:
         span still verifies against its file now (the engine's own check, so a stale span shows as false),
         its two endpoint nodes, and `context`, the excerpt of the source section that holds the span
         (``groundplan.span_excerpt``: the paragraph and its neighbours, at most 3000 characters; rows cut out
-        of a long table keep the table's header rows, 0.8.0). An edge with no span, a proposal, has no
+        of a long table keep the table's header rows, 0.8.0). A span that several sections of its file repeat
+        word for word is shown in the one that names the edge's two nodes, and `context.also_in` lists the
+        others (0.38.5, `_span_context`). An edge with no span, a proposal, has no
         `context` and gets `shared_context` instead (0.18.0, ``_shared_context``): the source sections where
         both its ends are discussed, with excerpts, and the sections where each end is. A proposal whose notes
         open with a passage (0.19.0: an ensemble edge a second construction read from the source, recorded by
@@ -6335,9 +6337,10 @@ class KGEngine:
             return {"ok": False, "error": "edge not found", "target_id": target_id}
         e = next(x for x in owner.edges if x.id == target_id)
         has_span = bool(e.span and e.span.strip())
-        context = self._span_context(e.span, e.source_file, scrub) if has_span else None
+        names = self._claim_names(e, nodes)   # where a passage that several sections repeat is shown (0.38.5)
+        context = self._span_context(e.span, e.source_file, scrub, names) if has_span else None
         shared = None if has_span else self._shared_context(e, nodes, scrub)
-        passage = None if has_span else self._passage_view(e, scrub)
+        passage = None if has_span else self._passage_view(e, scrub, names)
         # Where usable support could be (0.22.0): an edge whose own support lies in a source the policy does
         # not accept, or a proposal none of whose shared sections is usable, also gets the usable sections that
         # share the most of its words, so a grounder can verify it on another passage without reading a file.
@@ -6399,7 +6402,8 @@ class KGEngine:
         writes the lead). Empty when the span lies in no section now. Through 0.35.1 a grounder saw only the edge's
         two nodes, and in the field (2026-12-04) two grounders gave a lead to a new id for a concept the graph held
         under another, with the relation already grounded: the lead stayed pending, since no build could write it."""
-        found = self._span_section(edge.span, edge.source_file, vs.texts, {}) if edge.span else None
+        names = self._claim_names(edge, self._canon_baseline())   # the section its context shows (0.38.5)
+        found = self._span_section(edge.span, edge.source_file, vs.texts, {}, names) if edge.span else None
         if found is None:
             return {"known_nodes": [], "known_nodes_more": 0}
         return self._known_nodes(found[1].text)
@@ -6421,7 +6425,7 @@ class KGEngine:
         from .groundplan import grounding_spans
         spans = []
         for span, fname in grounding_spans(node.body):
-            ctx = self._span_context(span, fname, scrub)
+            ctx = self._span_context(span, fname, scrub, [node.id, node.label])
             spans.append({"span": scrub(span), "source_file": fname or None, "context": ctx})
         citations = [scrub(p.strip()[len(CITATION_MARK):]) for p in (node.body or "").split("\n\n")
                      if p.strip().startswith(CITATION_MARK)]
@@ -6495,7 +6499,9 @@ class KGEngine:
         if against is not None:
             out["against_context"] = against
         if hold is not None:
-            out["confirm"] = self._confirm_view(hold, scrub, gone=bool(gone))
+            names = (self._claim_names(item, self._canon_baseline()) if kind == "edge"
+                     else [item.id, item.label])   # the section its passage is shown in (0.38.5)
+            out["confirm"] = self._confirm_view(hold, scrub, gone=bool(gone), names=names)
         return out
 
     def _search_context(self, kind: str, item_id: str, scrub, against: bool = False) -> "dict | None":
@@ -6613,7 +6619,7 @@ class KGEngine:
             return 0, {}
         return size, last
 
-    def _confirm_view(self, hold: dict, scrub, gone: bool = False) -> dict:
+    def _confirm_view(self, hold: dict, scrub, gone: bool = False, names: "list[str] | None" = None) -> dict:
         """What a second grounder judges a held verdict by: the passage the first one cited, the section around it,
         the words its search used, and the rule. A held refutation (0.25.0) shows the counter-edge instead. For a
         claim whose passage left its file (`gone`, 0.28.3) the held verdict is a move, and the rule says to decline
@@ -6624,7 +6630,7 @@ class KGEngine:
         rejected claim's file (0.33.0, `move`), on request or not, shows that passage and the span it would move
         from (`was_span`)."""
         span = str(hold.get("span") or "")
-        context = self._span_context(span, str(hold.get("support_file") or ""), scrub) if span else None
+        context = self._span_context(span, str(hold.get("support_file") or ""), scrub, names) if span else None
         if hold.get("move"):
             rule = ("this claim was rejected on its span (was_span), and another grounder would ground it on this "
                     "passage of its file instead: the claim's span moves there if you agree. Judge it yourself, by "
@@ -6955,7 +6961,9 @@ class KGEngine:
         ctx = self._file_context(terms, own, scrub, vs)
         new_text, new_total = self._new_text_view(edge, own, terms, scrub, vs)
         content = set(vs.content_names)
-        also = [{"span": scrub(span), "source_file": fname or None, "context": self._span_context(span, fname, scrub)}
+        names = self._claim_names(edge, nodes)
+        also = [{"span": scrub(span), "source_file": fname or None,
+                 "context": self._span_context(span, fname, scrub, names)}
                 for span, fname in also_passages(edge.notes) if vs.verifies(span, fname)]
         return {"span": scrub(edge.span), "source_file": own, **ctx,
                 "new_text": new_text, "new_text_total": new_total,
@@ -7000,26 +7008,48 @@ class KGEngine:
                          "span with a sentence next to it, which is judged as before. If no passage here states it, "
                          "judge it on its span as before")}
 
-    def _span_context(self, span: str, source_file: str, scrub) -> "dict | None":
+    def _span_context(self, span: str, source_file: str, scrub, names: "list[str] | None" = None) -> "dict | None":
         """The excerpt of the source section that holds ``span`` (``groundplan.span_excerpt``), in
         ``source_file`` when that is a configured file, else in the first configured file that holds it:
         ``{source_file, section, title, excerpt}``, or None when no section does. What kg_ground_item shows
-        around an edge's span, and around a proposal's passage (0.19.0)."""
+        around an edge's span, and around a proposal's passage (0.19.0).
+
+        A passage that several sections of the file repeat word for word (0.38.5) is shown in the one that names
+        ``names`` best, the ids and labels of the claim's nodes (`_naming_section`), and ``also_in`` gives the
+        others, at most `ALSO_IN_SECTIONS`, each with its excerpt. Through 0.38.4 it was shown in the first, and
+        a sheet's template line, which every fact sheet of a report may hold, reached its grounder under the
+        first sheet that has it: in the field ground of 2026-12-10 an attack on DeepProbLog cited the NeSy
+        report's «No hay línea base simbólica», which three of its sheets state, and kg_ground_item showed it
+        under semantic loss's."""
         from .groundplan import span_excerpt
 
+        nspan = normalize_text(span)
+        if not nspan:
+            return None
         vs = self.verify_set()   # a span may lie in a registered external copy (0.21.0)
         texts = vs.texts
         name = SourceSet._key(source_file) if source_file else ""
         for fname in ([name] if name in texts else list(texts)):
+            found = []
             for s in plan_sections(texts[fname])[1]:
-                excerpt = span_excerpt(s.text, span)
-                if excerpt is not None:
-                    return {"source_file": fname, "section": s.index,
-                            "title": scrub(s.title) if s.title else "(whole file)",
-                            "excerpt": scrub(excerpt), "source": self._source_side(fname, vs)}
+                if nspan in normalize_text(s.text):   # a quick test first: most sections do not hold it
+                    excerpt = span_excerpt(s.text, span)
+                    if excerpt is not None:
+                        found.append((s, excerpt))
+            if not found:
+                continue
+            pick = self._naming_section([s for s, _ in found], span, names, [x for _, x in found])
+            s, excerpt = found[pick]
+            out = {"source_file": fname, "section": s.index, "title": scrub(s.title) if s.title else "(whole file)",
+                   "excerpt": scrub(excerpt), "source": self._source_side(fname, vs)}
+            others = [row for i, row in enumerate(found) if i != pick][:self.ALSO_IN_SECTIONS]
+            if others:
+                out["also_in"] = [{"section": o.index, "title": scrub(o.title) if o.title else "(whole file)",
+                                   "excerpt": scrub(x)} for o, x in others]
+            return out
         return None
 
-    def _passage_view(self, edge, scrub) -> "dict | None":
+    def _passage_view(self, edge, scrub, names: "list[str] | None" = None) -> "dict | None":
         """What kg_ground_item shows of the passage a proposal's notes open with (0.19.0): the span a second
         construction wrote the edge from, `in_source` (whether it verifies against the configured sources now,
         the engine's own check), and, when it does, the section and excerpt around it. None for a proposal
@@ -7032,7 +7062,7 @@ class KGEngine:
         span, name = found
         held = bool(self.verify_set().verifies(span, name))
         out = {"span": scrub(span), "source_file": name, "in_source": held}
-        context = self._span_context(span, name, scrub) if held else None
+        context = self._span_context(span, name, scrub, names) if held else None
         if context:
             out.update(context)
         return out
@@ -7065,6 +7095,7 @@ class KGEngine:
         rank = {name: i for i, name in enumerate(texts)}
         ends = (slug(edge.source), slug(edge.target))
         spans: "dict[str, list[tuple[str, str, str]]]" = {end: [] for end in ends}
+        claim_names: "dict[str, list[str]]" = {}
         for m in nodes.values():
             for x in m.edges:
                 if (x.id == edge.id or x.epistemic_state.value in NON_LIVE_STATE_VALUES
@@ -7074,14 +7105,17 @@ class KGEngine:
                 for end in spans:
                     if end in touched:
                         spans[end].append((x.id, x.span, x.source_file))
+                        # a span that several sections repeat counts where it names its own claim's nodes (0.38.5)
+                        claim_names[x.id] = self._claim_names(x, nodes)
         cache: dict = {}
         where: "dict[str, dict[tuple[int, int], tuple[str, object, list[str]]]]" = {}
         for end in spans:
             node = nodes.get(end)
             own = [("", span, name) for span, name in grounding_spans(node.body if node is not None else "")]
             found: "dict[tuple[int, int], tuple[str, object, list[str]]]" = {}
-            for _id, span, name in own + sorted(spans[end]):
-                hit = self._span_section(span, name, texts, cache)
+            for x_id, span, name in own + sorted(spans[end]):
+                names = claim_names.get(x_id) if x_id else ([node.id, node.label] if node is not None else None)
+                hit = self._span_section(span, name, texts, cache, names)
                 if hit is not None:
                     fname, s = hit
                     found.setdefault((rank[fname], s.index), (fname, s, []))[2].append(span)
@@ -7158,17 +7192,21 @@ class KGEngine:
         return out
 
     @staticmethod
-    def _lead_section(edge, texts: dict, cache: dict) -> "tuple[str, object] | None":
+    def _lead_section(edge, texts: dict, cache: dict, names: "list[str] | None" = None) -> "tuple[str, object] | None":
         """``(file, section)`` holding a rejected edge's span, by the rule ``kg_ground_plan`` orders spans
         with (its named file, else any configured file); None when the span verifies in no section, which
-        happens once the source changed under it. ``cache`` keeps each file's normalized sections."""
-        return KGEngine._span_section(edge.span, edge.source_file, texts, cache)
+        happens once the source changed under it. ``cache`` keeps each file's normalized sections. A span that
+        several sections repeat is placed by ``names``, the ids and labels of the lead's ends (0.38.5,
+        `_lead_names`): its extractor reads the section that names what the lead is about."""
+        return KGEngine._span_section(edge.span, edge.source_file, texts, cache, names)
 
     @staticmethod
-    def _span_section(span: str, source_file: str, texts: dict, cache: dict) -> "tuple[str, object] | None":
+    def _span_section(span: str, source_file: str, texts: dict, cache: dict,
+                      names: "list[str] | None" = None) -> "tuple[str, object] | None":
         """``(file, section)`` holding ``span``: the section of ``source_file`` when that is a configured
         file, else of the first configured file that holds it; None when no section does. ``cache`` keeps
-        each file's normalized sections across calls."""
+        each file's normalized sections across calls. When several sections of that file hold it (0.38.5),
+        the one that names ``names`` best (`_naming_section`); through 0.38.4 the first."""
         if not (span and span.strip()):
             return None
         name = SourceSet._key(source_file) if source_file else ""
@@ -7176,10 +7214,50 @@ class KGEngine:
         for fname in ([name] if name in texts else list(texts)):
             if fname not in cache:
                 cache[fname] = [(s, normalize_text(s.text)) for s in plan_sections(texts[fname])[1]]
-            for s, norm in cache[fname]:
-                if nspan in norm:
-                    return fname, s
+            found = [s for s, norm in cache[fname] if nspan in norm]
+            if found:
+                return fname, found[KGEngine._naming_section(found, span, names)]
         return None
+
+    # At most this many other sections that repeat a claim's passage come with its context (0.38.5, `also_in`).
+    ALSO_IN_SECTIONS = 3
+
+    @staticmethod
+    def _naming_section(sections: list, span: str, names: "list[str] | None",
+                        excerpts: "list[str] | None" = None) -> int:
+        """Which of ``sections`` a claim's passage is placed in, by index (0.38.5). ``sections`` all hold ``span``,
+        in source order; ``names`` are the ids and labels of the claim's nodes (`_claim_names`). The section
+        whose excerpt around the passage (``groundplan.span_excerpt``, or ``excerpts`` when the caller has them)
+        holds the most of their words wins, then the one whose whole text does (``buildplan.names_found``),
+        then the first. One section, or no names, is the first, as every passage was through 0.38.4.
+
+        A report of fact sheets can close several sheets with the same template line («No hay línea base
+        simbólica» closes three of the NeSy report's), and such a line is a whole limit the extractor and the
+        adversarial grounder write against the sheet's concept (0.38.0). Only the sheet around it says which
+        concept: the claim's own nodes pick it. On a copy of the first test project (2026-12-10) 8 of its 757
+        spans lie in more than one section, and 2 are now placed in a later one: an attack on DeepProbLog on that
+        line, and a limit of PDDL planning («depende de un solo modelo») whose first section holds the phrase in
+        LINC's sheet, negated. The rule is ``groundplan.naming_index``, which the projector reads new text by
+        too."""
+        from .groundplan import naming_index
+
+        return naming_index([s.text for s in sections], span, names, excerpts)
+
+    @staticmethod
+    def _claim_names(edge, nodes: dict) -> "list[str]":
+        """The ids and labels of ``edge``'s two ends (0.38.5): what `_naming_section` places its passage by. An end
+        the canon does not hold gives its id alone (``groundplan.claim_names``)."""
+        from .groundplan import claim_names
+
+        return claim_names((edge.source, edge.target), nodes)
+
+    @staticmethod
+    def _lead_names(lead: "tuple[str, str, str]", nodes: dict) -> "list[str]":
+        """The ids and labels of a lead's two ends (0.38.5), for `_lead_section`: a new node's id alone."""
+        from .groundplan import claim_names
+
+        head, _relation, tail = lead
+        return claim_names((head, tail), nodes)
 
     def _leads_plan(self, out: dict, names: "list[str]", texts: dict, wave: int) -> dict:
         """``kg_build_plan`` for ``--leads``: the pending leads of the files to build, grouped by the section
@@ -7187,7 +7265,8 @@ class KGEngine:
         rejected edge and the lead): the extractor reads each lead's span from ``kg_section(..., leads=True)``.
         A lead whose span no longer verifies in any section goes to ``leads_unlocated``: its rejected edge has
         to be grounded again against the changed source first."""
-        nodes = list(self._canon_baseline().values())
+        by_id = self._canon_baseline()
+        nodes = list(by_id.values())
         rank = {name: i for i, name in enumerate(names)}
         groups: "dict[tuple[str, int], dict]" = {}
         unlocated: "list[str]" = []
@@ -7196,7 +7275,7 @@ class KGEngine:
             named = SourceSet._key(e.source_file) if e.source_file else ""
             if named in texts and named not in rank:
                 continue  # a file the subset leaves out
-            where = self._lead_section(e, texts, cache)
+            where = self._lead_section(e, texts, cache, self._lead_names(lead, by_id))
             if where is None:
                 unlocated.append(e.id)
                 continue
@@ -7219,12 +7298,13 @@ class KGEngine:
         extractor ``/kg-build --leads`` launches: each with that span through the SESSION scrub (the
         placeholders of kg_section's own text, so the extractor finds it there and kg_write restores it)
         and whether each end is a node the canon already holds."""
-        nodes = list(self._canon_baseline().values())
+        by_id = self._canon_baseline()
+        nodes = list(by_id.values())
         ids = {n.id for n in nodes}
         cache: dict = {}
         out = []
         for e, (head, relation, tail) in self._pending_leads(nodes):
-            where = self._lead_section(e, texts, cache)
+            where = self._lead_section(e, texts, cache, self._lead_names((head, relation, tail), by_id))
             if where is None or where[0] != name or where[1].index != index:
                 continue
             out.append({"from_edge": e.id, "head": head, "relation": relation, "tail": tail,
@@ -8514,98 +8594,42 @@ def _register(mcp, engine: KGEngine) -> None:
     def kg_ground(target_id: str, verdict: str, kind: str = "edge", note: str = "",
                   support_span: str = "", support_note: str = "", lead: str = "",
                   refuted_by: str = "") -> dict:
-        """Apply a grounding verdict (grounded|rejected|failed|obsolete, or unverified to withdraw the grounding of
-        a pin, or of a claim judged again on request) to an edge or node. Verdicts
-        applied via this tool are always attributed to the agent — a human verdict cannot be forged
-        through the tool surface (§1.4). To PROMOTE a hypothesized edge OR node to grounded you MUST supply
-        support, which upgrades its provenance: `support_span` (a verbatim source substring → span-present)
-        or `support_note` (an external citation → inferred); without either, the promotion is refused with
-        `hypothesis-needs-support`. A hypothesized edge into a rejected, failed or obsolete node is refused
-        with `hypothesis-into-non-live-node`: reject it instead. `note` is appended to the edge's `notes`; for kind='node' it is kept
-        in the node's body as the paragraph 'verdict (<state>): <note>' (a Node has no notes field), so
-        say why there too. A promotion span also records the source file it is in (an edge's
-        `source_file`, a node's 'grounding source:' paragraph). `lead`, with verdict='rejected' only: the edge
-        the span does state instead, as '<head-id> <relation> <tail-id>' (a pack relation; a new node gets a
-        new slug id), which `/burgess:kg-build --leads` writes from the rejected edge's span; a bad lead, or one
-        on an edge with no span (a proposal), is refused before any state change. A lead to a node the canon
-        does not hold is refused as `nodes-not-asked` until kg_ground_item was asked for the edge's
-        `known_nodes` (0.35.2): name the node the graph already has for the concept, a new id only when none. A
-        verdict that changes an edge's state without a lead withdraws the lead its notes held (`lead: none`,
-        returned as `lead_withdrawn`). A verdict that keeps an edge's state re-confirms it: the edge keeps
-        the time it entered that state, and its lead.
-
-        Levels: every source has one (the user's notes too, 4 unless set) and the project's policy says the
-        worst level that may still support or refute (kg_source_policy). Support must lie in a USABLE source,
-        else `support-not-usable`. An edge that already carries its span may be grounded on another passage:
-        `support_span` from a usable source, recorded beside the span (how a claim the notes state is verified
-        on a reviewed source under a strict policy). `failed` takes `refuted_by`, the id of the counter-edge
-        (attacked_by / confounded_by / collapses_into, touching the claim) whose span refutes it; it is
-        required once any external source is registered. The level vetoes, never decides: an unusable source
-        refutes nothing (`failed-by-unusable-source`) and a lower level cannot fail a higher one
-        (`failed-by-lower-level`); a refused failed leaves the counter-edge standing as a visible dispute. A
-        support_note promotion is recorded as an unchecked citation.
-
-        A claim whose passage left its file (0.27.0: kg_ground_item's `span_gone`, kg_ground_plan's
-        `span_gone: true`) takes one of two answers. `grounded` with `support_span`, the passage that states it
-        now, in a file the graph is built from: its span moves there (`reanchored` in the answer) and the old
-        one stays in its notes; a grounded claim keeps its verdict time. `obsolete`, with a note on what the text
-        says now: superseded, out of live topology, not negative memory. Such a claim is never rejected
-        (`span-gone-not-rejected`), and `grounded` without a passage is refused (`span-gone-needs-passage`).
-        `obsolete` is refused while the span still verifies, on an edge with no span of its own, and on a
-        rejected or failed claim. Before `obsolete`, ask kg_ground_item once with your own `terms` (0.28.3): a
-        sentence rewritten in other words can share none of the claim's, so `obsolete` is refused with
-        `terms-not-asked` until you have asked against the sources as they are (not for a claim whose move is
-        held, which its second grounder declines with `obsolete`). A claim whose file is not among the sources
-        gets no verdict but failed (`span-file-not-among-sources`).
-
-        Held for a second grounder (0.24.6): a grounded verdict with support on an item whose grounder asked
-        kg_ground_item for passages with its own `terms` changes nothing; it answers `held: true,
-        needs_confirmation: true`. Report it as held, do not record the item unsupported, do not ground it
-        again: kg_ground_plan queues it last, marked `confirm`, for a new grounder. That grounder's grounded
-        verdict applies it (`confirmed: true`, and a line saying so in the notes or the body); recording it
-        unsupported, or another verdict, declines it. A claim whose passage left its file is declined with
-        `obsolete` (0.28.3): it is never recorded unsupported.
-
-        Withdrawing a pin's grounding (0.24.7): `verdict="unverified"` with kind='node' and a `note` saying what
-        the passage lacks, only for a grounded `[diverge]` pin that a promotion grounded, judged again with
-        `/burgess:kg-ground --reexamine <its id>` and found to rest on a neighbouring claim. The pin goes back to
-        unverified and hypothesized, its support paragraphs become a 'verdict (unverified): support withdrawn'
-        paragraph, and it is recorded unsupported, so it waits for a new source. A pin is never rejected for want
-        of support; any other node whose passage does not state it is rejected.
-
-        Refuting a pin (0.25.0): `verdict="failed"` on a `[diverge]` pin, with `refuted_by` (a counter-edge touching
-        it whose span lies in a usable source), is always held for a second grounder (`held: true,
-        needs_confirmation: true`), since a refutation is permanent. The second grounder's `failed` with the same
-        counter-edge applies it (`confirmed: true`); recording the pin unsupported, or grounding it again, declines
-        it.
-
-        A grounded claim judged again on request (0.31.0: kg_ground_item's `rejudge`, kg_ground_plan's `rejudge:
-        true`, asked for with `/burgess:kg-ground --rejudge`) takes the verdict your contract gives it now.
-        `grounded` re-confirms it: its state, its time and its lead stay. `rejected` (with a lead for wrong-relation
-        or wrong-node) is held for a second grounder (`held: true, needs_confirmation: true`), and so is
-        `verdict="unverified"` with kind='edge' and a `note`, which withdraws its grounding when today's rules leave
-        it waiting for a source: its only statement is an outside text's report of another work (a note that begins
-        `reported: <the cited work>`), or it lies only in sources this project does not accept; refused otherwise
-        (`withdraw-not-waiting`), and for any edge not judged again on request (`withdraw-not-allowed`). Report a
-        held verdict as held. The second grounder (the item marked `confirm`, its `confirm.rejudge` true) confirms
-        it with the same verdict or declines it with `grounded`; a rejection of a held withdrawal applies the
-        withdrawal. A withdrawn claim goes back to unverified and waits for a source, recorded unsupported.
-
-        A rejected claim judged again on request (0.32.0, the same `rejudge` marks, `rejudge.was` "rejected") takes
-        the verdict your contract gives it now. `rejected` re-confirms it: its state and time stay, and your lead
-        (or none) replaces the one it had. `grounded` is held for a second grounder, since it overturns a rejection;
-        the second grounder (`confirm.was` "rejected", `confirm.verdict` grounded) confirms it with `grounded` or
-        declines it with `rejected`. `verdict="unverified"` is refused on it (`withdraw-not-allowed`): a rejection
-        is never lifted to unverified.
-
-        A rejected claim stated elsewhere in its file (0.33.0: kg_ground_item's `since_rejection`, the text its file
-        gained since it was rejected): `grounded` with `support_span`, a passage of its own file that does not hold
-        its span, moves its span there (the old one stays in its notes) and is held for a second grounder (`held:
-        true, needs_confirmation: true, move: true`), on request or not. Report it as held. The second grounder (the
-        item marked `confirm`, `confirm.move` true) confirms it with `grounded` and that passage as `support_span`
-        (`reanchored` in the answer; any other grounding is refused, `move-held-needs-passage`), or declines it with
-        `rejected`, and the rejection stands. The span with the sentence next to it, and a passage of another file,
-        are judged as before."""
+        """Apply a grounding verdict to an edge or node: grounded, rejected, failed, obsolete, or unverified (only
+        to withdraw the grounding of a pin, or of a claim judged again on request). Your contract (the grounder's
+        prompt) says which verdict each case takes and what to report; this lists what the engine checks.
+        Verdicts applied through this tool are always the agent's: a human verdict cannot be forged here (§1.4).
+        `note` is appended to an edge's `notes`; for kind='node' it is kept in the node's body as the paragraph
+        'verdict (<state>): <note>' (a node has no notes field), so say why there too. To PROMOTE a hypothesized
+        edge or node to grounded, supply support: `support_span` (a verbatim source substring, which makes it
+        span-present and records its file) or `support_note` (an external citation, recorded as unchecked: it
+        becomes inferred). Without either the promotion is refused (`hypothesis-needs-support`), and a
+        hypothesized edge into a rejected, failed or obsolete node is refused (`hypothesis-into-non-live-node`).
+        An edge that already carries its span may be grounded on another passage: `support_span` from a usable
+        source, recorded beside the span.
+        `lead`, with `rejected` only: the edge the span does state instead, as '<head-id> <relation> <tail-id>'
+        (a pack relation; a new node gets a new slug id), which /burgess:kg-build --leads writes from the rejected
+        edge's span. A bad lead, or one on an edge with no span, is refused before any state change. A lead to a
+        node the canon does not hold is refused as `nodes-not-asked` until kg_ground_item was asked for the edge's
+        `known_nodes` (0.35.2). A verdict that changes an edge's state without a lead withdraws the lead its notes
+        held (`lead: none`, returned as `lead_withdrawn`); one that keeps its state re-confirms it, with its time
+        and its lead.
+        Levels: support must lie in a source usable under the project's policy (`support-not-usable`). `failed`
+        takes `refuted_by`, the counter-edge (attacked_by, confounded_by or collapses_into, touching the claim)
+        whose span refutes it, required once any external source is registered. An unusable source refutes
+        nothing (`failed-by-unusable-source`), and a lower level cannot fail a higher one
+        (`failed-by-lower-level`): a refused failed leaves the counter-edge standing as a visible dispute.
+        A claim whose passage left its file (`span_gone`) is grounded with `support_span`, the passage that states
+        it now, and its span moves there (`reanchored`), or it is marked `obsolete`. It is never rejected
+        (`span-gone-not-rejected`), and `obsolete` is refused until you asked kg_ground_item once with your own
+        `terms` (`terms-not-asked`).
+        Held for a second grounder: a grounded verdict found after a `terms` request, a `failed` on a `[diverge]`
+        pin, a rejection or withdrawal of a claim judged again on request, a grounding of a rejected claim judged
+        again on request, and a grounding that moves a rejected claim's span to another passage of its file. Such
+        a verdict changes nothing and answers `held: true, needs_confirmation: true`: report it as held.
+        kg_ground_plan queues the item last, marked `confirm`, and its new grounder confirms the verdict
+        (`confirmed: true`) or declines it, as your contract says. Other refusals name their rule, among them
+        `span-gone-needs-passage`, `withdraw-not-waiting`, `withdraw-not-allowed`, `move-held-needs-passage` and
+        `move-not-held`."""
         return engine.kg_ground(target_id, verdict, by="agent", kind=kind, note=note,
                                 support_span=support_span, support_note=support_note, lead=lead,
                                 refuted_by=refuted_by)
@@ -8752,65 +8776,38 @@ def _register(mcp, engine: KGEngine) -> None:
     @mcp.tool()
     @_tool_result
     def kg_ground_item(target_id: str, kind: str = "edge", terms: str = "", known_nodes: bool = False) -> dict:
-        """Everything needed to judge ONE queued item, so a grounder never reads a file. For an edge: its
-        fields and span, `span_in_source` (does the span still verify now), its two endpoint nodes, and
-        `context`, the excerpt of the source that holds the span. An edge with no span (a proposal) gets
-        `shared_context` instead: up to 3 source sections where both its ends are discussed, located by the
-        spans of their live edges, each with excerpts (`sections`, nearest pair first), and the sections
-        where each end is discussed (`source_node_sections`, `target_node_sections`). A proposal from
-        /burgess:kg-perturb may also carry `passage`: the span a second reading of the source wrote this
-        very edge from, with `in_source` (does it verify now) and, when it does, the section and `excerpt`
-        around it; any other edge has `passage: null`. For a node (`kind="node"`): the node, its incident
-        edges, and `source_context`: the node's `terms` and up to 3 source `sections` that share the most of
-        them, rare words weighing more, each with the words it shares (`matched`) and an `excerpt` of its part
-        that uses most of them. A support_span for a node is copied verbatim from one of those excerpts.
-        Every excerpt and section carries `source`: the notes (`class: own`) or a registered external source,
-        with its `level` and whether it is `usable` under the project's policy; an unusable one cannot
-        support. An edge's `span_source` / `support_source` say where its span and its best support lie, and an
-        edge whose support is not usable (or a proposal none of whose shared sections is) gets
-        `support_context`: usable sections sharing its words, from which a support_span may be copied.
-        An item flagged because a source changed after it was rejected, and not judged since, gets `reexamine`:
-        `reason`, `files` (the sources whose changed text shares its words, each with its level and `usable`)
-        and `context`, the usable sections of those files that share the most of its words (`null` for an edge
-        whose own span's file changed: its `context` is that file now). Every other item has `reexamine: null`.
-        Across languages (0.24.6): an item a registered source was found for gets `search_context`, that
-        source's sections ranked by the words the scout searched for the item with. `terms` (at most 8 words,
-        in the language of the sources) asks for `requested_context`, the usable sections that share the most
-        of them: once per item against these sources, and recorded; asking again returns the first request's
-        words and sections. A grounded verdict given after such a request is held for a second grounder
-        (kg_ground answers `needs_confirmation`). An item with a held verdict gets `confirm`, the held passage
-        with its context and the rule, and refuses `terms`. A grounded node a promotion grounded (0.24.7) gets
-        `grounded_on`: the support spans it was grounded on, each with its file and the section around it, any
-        unchecked citation, and the rule for judging it again. An item a usable source was found AGAINST (0.25.0)
-        gets `against_context`: that source's sections ranked by the words its scout searched with, the passages
-        an adversarial grounder judges. A held refutation's `confirm` has `verdict: "failed"` and the counter-edge.
-        A claim whose passage left its file (0.27.0) gets `span_gone`: its old `span` and `source_file`, the
-        `sections` of that file now that share the most of its words, `elsewhere` (files that hold the old span
-        word for word), `also_present` (the other passages it was written with that still verify) and the rule:
-        ground it on the passage that states it now, as support_span, or mark it obsolete; every other edge has
-        `span_gone: null`. Those sections share the claim's own words, which a sentence rewritten in other words
-        may not use, so `span_gone` also holds `new_text` (0.28.3): the paragraphs of the file written or rewritten
-        since the claim was last judged, whatever their words (null when no build recorded what it read of the
-        file). When none of these states it, ask once with `terms` before you mark it obsolete (kg_ground
-        refuses obsolete with `terms-not-asked` until then). For such a claim `requested_context` holds the
-        sections of its own file that share the most of your words, whatever the file's level, with `files`. A
-        passage found that way is held for a second grounder, like any support found after a request.
-        A grounded claim the user asked to have judged again (0.31.0), or a rejected one (0.32.0), gets
-        `rejudge`: `was` (grounded or rejected), when it was grounded (`grounded_at`) or rejected (`rejected_at`),
-        when it was asked for, and the rule. Its `notes` come back null, so the reasons of its earlier verdict (and
-        a rejection's lead) do not anchor yours, and `terms` is refused for it; a verdict held on it comes in
-        `confirm` with `rejudge: true`, `was`, and `verdict` rejected or unverified on a grounded claim, grounded
-        on a rejected one. Every other item has `rejudge: null`. A rejected claim whose span is still in its file
-        gets `since_rejection` (0.33.0): `rejected_at`, its `source_file`, `new_text` (the paragraphs of that file
-        written or rewritten since it was rejected, whatever their words, those that share its words first) with
-        `new_text_total`, and the rule: a passage there that states it grounds it, as `support_span`, and its span
-        moves there once a second grounder confirms it; null when there is none, for every other edge, and while a
-        verdict is held on it (its `confirm` has `move: true`, the passage and the `was_span` it moves from).
-        `known_nodes=true` (0.35.2, an edge) also returns `known_nodes`, the canon's nodes that the span's section
-        names (`{id, label, node_type}`, with `known_nodes_more`): before a lead to a node the canon does not hold,
-        ask for them and name the one that names the concept the span states, since kg_ground refuses such a lead
-        until you have (`nodes-not-asked`). Text is egress-scrubbed with the session's placeholders. Read-only,
-        except that a request is recorded."""
+        """Everything needed to judge ONE queued item, so a grounder never reads a file. Your contract (the
+        grounder's prompt) says how to judge by each view; this lists them. For an edge: its fields and span,
+        `span_in_source` (does the span still verify now), its two endpoint nodes, and `context`, the excerpt of
+        the source section that holds the span. A passage that several sections repeat word for word (0.38.5) is
+        shown in the one that names the edge's nodes, and `context.also_in` gives the others, each with its
+        excerpt. An edge with no span (a proposal) gets
+        `shared_context` instead: up to 3 source sections where both its ends are discussed, with excerpts
+        (`sections`, nearest pair first), and where each end is
+        (`source_node_sections`, `target_node_sections`); a proposal a second reading wrote may carry `passage`,
+        with `in_source` and its section and excerpt. For a node (`kind="node"`): the node, its incident edges,
+        and `source_context`, the source sections that share the most of its `terms`, each with an excerpt; a
+        node's support_span is copied verbatim from one of them.
+        Every excerpt carries `source`: the notes or a registered external source, with its `level` and whether
+        it is `usable` under the project's policy; an unusable one cannot support. `span_source` and
+        `support_source` say where an edge's span and its best support lie, and `support_context` gives usable
+        sections to copy a support_span from when its own support is not usable.
+        Views that are null or absent when they do not apply: an item flagged because a source changed after it
+        was rejected gets `reexamine` (`reason`, `files`, `context`); `search_context`, the sections of a source a
+        scout found for the item, ranked by the scout's words; `against_context`, a source found against it;
+        `grounded_on`, what a promoted node was grounded on; `span_gone`, for a claim whose passage left its file
+        (the sections of that file now, `elsewhere`, `also_present`, `new_text`); `rejudge`, for a claim judged
+        again on request, whose `notes` then come back null; `since_rejection`, the text a rejected claim's file
+        gained since it was rejected; `confirm`, a verdict held for a second grounder, with the held passage, its
+        context and the rule.
+        `terms` (at most 8 words, in the language of the sources) asks once for `requested_context`, the usable
+        sections that share the most of them (for a claim whose passage left its file, the sections of its own
+        file). The request is recorded, asking again returns the first one, and a grounded verdict found after it
+        is held for a second grounder. `terms` is refused on an item judged again on request or with a held
+        verdict. `known_nodes=true` (an edge) adds `known_nodes`, the canon's nodes that the span's section names,
+        with `known_nodes_more`: ask for them before a lead to a node the canon does not hold, which kg_ground
+        refuses until you have (`nodes-not-asked`). Text is egress-scrubbed with the session's placeholders.
+        Read-only, except that a request is recorded."""
         return engine.kg_ground_item(target_id, kind, terms, known_nodes)
 
     @mcp.tool()

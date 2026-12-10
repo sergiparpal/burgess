@@ -382,7 +382,9 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
   - For an edge: the edge (`source`, `relation`, `target`, `span`, `provenance`, `confidence`,
     `source_file`), `span_in_source` (the engine's own check, now: does the span still verify against its file),
     its two endpoint nodes (label, node_type, body), and `context`, the excerpt of the source section that holds
-    the span (the paragraph and its neighbours, at most 3000 characters).
+    the span (the paragraph and its neighbours, at most 3000 characters). A span that several sections repeat
+    word for word comes in the one that names the edge's two nodes, and `context.also_in` lists the others, each
+    with its `excerpt` (0.38.5): see **A passage several sections repeat**.
   - For an edge with no span, a proposal (0.18.0): no `context`, and `shared_context` in its place. Its
     `sections` are the source sections where both ends are discussed, at most three, the nearest mentions
     first, each with its `excerpts`. An end is discussed where the span of one of its live edges lies.
@@ -610,6 +612,15 @@ This is about what each node names, not about evidence being particular: one com
 general claim when the span offers them as evidence for it. The extractor keeps the same rule when it reuses a
 node the canon already holds. (0.8.1: in the field, grounders running in parallel split on two such edges from
 one document, and rejected one while grounding its twin.)
+
+**A passage several sections repeat (0.38.5).** A report of fact sheets can close every sheet with the same line,
+such as «Not tested outside the lab», and such a line says something about the subject of each sheet that holds it:
+only the sheet around it says which. When `context` carries `also_in`, the span is such a passage. `context` is the
+section whose text names the edge's two nodes best, and `also_in` lists the other sections that hold the line, each
+with its `excerpt`. Judge the claim on the section about its own nodes: that other sheets repeat the line takes
+nothing from it there. A line set against a concept that none of those sections is about states nothing about that
+concept (`wrong-node`). Through 0.38.4 `context` was the first section that held the span, whatever the claim's
+nodes, and in the field a grounder was shown one sheet's line for a claim on another sheet's concept.
 
 **A relation the next sentence completes (0.29.5).** An extractor's span can stop short: it states one end, often a
 finding, and the sentence right next to it in `context` states the rest. In «Riders who trained in the heat began

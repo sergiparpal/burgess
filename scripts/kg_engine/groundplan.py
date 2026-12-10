@@ -32,7 +32,7 @@ import json
 import math
 import re
 
-from .buildplan import _forms, _words
+from .buildplan import _forms, _words, names_found
 from .model import Confidence, EpistemicState, normalize_text, slug, span_present_in
 
 # Items per grounder. The grounder contract caps a run at 20 items, so a batch never exceeds that; 12 keeps
@@ -701,6 +701,43 @@ def span_excerpt(text: str, span: str, max_chars: int = EXCERPT_CHARS) -> "str |
     lo, hi = _widen(lines, "\n", lo, hi, max_chars)
     excerpt = "\n".join(lines[lo:hi])
     return excerpt if len(excerpt) <= max_chars else excerpt[:max_chars]
+
+
+def claim_names(ends, nodes: dict) -> "list[str]":
+    """The ids and labels of a claim's ends (0.38.5), ``ends`` being its two node ids and ``nodes`` the canon's
+    nodes by id: what `naming_index` places its passage by. An end the canon does not hold gives its id alone."""
+    out: "list[str]" = []
+    for end in ends:
+        n = nodes.get(slug(end))
+        out += [end, n.label] if n is not None and getattr(n, "label", None) else [end]
+    return out
+
+
+def naming_index(texts: "list[str]", span: str, names, excerpts: "list[str] | None" = None) -> int:
+    """Which of ``texts``, the sections that all hold ``span`` word for word, in source order, a claim's passage is
+    placed in, by index (0.38.5). ``names`` are the ids and labels of the claim's nodes (`claim_names`). The section
+    whose excerpt around the passage (`span_excerpt`, or ``excerpts`` when the caller has them) holds the most of
+    their words wins, then the one whose whole text does (`buildplan.names_found`), then the first. One section,
+    or no names, is the first, as every passage was through 0.38.4.
+
+    A fact sheet repeats its template lines in every sheet of a report, and such a line is a whole limit the
+    extractor and the adversarial grounder write against the sheet's concept (0.38.0). Only the sheet around it says
+    which concept, and the claim's own nodes pick it. The engine shows a claim's passage in that section
+    (`KGEngine._span_context`), places it there wherever it locates a claim by its span (`KGEngine._span_section`),
+    and the projector reads a file's new text against it (`Projector._span_file_bears`)."""
+    if len(texts) < 2 or not names:
+        return 0
+
+    def score(i: int) -> "tuple[int, int]":
+        near = excerpts[i] if excerpts is not None else (span_excerpt(texts[i], span) or "")
+        return names_found(near, names), names_found(texts[i], names)
+
+    best, top = 0, score(0)
+    for i in range(1, len(texts)):
+        got = score(i)
+        if got > top:
+            best, top = i, got
+    return best
 
 
 def _table_head(lines: "list[str]", i: int) -> "tuple[int, int] | None":

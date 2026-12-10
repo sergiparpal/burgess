@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.38.5 — 2026-12-10
+
+A passage that several sections repeat word for word is judged in the section that names its claim's nodes. A
+report of fact sheets can close every sheet with the same line, and since 0.38.0 such a line is a whole limit,
+written against the concept of the sheet it closes. Only the sheet around it says which concept. Through 0.38.4 the
+engine placed a span in the first section that holds it. In the first test project, a counter-edge written against
+DeepProbLog on 2026-12-10 cites a line that three sheets of the NeSy report close with, and its grounder would have
+been shown the first of them, semantic loss's sheet.
+
+### Fixed
+
+- **A claim's passage is placed in the section that names its nodes.**
+  - Of the sections that hold a span word for word, the engine takes the one whose excerpt around the span holds the
+    most words of the claim's two nodes (their ids and labels, read as `known_nodes` reads a name). Then it takes
+    the one whose whole text does, then the first.
+  - `kg_ground_item` shows that section as `context`. `context.also_in` lists the others, at most 3, each with its
+    excerpt. A span that one section holds comes as before, with no `also_in`.
+  - Several other features use that same section:
+    - a lead's `known_nodes`;
+    - `/burgess:kg-build --leads`, which writes a lead from the section its own ends name;
+    - a proposal's `shared_context`;
+    - the passages that `grounded_on`, `span_gone`, `passage` and `confirm` show;
+    - the section whose new text flags a rejected or failed claim for re-examination.
+  - The grounder's contract and `/burgess:kg-ground`'s brief say to judge such a claim on the section about its own
+    nodes.
+- **`kg_ground` and `kg_ground_item` fit in what Claude Code sends the model.**
+  - Claude Code cuts an MCP tool's description at 4,096 characters. Since about 2026-11-26 the MCP log of every
+    Burgess session showed both tools cut: `kg_ground` from 8,103 characters, `kg_ground_item` from 5,932.
+  - The model never saw the later half of `kg_ground`'s rules, among them how to report a held verdict.
+  - Both descriptions now list what the engine checks and returns, and leave each case's rule to the grounder's
+    contract, which states them all. They are 3,374 and 2,977 characters long.
+  - A test keeps every tool's description under the cut. The longest is now `kg_ground_plan`'s, at 3,434.
+  - On 2026-12-07 this was checked and no grounder had acted on the cut: only the two grounders hold these tools, and
+    their contracts state the rules it hid. It was decided then that the trim would ride the first release that
+    touches either tool, and this is that release.
+- **Checked** on a copy of the first test project, taken on 2026-12-10 at 11:53Z:
+  - 8 of its 757 spans lie in more than one section, and 2 of them are now placed in a later one.
+  - The counter-edge on DeepProbLog is now shown in DeepProbLog's sheet (4.2.1), with the sheets of 4.1 and 4.3 in
+    `also_in`. Its `known_nodes` come from 4.2.
+  - A grounded limit of PDDL planning with language models, «depende de un solo modelo», is now placed in its own
+    sheet (4.14.3). Before, it was placed in LINC's sheet (4.10.1), which reads «la mejora no depende de un solo
+    modelo». On 2026-12-09 its grounder saw that, asked for passages with its own words, and found the right sheet.
+    That grounding was held for a second grounder, who confirmed it.
+
+### Not changed
+
+- A span that one section holds is shown, placed and read as in 0.38.4. So is a span whose claim's nodes no later
+  section names better than the first.
+- `kg_ground_plan` still orders its queue by the first section that holds a span. A build still counts every section
+  that holds one as covered.
+- The adversarial grounder's contract is unchanged. It reads the source itself, and in the field it wrote the
+  counter-edge against the sheet its line closes.
+- `kg_ground` and `kg_ground_item` take the same arguments, and check and refuse what they did before. Only their
+  descriptions are shorter.
+
 ## 0.38.4 — 2026-12-10
 
 The build plan counts the built sections it lists by number. Since 0.38.3 a covered section with nothing new to
