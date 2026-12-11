@@ -587,7 +587,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   claim, read from the `counter-edge (adversarial pass, hub <id>)` mark on each counter-edge and from the
   attack ledger `kg_record_attack` writes, an attacked hub coming back marked `new_text` once a build has read
   text that bears on it since its attack was settled (0.35.0: a paragraph an extraction read first after the
-  hub's newest mark, in a usable source, sharing `BEARING_WORDS` of its words, `_hub_new_text`), and the count of
+  hub's newest mark, in a usable source, sharing `BEARING_WORDS` of its words and, 0.38.6, `WAKE_SHARE` of them,
+  listed after the hubs no pass has attacked since their last grounded claim, `_hub_new_text`), and the count of
   pending leads; a claim's time is its
   `verdict_at`, when it entered its state, which a re-verdict that keeps the state keeps, 0.10.2; it leaves
   out a `[diverge]` pin recorded unsupported against the current sources and pin, 0.20.1, unless the record
