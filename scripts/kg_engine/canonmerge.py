@@ -23,7 +23,7 @@ the deferred cross-machine verdict-sharing half remains unnecessary for safety h
 
 Wired as a git merge driver via ``.gitattributes`` (``canon/*.md merge=kgcanon``) plus a one-time
 ``git config merge.kgcanon.driver`` pointing at ``scripts/canon_merge_driver.mjs`` (which runs this
-module's ``main`` through the resolved engine python). See README / CLAUDE.md for the install steps.
+module's ``main`` through the resolved engine python). See README / .claude/CLAUDE.md for the install steps.
 
 Pure stdlib + the model layer + the atomicio leaf (shared crash-safe write); no network, no canon
 I/O, no audit log.

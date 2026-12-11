@@ -2,9 +2,10 @@
 """Deterministic structural validation of the plugin (stdlib only).
 
 A CI-safe stand-in for `claude plugin validate --strict` that runs anywhere: it parses every
-manifest, checks that each declared component file exists, and verifies the plugin/marketplace
-versions agree. The real `claude plugin validate --strict` runs as a best-effort CI job; this is the
-hard gate that always runs. Exit 0 = OK; nonzero = the failures are printed.
+manifest, checks that each declared component file exists, verifies the plugin/marketplace
+versions agree, and refuses a CLAUDE.md at the plugin root, as the real validator does. The real
+`claude plugin validate --strict` runs as a best-effort CI job; this is the hard gate that always
+runs. Exit 0 = OK; nonzero = the failures are printed.
 """
 from __future__ import annotations
 
@@ -191,6 +192,20 @@ def _check_components(errors: list[str]) -> None:
     _require_files([f"commands/{stem}.md" for stem in REQUIRED_COMMANDS], errors)
 
 
+def _check_root(errors: list[str]) -> None:
+    """Refuse a CLAUDE.md at the plugin root, which this repository's root is (2026-12-11).
+
+    Claude Code never loads a CLAUDE.md from a plugin, and `claude plugin validate --strict` fails on one at the
+    plugin root (since 2.1.289). The development guide lives at .claude/CLAUDE.md, which Claude Code reads as the
+    project instructions of a clone. Checked here as well because the real validator runs in CI as a best-effort
+    job, on whatever version npm calls latest.
+    """
+    if (ROOT / "CLAUDE.md").exists():
+        errors.append("CLAUDE.md at the plugin root: Claude Code never loads it from a plugin, and "
+                      "`claude plugin validate --strict` fails on it; the development guide lives at "
+                      ".claude/CLAUDE.md")
+
+
 def main() -> int:
     errors: list[str] = []
 
@@ -200,6 +215,7 @@ def main() -> int:
     _check_marketplace(version, errors)
     _check_engine_versions(version, errors)
     _check_components(errors)
+    _check_root(errors)
     _require_files(list(REQUIRED_FILES), errors)
 
     if errors:

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Canon merge-driver launcher (cross-platform; §1.2/§1.4 — the safe half of R5).
 //
-// Configured once as a git merge driver (see README / CLAUDE.md):
+// Configured once as a git merge driver (see README / .claude/CLAUDE.md):
 //   git config merge.kgcanon.driver "node <root>/scripts/canon_merge_driver.mjs %O %A %B"
 // with `.gitattributes` routing `canon/*.md merge=kgcanon` here. git invokes us with the three
 // temp-file paths (%O base, %A ours, %B theirs); we run `kg_engine.canonmerge` against them through the

@@ -39,8 +39,8 @@ SHORT = re.compile(rf"(?<![\w:/.-])/kg-({NAMES})(?![\w-])")
 FULL = re.compile(r"/burgess:kg-([a-z]+)")
 LOG_HEADER = "## /kg-eval —"
 
-TEXTS = ["README.md", "TUTORIAL.md", "CLAUDE.md", "docs/COMMANDS.md", "docs/MIGRATION.md", "docs/ARCHITECTURE.md",
-         ".claude-plugin/plugin.json"]
+TEXTS = ["README.md", "TUTORIAL.md", ".claude/CLAUDE.md", "docs/COMMANDS.md", "docs/MIGRATION.md",
+         "docs/ARCHITECTURE.md", ".claude-plugin/plugin.json"]
 TEXTS += [f"commands/{c}.md" for c in COMMANDS]
 TEXTS += sorted(str(p.relative_to(REPO)) for p in (REPO / "skills").rglob("*.md"))
 ENGINE = sorted(p for p in (REPO / "scripts").rglob("*.py") if "__pycache__" not in p.parts)
