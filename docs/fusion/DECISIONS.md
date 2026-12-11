@@ -6946,3 +6946,166 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
     message's delay still needs a clock, and `perf_counter` already orders them to 0.1 µs wherever the suite runs.
 - **Not done:** where the 10.06 s went stays unproven. Tests only: no version bump, no release.
 - **Pinned in:** `tests/test_fix_lease_handoff.py::test_a_widened_handoff_never_leaves_a_lease_behind`.
+
+## A reclaim moves a stale lock once, and a release finds its record where a reclaim moved it (2026-12-11)
+
+- **What it answers:** a race found on 2026-12-11 while studying the Windows CI failure of PR #215, which was a slow
+  runner and not this race (the test-only entry «A lease test watches the writers' reads for a lease left behind, not
+  the wave's wall clock» lists it under "Found on the way"). The user asked for its own change, with three directions
+  to measure before choosing.
+  - `LeaseLock._reclaim_stale` moved a stale lock aside with `_replace_lockfile`, which retries a sharing violation
+    (Windows) after 50 ms, for up to `LOCK_REPLACE_RETRY_TIMEOUT` (5 s). A retry renames whatever sits at the path
+    by then, not the record `acquire()` judged stale.
+  - The sequence: a dead writer's lock is stale; contender C1 judges it so, its move hits a sharing violation and it
+    retries; meanwhile C2 judges the same lock stale, moves it aside, drops it, creates its own lock and enters; C1's
+    retry moves C2's live lock aside; C2 releases, finds nothing of its own at the path and returns; C1 sees the lock
+    it moved is live and puts it back. C2's record sits at the path though C2 has released: a lease left behind for
+    its TTL, 120 s in production, and every waiter fails with the locked-vault error after `LOCK_ACQUIRE_TIMEOUT`
+    (30 s).
+  - A variant: while C2's lock is aside, a third contender creates its own, so two writers are inside, and C1's
+    `os.replace` put-back then overwrites the third one's lock. On Windows that put-back can also fail against the
+    third contender's open handle, and the fallback then wrote C2's record over it.
+  - Replayed deterministically, threads with a distinct pid and host each and C1's first move made to fail once:
+    after C2's release the lock held C2's record, and a third writer could not acquire.
+- **The three directions:**
+  - (a) the reclaim makes one move; a failed move loses the acquire, and the next attempt reads and judges again.
+  - (b) the put-back: `_restore_or_copy_back` fell back to writing the moved record's content to the path when the
+    rename back failed, which can bring back a released record.
+  - (c) a release that finds its record missing looks for it in the sidelines.
+- **The benches.** Each has 5 writers and 2 writers that crash holding the lease (TTL 0, so the lock they leave is
+  stale at once), over a lock that starts stale, each LeaseLock with its own pid and host. Faults are injected into
+  the lock file's renames and unlinks, each with probability 20 %: a sharing violation, and a sleep of up to 5 ms
+  before the call (a writer descheduled between its decision and its system call). A round counts as leaving a lease
+  behind when a writer read the record of a writer whose release had returned (on the first bench, also when the
+  lock held one at the end).
+  - *Threads* that poll the lock themselves every 0.5–2 ms, with a 2 s budget: the race at its most frequent.
+  - *`Canon` writers* through `write_nodes`, `_acquire_lease_blocking` and the FIFO queue, as in production, with a
+    3 s budget; the crashing writers take the lease through `acquire_lock`.
+  - *Processes*, one per writer, polling like the threads: no GIL between them.
+- **What measuring found, threads, 200 rounds:**
+
+  | | no fault | sharing violations | descheduled | both |
+  |---|---|---|---|---|
+  | 0.38.7 | 10 | 29 | 45 | 69 |
+  | (a) | 17 | 38 | 45 | 63 |
+  | (a) + (b) | 6 | 47 | 65 | 80 |
+  | (a) + (b) + (c), one look | 0 | 0 | 1 | 0 |
+  | this release | 0 | 0 | 0 | 0 |
+
+  - With no fault at all, 0.38.7 left a lease behind in 10 rounds. A thread descheduled between its read and its
+    move moves a lock created meanwhile, with no retry involved, and the rest of the sequence follows.
+  - (a) alone left about as many, more in two settings and fewer in one: a writer whose move failed tries again
+    within 2 ms instead of after a 50 ms sleep, so it joins more of these races.
+  - (a) + (b) left more whenever a fault was injected: its put-back retries the rename, or comes after a
+    deschedule, and the owner's release has that much more time to come first.
+  - (c) closes the sequence, since the record is always in one place, the path or the file it was moved to: either
+    its owner's release drops it from that file, and the put-back's rename finds nothing, or the put-back lands first,
+    and the release finds it at the path.
+  - But a release that looked once could miss a record in motion: put back at the path after the release read the
+    path, before it listed the sidelines, and moved aside again by another contender before its second read of the
+    path. Traced, every case was a release that found its record nowhere and returned, or one that ran out of its
+    3 rounds (`LOCK_RELEASE_ROUNDS`, the first draft). Over 1,000-round runs with seeds 11 and 13 it left a lease
+    behind in 1 to 7 rounds of every 1,000, in each of five settings: the four above, and writers descheduled half
+    the time for up to 20 ms. A second look 10 ms later left none in those 10,000 rounds.
+- **Through `Canon` and the queue, 400 rounds per setting (seeds 7 and 11):** 0.38.7 left a lease behind in 0, 16, 0
+  and 33 rounds (no fault, sharing violations, descheduled, both), and 0, 10, 0 and 46 writes failed.
+  - (a) + (b) + (c) with the second look still left 16 of 400 with both faults, and 17 failed writes. With
+    `LeaseLock.heartbeat` turned off, none and none: the heartbeat was the way in.
+  - `_write_batch` heartbeats as its batch starts, and a heartbeat writes the record anew through `_atomic_write`, a
+    second file that replaces the first at the path. A reclaim that judged the previous, stale lock can move the first
+    file aside between the heartbeat's read and its write. Two copies of the record then exist: the release drops the
+    one at the path, and the reclaim's put-back brings back the other after the release has returned. It breaks the
+    one-place rule (c) relies on, at the moment the lease changes hands, which is when such a reclaim is in flight.
+  - This release: none and none in all four settings.
+- **Processes, 100 rounds:** with both faults 0.38.7 left a lease behind in 35 rounds and 51 writers ran out of
+  budget; this release, none and none. With no fault, neither left one.
+- **On Windows,** with no fault injected (the platform's own sharing violations), two runs of 200 rounds each:
+  - threads: 0.38.7 left a lease behind in 7 and 9 rounds, and a release raised `PermissionError` 4 times in the
+    second run; this release, none, and none raised;
+  - through the queue: 0.38.7 in 3 and 1 rounds, failing 7 and 1 writes; this release, none and none;
+  - two writers inside at once: 0.38.7 in 8 to 13 rounds of 200, this release in none.
+- **Decision:** all three, and three more pieces the same race needs: the reclaim drops only the lock it judged, a
+  release that finds its record nowhere looks once more, and a heartbeat leaves a young record as it is.
+  - (a) `_reclaim_stale` moves once, with a plain `os.replace`. Any OSError but FileNotFoundError returns False, and
+    `acquire()` returns False. Liveness stays on the rename side: nothing waits on this move but its own writer's next
+    poll, about 10 ms at the front of the queue.
+  - It drops only the lock it judged (`_moved_is_judged`): the moved record must equal the judged one, whole, and a
+    judged unparseable file must still hold no record and be as old (a rename keeps the mtime). A heartbeat, another
+    writer's lock, a young empty file and an unreadable one are all put back. Through 0.38.7 a moved file that held
+    no record was dropped, a create still writing its record included, the 0.14.3 overlap by another road.
+  - (b) `_put_back` moves the file back with `os.rename`, retried within `LOCK_REPLACE_RETRY_TIMEOUT` like the
+    release's rename (the file retried is the reclaim's own sideline, so a retry cannot move another lock). It never
+    writes the record. On Windows `os.rename` refuses an existing target (FileExistsError), so a lock a third writer
+    created meanwhile stays with it, and the moved one stays aside for its owner's release. On POSIX a rename
+    replaces: the third writer stays inside beside the owner, the 0.14.3 overlap, and its release finds no record of
+    its own to drop. POSIX has no sharing violation, so the gap is the move's own moment, never a retry's.
+  - The release's own put-back of a foreign lock goes through `_put_back` too. Through 0.38.7, when it failed, the
+    release deleted the lock it had moved, a live writer's.
+  - (c) `release()` that does not find its record at the path calls `_drop_own_sidelined`: it reads the files locks
+    are moved to (`.stale-*` from reclaims, `.release-*` from releases) and unlinks the one holding its record. A
+    FileNotFoundError on that unlink means the record went back to the path, and the release looks again. A release
+    that finds its record at the path costs what it did; only one that does not lists the sidelines.
+  - Found nowhere, on the path, in the sidelines and on the path again, it sleeps `LOCK_RELEASE_RELOOK` (10 ms) and
+    looks once more; found nowhere again, it returns. A move and its put-back take microseconds, so the record has
+    come to rest by then, at the path or in a sideline. Every other look that finds the record moving takes another
+    contender's move, and those are few, so the looks end; `LOCK_REPLACE_RETRY_TIMEOUT` bounds them, past which the
+    TTL is the backstop, as for a release whose rename never lands. It replaces the draft's 3 rounds.
+  - `release()` reads the path through `_own_at_path`, which takes an OSError for "not here now": on Windows a read
+    fails for a moment while another handle renames or deletes the file. Through 0.38.7 that error escaped
+    `release()` before any move, the record stayed at the path, and the caller's `finally` turned a write that had
+    landed into an error. The Windows bench caught it 4 times in 200 rounds on 0.38.7.
+  - `heartbeat()` leaves a record younger than `HEARTBEAT_MIN_AGE_SHARE` of its TTL, a twelfth, 10 s of 120. A
+    reclaim is in flight for milliseconds, and 10 s leaves a wide margin; a refresh that waits is at most 10 s late
+    against a TTL of 120 and an interval of 40 s (`HEARTBEAT_REFRESHES_PER_TTL`); and the heartbeat tests' 2 s TTL
+    refreshed at 1.5 s still refreshes. The up-front heartbeat of a batch on a lease just taken now writes nothing,
+    which also saves a durable rewrite of the lock file (mkstemp, fsync, replace, directory fsync) per write. The
+    projector's two heartbeats around its betweenness pass leave a young record too, so its unrefreshed gap can be that
+    much longer.
+- **What stays, measured:**
+  - Two writers inside at once when several reclaim one stale lock. A move that takes a live lock leaves the path
+    empty until the put-back, and a third writer can create its own lock in that gap. 0.14.3 accepted it ("a stale
+    lock with two reclaimers can still race as before"). On Linux the benches show it in 100 to 162 rounds of 200
+    with threads, 93 to 171 of 200 through the queue and 22 to 30 of 100 with processes, on 0.38.7 and on this
+    release alike; on Windows, above, only on 0.38.7. Through the queue too: a writer's first attempt goes around it
+    (the fast path of `_acquire_lease_blocking`), and every contender in these benches reaches a stale lock at the
+    same moment, which in production takes a crashed writer and others arriving just then. A rename has no
+    compare-and-swap, and none of the remedies below keeps liveness on the rename side.
+  - A release can still miss a record that is moving during both of its looks, and a heartbeat past its first 10 s
+    can still write a second copy while a reclaim from before the lease changed hands is in flight. Each takes a
+    contender stalled between its read and its move, for 10 ms through both looks or for 10 s; no bench run showed
+    either.
+- **M6c, revisited:** M6c added the copy-back so that a live owner whose lock was moved aside would not lose it when
+  the rename back failed. The retried rename keeps that for a transient failure, which is what M6c's test injected.
+  A rename that fails for 5 s now leaves the lock aside, the path empty and the owner exposed until its release, and
+  that release finds and drops it. The copy-back's own cost was the lease left behind, and on Windows it wrote over
+  the third writer's lock that made the rename fail.
+- **Rejected alternatives:**
+  - *(a) alone.* The bench: no fewer leases left behind.
+  - *A reclaim mutex,* a second lock file reclaimers take before moving. Progress would depend on deleting it, and a
+    leaked one needs its own reclaim: the July 2026-07-30 lesson.
+  - *A tombstone a release writes when it finds nothing,* which acquire() would treat as making that record stale.
+    It changes the staleness rule and adds a stat to every judgment of a live lock.
+  - *A marker a release leaves before it looks, which a put-back checks and then drops the record instead.* It
+    would close the missed look in principle, at the cost of a new kind of file, its reaping, a marker per
+    acquisition and a check in every put-back; the second look left nothing to close on any bench.
+  - *A release that always lists the sidelines,* after a release at the path too, for a second copy. It would put a
+    directory listing and the 10 ms look on every release, to catch what the heartbeat change keeps from forming.
+  - *A heartbeat written in place,* one file whatever moves it. A reader could see a half-written record, and on
+    Windows a lock file held open for writing makes every other writer's rename fail.
+  - *A hard link for the put-back* (no overwrite on POSIX too). For a moment the record has two names, and a release
+    that drops the sideline after the link landed returns with its record at the path.
+  - *OS file locks,* as in 0.14.3.
+- **Found on the way, not fixed here:** `dirlock._steal`, the provisioning lock's twin, still retries its move for 2 s,
+  so it can move a lock dir created meanwhile, and its put-back can bring back one whose holder released. Its locks
+  are per machine and pid-probed, so such a dir is stolen once its holder's process has exited, not after a TTL.
+  `dirlock.py`'s header now says the two have diverged.
+- **Checked:**
+  - The 11 new tests fail on 0.38.7, each at its assertion, on Linux and on Windows, and pass on this release on
+    both. The deterministic replay leaves the lock free and lets a third writer in.
+  - On Windows: `os.rename` onto an existing file raises FileExistsError, even while that file is held open, and
+    `os.rename`, `os.replace` and `os.unlink` of a file another handle holds open raise a sharing violation
+    (WinError 32).
+  - The full suite.
+- **Pinned in:** `tests/test_fix_lease_reclaim_race.py` (11 tests); `tests/test_fix_canon.py` (M6c: a transient failure
+  of the put-back is retried); `tests/test_fix_lease_handoff.py` (the widened wave widens `_put_back`, since the
+  reclaim's move no longer goes through `_replace_lockfile`).

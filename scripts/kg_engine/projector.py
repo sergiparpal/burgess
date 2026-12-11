@@ -811,7 +811,8 @@ class Projector:
         # pass; without a refresh a reprojection that outlives the lease TTL would be judged stale and
         # STOLEN by a concurrent writer mid-projection — breaking single-writer (the same hazard
         # write_nodes heartbeats against on a long batch). Refresh right before the betweenness pass and
-        # again before the derived write, bounding the unheartbeated gap to a single betweenness pass.
+        # again before the derived write, bounding the unheartbeated gap to a single betweenness pass, plus
+        # at most a twelfth of the TTL since 0.38.8 (a heartbeat leaves a younger record as it is).
         # heartbeat() is best-effort and swallows transient errors, so this never raises into projection.
         self.canon.lock.heartbeat()
         ranks = self._ranks(G, prior_topo_sig=prior_topo_sig, prior_betweenness=prior_betweenness)

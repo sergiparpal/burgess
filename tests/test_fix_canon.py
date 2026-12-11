@@ -10,7 +10,8 @@ M6  — _merge_into_existing: preserving a verdict must also carry its evidence 
 M6b — reap_transient_files: bounded retention of `.*.bak` (newest N per note) + TTL-gated `.tmp-*` /
       sidelined lock reaping, so a long-lived vault doesn't grow transient dotfiles unbounded.
 M6c — _reclaim_stale: a transient failure restoring a sidelined-but-LIVE record must not leave the
-      canonical lock path empty (the live owner silently losing its lease).
+      canonical lock path empty (the live owner silently losing its lease). Since 0.38.8 the put-back
+      retries the rename and never writes the record back (tests/test_fix_lease_reclaim_race.py).
 """
 from __future__ import annotations
 
@@ -390,32 +391,41 @@ def test_reaper_does_not_touch_real_notes(canon: Canon):
 
 def test_reclaim_does_not_orphan_live_record_on_restore_failure(tmp_path, monkeypatch):
     """If we sideline a record that turns out LIVE and the reverse rename fails transiently, the
-    canonical path must not be left empty: the live record's content is written back so the owner does
-    not silently lose its lease (M6c)."""
+    canonical path must not be left empty: the put-back retries the rename and the live record is back
+    at p (M6c). Through 0.38.7 a failed reverse rename fell back to writing the record's content, which
+    could bring back a record whose owner had released meanwhile; since 0.38.8 the file itself is moved
+    back, and a put-back that never lands leaves it aside for its owner's release
+    (tests/test_fix_lease_reclaim_race.py)."""
     p = tmp_path / LOCK_NAME
     me = LeaseLock(p, ttl=120)
     now = 1000.0
-    # A LIVE record on disk (fresh heartbeat, same host, a pid that probes alive = our own pid).
+    # A LIVE record on disk (fresh heartbeat, same host, a pid that probes alive = our own pid), moved
+    # aside by a reclaim that had judged an OLDER stale record (the residual reclaim TOCTOU).
     live = {"pid": me.pid, "host": me.host, "acquired_at": now, "ttl": 120, "heartbeat_at": now}
+    judged = {"pid": me.pid + 1, "host": "dead-host", "acquired_at": 0, "ttl": 120, "heartbeat_at": 0}
     p.write_text(json.dumps(live), encoding="utf-8")
 
-    real_replace = canon_mod.os.replace
+    failures = {"n": 0}
 
-    def flaky_replace(src, dst, *a, **k):
-        # fail ONLY the reverse restore rename (sidelined `.stale-*` -> canonical path); let the
-        # forward move-aside and the content-copy fallback's atomic-write replace succeed.
-        if ".stale-" in Path(src).name:
-            raise OSError("transient EIO on reverse rename")
-        return real_replace(src, dst, *a, **k)
+    def flaky(real):
+        def op(src, dst, *a, **k):
+            # fail ONLY the reverse put-back rename (sidelined `.stale-*` -> canonical path), twice
+            if ".stale-" in Path(src).name and failures["n"] < 2:
+                failures["n"] += 1
+                raise OSError("transient EIO on reverse rename")
+            return real(src, dst, *a, **k)
+        return op
 
-    monkeypatch.setattr(canon_mod.os, "replace", flaky_replace)
+    monkeypatch.setattr(canon_mod.os, "replace", flaky(canon_mod.os.replace))
+    monkeypatch.setattr(canon_mod.os, "rename", flaky(canon_mod.os.rename))
 
-    # the record is LIVE, so reclaim must FAIL (return False) and not steal it ...
-    assert me._reclaim_stale(now) is False
+    # the moved record is not the one judged, so reclaim must FAIL (return False) and not steal it ...
+    assert me._reclaim_stale(now, judged) is False
+    assert failures["n"] == 2  # it really did hit (and outlast) the transient failures
     # ... and crucially the canonical path is NOT left empty — the live record is back at p
     assert p.exists()
-    assert json.loads(p.read_text(encoding="utf-8"))["pid"] == me.pid
-    # no sidelined leftover (the content-copy fallback unlinks it)
+    assert json.loads(p.read_text(encoding="utf-8")) == live
+    # no sidelined leftover (the record went back by rename)
     assert not list(tmp_path.glob(f"{LOCK_NAME}.stale-*"))
 
 

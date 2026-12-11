@@ -1,5 +1,128 @@
 # Changelog
 
+## 0.38.8 — 2026-12-11
+
+Writers reclaiming one stale lock at the same moment can no longer leave the lease behind. A lease left behind is the
+record of a writer that has released, still at the lock path: every other writer waits out its TTL, 120 s, and fails
+with the locked-vault error after 30. It took a stale lock, a crashed writer's or a lapsed one, and two writers
+reclaiming it at once, so it was rare. A reclaim now moves the stale lock aside once and drops only the lock it judged.
+A release that does not find its record at the lock path drops it from where a reclaim moved it, and looks once more
+before it concludes that none is left. And a write batch no longer rewrites a lease it has just taken.
+
+### Fixed
+
+- **A lease could be left behind after two writers reclaimed one stale lock.**
+  - A reclaim moves the stale lock aside by renaming it, checks the lock it moved, and puts it back if that lock is
+    live. The rename moves whatever sits at the path when it lands, not the record the reclaim judged.
+  - Through 0.38.7 a move that failed with a sharing violation (Windows) was retried for up to 5 s. Meanwhile a second
+    writer could reclaim the same stale lock and take the lease, and the retry then moved that writer's live lock
+    aside. If the writer released before the put-back, its release found nothing of its own and returned, and the
+    put-back left its record at the path.
+  - The retry was one way in. A writer descheduled between its read and its move does the same without any retry.
+  - Replayed step by step, with one injected sharing violation: after the second writer's release the lock still held
+    its record, and a third writer could not get in.
+- **A reclaim moves the stale lock once (`LeaseLock._reclaim_stale`).** A failed move loses that attempt, and the
+  writer's next one, about 10 ms later at the front of the queue, reads and judges the lock again. The release keeps
+  its retries, since a release that gives up leaves the lease behind.
+- **It drops only the lock it judged.** It compares the lock it moved with the record it judged stale, whole, and puts
+  any other back. Through 0.38.7 it dropped any moved file that held no record, a create still writing its record
+  included, which let a second writer in beside its creator.
+- **A lock moved aside by mistake goes back as a file, never as a copy of its record (`LeaseLock._put_back`).**
+  - Through 0.38.7 a put-back whose rename failed wrote the record's content to the path instead. Written after its
+    owner had released, that record was a lease left behind.
+  - Now the rename is retried within the same 5 s, and a put-back that does not land leaves the lock aside. So a
+    record is always in one place, the path or the file it was moved to.
+  - On Windows the put-back never overwrites a lock another writer created meanwhile, since a rename there refuses to.
+    On POSIX a rename replaces: that writer stays inside beside the owner, as 0.14.3 accepted, and its release finds
+    no record of its own to drop.
+  - A release that moved another writer's lock aside and could not put it back used to delete it. It now leaves it
+    aside, for that writer's own release.
+- **A release finds its record where a reclaim moved it (`LeaseLock.release`).**
+  - A release that does not find its record at the lock path looks for it among the files locks are moved to
+    (`.kg-session-lock.stale-*`, `.release-*`) and drops it there, so the put-back finds nothing. If its record went
+    back to the path meanwhile, it releases it from there.
+  - A record can be moving while its owner looks for it: put back at the path after the owner's read of the path,
+    and moved aside again by another writer before its second read. A release that finds its record nowhere now looks
+    once more 10 ms later (`LOCK_RELEASE_RELOOK`), when the record has come to rest. The looks end within the
+    release's 5 s budget; past it the TTL is the backstop.
+  - A lock file the release cannot read for a moment (on Windows, while another handle renames it) is one more look,
+    not an error. Through 0.38.7 that `PermissionError` escaped `release()` before any move: the record stayed at the
+    path, and the write that had just landed was reported as failed.
+- **A write batch no longer rewrites a lease it has just taken (`LeaseLock.heartbeat`).**
+  - `write_nodes` heartbeats as its batch starts, and a heartbeat writes the record anew, as a second file that
+    replaces the first at the path. A reclaim still in flight from before the lease changed hands could move the
+    first file aside between the heartbeat's read and its write: the release dropped one copy, and the reclaim's
+    put-back brought back the other.
+  - A heartbeat now leaves a record younger than a twelfth of its TTL as it is, 10 s of 120
+    (`HEARTBEAT_MIN_AGE_SHARE`). A longer batch still refreshes it every 40 s, and a batch on a lease just taken
+    saves a durable rewrite of the lock file.
+- **Measured** on stress benches: 5 writers and 2 writers that crash holding the lease (their lock is stale at once)
+  over a lock that starts stale. Faults are injected into the lock file's renames and unlinks, each with probability
+  20 %: a sharing violation, and a writer descheduled before the call, for up to 5 ms. A round counts when a writer
+  read the record of a writer whose release had returned.
+  - Threads that poll the lock themselves, 200 rounds:
+
+    | | no fault | sharing violations | descheduled | both |
+    |---|---|---|---|---|
+    | 0.38.7 | 10 | 29 | 45 | 69 |
+    | one move | 17 | 38 | 45 | 63 |
+    | one move, the record compared, put back as a file | 6 | 47 | 65 | 80 |
+    | and the release's search, one look | 0 | 0 | 1 | 0 |
+    | this release | 0 | 0 | 0 | 0 |
+
+    One move alone leaves about as many: a writer whose move failed tries again sooner than a retry would have.
+    Without the release's search, a put-back that retries gives the release more time to come first. Over 1,000-round
+    runs with two more seeds, and a fifth setting with writers descheduled half the time for up to 20 ms, the search
+    with one look left a lease behind in 1 to 7 rounds of every 1,000, and this release in none of 10,000.
+  - `Canon` writers through `write_nodes` and the queue, as in production, 400 rounds per setting: 0.38.7 left a
+    lease behind in 0, 16, 0 and 33 rounds (no fault, sharing violations, descheduled, both) and failed 0, 10, 0 and
+    46 writes; this release, none and none. Before
+    the heartbeat change the release's search, with its second look, still left 16 of 400 with both faults, and none
+    with the heartbeat turned off.
+  - A process per writer, 100 rounds: with both faults 0.38.7 left a lease behind in 35 and this release in none;
+    with no fault, neither.
+  - On Windows, with no fault injected, two runs of 200 rounds each: with threads, 0.38.7 left a lease behind in 7
+    and 9 rounds, and a release raised `PermissionError` 4 times in the second run; this release in none, and none
+    raised. Through the queue, 0.38.7 in 3 and 1 rounds, failing 7 and 1 writes; this release in none and none.
+
+### Not changed
+
+- Two writers can still be inside the lease at once when several reclaim one stale lock: a move that takes a live
+  lock leaves the path empty until its put-back, and a third writer can create its own lock in that gap. 0.14.3
+  accepted this; a rename has no compare-and-swap. On Linux the benches show it in 100 to 162 rounds of 200 with
+  threads, 93 to 171 of 200 through the queue and 22 to 30 of 100 with processes, on 0.38.7 and on this release
+  alike. The queue does not prevent it: a writer's first attempt goes around the queue, and every contender there
+  reaches a stale lock at the same moment. On Windows 0.38.7 showed it in 8 to 13 rounds of 200, and this release in
+  none.
+- A release can still miss a record that moves during both of its looks, and a heartbeat after the first 10 s can
+  still write a second copy while a reclaim from before the lease changed hands is in flight. Each needs a writer
+  stalled between its read and its move, for those 10 ms or those 10 s; no bench run showed either.
+- The release's retries, the TTL, the queue, and the staleness rules. A reclaim of a stale lock that nobody else
+  touches moves it, drops it and creates a new lock, as before.
+- `dirlock`, the provisioning lock, keeps its retried steal.
+
+### Upgrading
+
+- Nothing to do.
+
+### Tests
+
+- `tests/test_fix_lease_reclaim_race.py` (11 tests), each failing on 0.38.7 at the assertion it is named for:
+  - the replay above leaves no released writer's record at the path;
+  - a failed move loses the acquire, and the next attempt judges the lock again;
+  - a create still writing its record is put back, not dropped;
+  - a release drops its record from a reclaim's sideline, before the put-back;
+  - a release that finds its record nowhere looks once more;
+  - a heartbeat on a lease just taken writes no second copy, and a heartbeat leaves a young record as it is and
+    refreshes an older one;
+  - a release that cannot read its lock for a moment still releases;
+  - a put-back that fails leaves the record aside, never written to the path;
+  - a put-back never overwrites a lock created meanwhile (Windows semantics, played on POSIX);
+  - a release never deletes another writer's lock it could not put back.
+- `tests/test_fix_canon.py` (M6c): a put-back that fails twice is retried, and the live record is back at the path.
+- `tests/test_fix_lease_handoff.py`: the widened wave slows the put-back itself. It used to slow `_replace_lockfile`,
+  which the reclaim's move no longer goes through.
+
 ## 0.38.7 — 2026-12-11
 
 A section no build drew a claim from is no longer called changed. A section counts as built once any claim quotes it,

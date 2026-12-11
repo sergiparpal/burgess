@@ -35,6 +35,15 @@ CANON_SUBDIR = "canon"
 # Refresh the lease this many times per TTL while a long batch is in flight (write_nodes), so the
 # lease stays comfortably fresh inside the TTL window and a concurrent session never judges it stale.
 HEARTBEAT_REFRESHES_PER_TTL = 3
+# A heartbeat leaves a record younger than this share of its TTL as it is, 10 s of the production 120 (0.38.8,
+# LeaseLock.heartbeat). A heartbeat writes the record anew, as a second file that replaces the first at the path.
+# A contender that judged the previous, stale lock before this writer took the lease can move the first file aside
+# between the heartbeat's read and its write: two copies then exist, the release drops the one at the path, and
+# the contender's put-back brings back the other after the release has returned, a lease left behind. Such a
+# contender is in flight just after the lease changes hands, which is when write_nodes heartbeats, as its batch
+# starts; a record that young needs no refresh. On the stress bench through the queue, with both faults injected
+# (2026-12-11, DECISIONS.md), the up-front heartbeat left a lease behind in 16 rounds of 400; turned off, in none.
+HEARTBEAT_MIN_AGE_SHARE = 1 / 12
 # Bounded-retention housekeeping for the transient dotfiles the I/O paths can leave in the canon dir
 # (perf/housekeeping gap). Keep at most this many `.{name}.unreadable-*.bak` per note (newest first) so
 # the F28 recoverability intent is honored while the rest are pruned; reap crash-leftover `.tmp-*` and
@@ -96,17 +105,28 @@ LOCK_QUEUE_DEQUEUE_RETRY = 0.05  # brief retry so the common Windows unlink coll
 # measurement: under a synthetic filesystem where EVERY ticket unlink fails, 15s and 8s still spent the
 # budget and failed writes, while this drains the same 10-writer wave in ~6s with none lost.
 LOCK_QUEUE_STALL_SECS = 4.0
-# Bounded retry budget for the lease-file rename-aside CAS (release + stale-reclaim). On Windows,
-# os.replace() on the lock file fails with a sharing violation (PermissionError/ERROR_SHARING_VIOLATION)
-# while ANOTHER session momentarily holds it open for read — which the spinning waiters in
-# _acquire_lease_blocking do constantly. The reader closes within milliseconds, so retry briefly instead
-# of treating a transient violation as "gone": a release() that gives up leaves the lock file in place,
-# and because that orphaned record names a foreign host (never pid-probed stale, only TTL-stale) it would
-# block every waiter for the full TTL — far past LOCK_ACQUIRE_TIMEOUT — surfacing as a spurious
-# locked-vault error for a whole parallel wave. Kept well under the acquire budget; in practice it
+# Bounded retry budget for the lease file's renames and unlinks that must land: release()'s rename-aside,
+# putting back a lock moved aside by mistake (LeaseLock._put_back), and a release dropping its record from a
+# sideline. On Windows, os.replace() on the lock file fails with a sharing violation
+# (PermissionError/ERROR_SHARING_VIOLATION) while ANOTHER session momentarily holds it open for read — which
+# the spinning waiters in _acquire_lease_blocking do constantly. The reader closes within milliseconds, so
+# retry briefly instead of treating a transient violation as "gone": a release() that gives up leaves the
+# lock file in place, and because that orphaned record names a foreign host (never pid-probed stale, only
+# TTL-stale) it would block every waiter for the full TTL — far past LOCK_ACQUIRE_TIMEOUT — surfacing as a
+# spurious locked-vault error for a whole parallel wave. Kept well under the acquire budget; in practice it
 # succeeds on the first attempt or two (there are always reader-free windows between the waiters' backoff
 # sleeps). Same fail-closed posture as the lock reader/heartbeat (a transient IO error never "succeeds").
+# The stale-reclaim's own move is NOT retried (0.38.8, LeaseLock._reclaim_stale): a retry renames whatever
+# sits at the path by then, not the record judged stale, and an acquire that gives up only waits for its
+# next poll.
 LOCK_REPLACE_RETRY_TIMEOUT = 5.0
+# How long a release that found its record nowhere waits before it looks once more (0.38.8, LeaseLock.release).
+# A record can be moving while its owner looks: put back at the path by one contender between the owner's read of
+# the path and its listing of the sidelines, and moved aside again by another before its second read of the path.
+# A move and its put-back take microseconds, so a look this much later finds the record at rest. On the stress
+# bench (2026-12-11, DECISIONS.md) a release that looked once left a lease behind in 1 to 7 rounds of every 1,000,
+# in each of five fault settings; one that looked once more, in none of 10,000.
+LOCK_RELEASE_RELOOK = 0.01
 # How old a lock file holding no record (empty or not JSON) must be before acquire() reclaims it. O_EXCL
 # creates the file empty and the record lands a moment later, so a young unparseable file is a create in
 # flight and is respected, as an unreadable ticket is. Only a crash in that moment, or outside damage, leaves
@@ -251,51 +271,56 @@ class LeaseLock:
         if rec is not None and not self._rec_stale(rec, now):
             return False  # held by another live session
         # stale, or an orphaned unparseable file: reclaim atomically.
-        if not self._reclaim_stale(now):
+        if not self._reclaim_stale(now, rec):
             return False
         if self._try_exclusive_create(now):
             return True
         rec2 = self._read()  # lost the recreate race to a fresh acquirer; honor theirs unless it's us
         return bool(rec2 and self._owned_by_self(rec2))
 
-    def _unparseable_orphan(self, now: float) -> bool:
-        """True when the lock file is there but holds no record (empty or not JSON) and is older than
-        LOCK_UNPARSEABLE_GRACE: a crash between O_EXCL and the record write, or outside damage. A younger
-        one is a create still writing, and is respected, as an unreadable ticket is (`_ticket_orphaned`).
-        An absent file is not an orphan: the caller retries the create."""
+    def _unparseable_orphan(self, now: float, p: Path | None = None) -> bool:
+        """True when the lock file (or `p`, a lock file a reclaim moved aside: a rename keeps the mtime) is
+        there but holds no record (empty or not JSON) and is older than LOCK_UNPARSEABLE_GRACE: a crash
+        between O_EXCL and the record write, or outside damage. A younger one is a create still writing, and
+        is respected, as an unreadable ticket is (`_ticket_orphaned`). An absent file is not an orphan: the
+        caller retries the create."""
         try:
-            return (now - self.path.stat().st_mtime) > LOCK_UNPARSEABLE_GRACE
+            return (now - (self.path if p is None else p).stat().st_mtime) > LOCK_UNPARSEABLE_GRACE
         except OSError:
             return False
 
-    def _reclaim_stale(self, now: float) -> bool:
+    def _reclaim_stale(self, now: float, judged: dict | None) -> bool:
         """Rename the stale lock aside and clear it, so acquire() can O_EXCL-create a fresh one.
 
-        Returns True when the path is free to recreate (we moved-and-dropped the stale record, or it
-        had already vanished), False when we must abandon the acquire (a move failure, or the record
-        turned out to be LIVE after we moved it). Rename the stale lock aside — only ONE racer can move
-        a given inode, so exactly one wins the right to recreate; a racer whose rename fails (someone
+        `judged` is the record acquire() judged stale, or None for an unparseable file old enough to be a
+        crash leftover. Returns True when the path is free to recreate (we moved-and-dropped that lock, or
+        it had already vanished), False when we must abandon the acquire (the move failed, or it moved a
+        lock other than the one judged). Rename the stale lock aside — only ONE racer can move a given
+        inode, so exactly one wins the right to recreate; a racer whose rename finds nothing (someone
         already moved/removed it) falls through and competes on the O_EXCL.
+
+        ONE move, never retried (0.38.8). A rename moves whatever sits at the path when it lands, not the
+        record judged. Through 0.38.7 a failed move (a Windows sharing violation) was retried for up to
+        LOCK_REPLACE_RETRY_TIMEOUT, and meanwhile a second contender could reclaim the same stale lock and
+        create its own, which the retry then moved aside: with its holder released in between, the
+        put-back left a lease behind for its TTL. A failed move now loses this acquire, and the caller's
+        next attempt reads and judges the lock again, so every move follows its own judgment. Liveness
+        stays on the rename side: nothing waits on this move but its own caller's next poll.
         """
         sidelined = self.path.with_name(f"{self.path.name}.stale-{self.pid}-{int(now * 1000)}")
         try:
-            _replace_lockfile(self.path, sidelined)  # retry transient Windows sharing violations
+            os.replace(self.path, sidelined)
         except FileNotFoundError:
             return True  # already reclaimed/removed; just try to create
         except OSError:
-            return False  # persisted past the retry budget — lose this acquire and let the caller retry
-        # Re-validate the record we actually moved: if the owner refreshed its heartbeat in the
-        # window between our is_stale() read and this move, we just sidelined a LIVE lock. Put it
-        # back and lose the race rather than steal it (closes the residual reclaim TOCTOU).
-        moved = self._read_path(sidelined, tolerant=True)
-        if moved is not None and not self._rec_stale(moved, now):
-            # Restore the live record. A transient OSError on the reverse rename (EIO/ENOSPC/EPERM —
-            # os.replace cannot raise on an existing target or EXDEV here, same parent dir) would
-            # otherwise orphan the live owner's only record at the sidelined path and leave self.path
-            # empty, so the live owner silently loses its lease until its NEXT acquire() re-O_EXCLs it.
-            # Don't blind-`pass`: fall back to writing the record's content back to self.path so the
-            # canonical path is never left empty, then drop the sideline. The reaper sweeps any leak.
-            self._restore_or_copy_back(sidelined, moved)
+            return False  # a sharing violation (Windows) or another error: judge the lock again next poll
+        # Drop only the lock we judged (0.38.8). A move can still take another one: a lock a second
+        # contender created after reclaiming the same stale record between our read and our move, or a
+        # heartbeat that landed in that gap. That lock is live, or a create still writing its record (which
+        # through 0.38.7 read as "no record" here and was dropped, letting two writers in), so put it back
+        # and lose the race rather than steal it.
+        if not self._moved_is_judged(sidelined, judged, now):
+            self._put_back(sidelined)
             return False
         try:
             os.unlink(sidelined)
@@ -303,35 +328,47 @@ class LeaseLock:
             pass
         return True
 
-    def _restore_or_copy_back(self, sidelined: Path, rec: dict) -> bool:
-        """Put a sidelined-but-LIVE lock record back at self.path. Try the atomic reverse rename first;
-        on a transient OSError (EIO/ENOSPC/EPERM) fall back to copying the record's content to self.path
-        (so the live owner's canonical path is never left empty) and dropping the sideline. Returns True
-        if self.path ends up holding the live record. Best-effort throughout — on total failure the live
-        owner re-O_EXCLs the path on its next acquire() and the reaper sweeps the sideline."""
+    def _moved_is_judged(self, sidelined: Path, judged: dict | None, now: float) -> bool:
+        """Whether the lock file a reclaim moved aside is the one acquire() judged stale. A record is compared
+        whole, so a heartbeat or another writer's lock differs from it. An unparseable file was judged by
+        its age, so it must still hold no record and be as old: a young one is a create still writing. A
+        file that cannot be read now is not the one judged (the put-back then finds it, or finds it gone)."""
+        moved = self._read_path(sidelined, tolerant=True)
+        if judged is not None:
+            return moved == judged
+        return moved is None and self._unparseable_orphan(now, sidelined)
+
+    def _put_back(self, sidelined: Path) -> bool:
+        """Return a lock file we moved aside to the path, by moving the file back. True when it is back.
+
+        Never by writing its record (0.38.8): the record stays in exactly one place, the path or this
+        sideline, so its owner's release() can always find it (`_drop_own_sidelined`), and a release that
+        drops it from here first leaves nothing to put back (FileNotFoundError). Through 0.38.7 a failed
+        rename fell back to writing the moved record's content to the path, which brought back a record
+        whose owner had released meanwhile: a lease left behind for its TTL. A put-back that does not land
+        leaves the record here, for its owner's release to drop and the reaper to sweep.
+
+        os.rename, not os.replace: on Windows it refuses to overwrite (FileExistsError), so a lock a third
+        writer created at the path meanwhile stays with that writer, still inside, while the one we moved
+        waits here for its owner's release. On POSIX a rename replaces: a lock created in the moment between
+        our move and this put-back is overwritten, its writer stays inside beside the owner (the overlap
+        0.14.3 accepted), and its release finds no record of its own, so it leaves nothing behind. POSIX has
+        no sharing violation, so that moment is the move's own, never a retry's. A transient error is retried
+        within LOCK_REPLACE_RETRY_TIMEOUT; the file retried is our own sideline, which only its owner's
+        release removes, so a retry cannot move a lock other than the one we moved."""
         try:
-            os.replace(sidelined, self.path)
+            _retry_lock_io(os.rename, sidelined, self.path)
             return True
-        except OSError:
-            pass
-        # rename failed transiently — write the record's content back so self.path isn't left empty
-        try:
-            _atomic_write(self.path, json.dumps(rec))
-            try:
-                os.unlink(sidelined)
-            except OSError:
-                pass
-            return True
-        except OSError:
+        except OSError:  # FileNotFoundError (its owner dropped it), FileExistsError, or past the budget
             return False
 
     @staticmethod
     def _read_path(p: Path, *, tolerant: bool = False) -> dict | None:
         """Parse the JSON lock record at `p`; a missing (FileNotFoundError) or corrupt (ValueError) file
         reads as "no record". The LIVE lock reader (_read) fails CLOSED on any OTHER OSError — an
-        unreadable HELD lock must never be misread as free. The SIDELINED reclaim re-read passes
-        tolerant=True: it just moved the file aside, so a transient OSError there means "treat as gone"
-        and proceed (the move already serialized racers)."""
+        unreadable HELD lock must never be misread as free. The reads of a SIDELINED file pass
+        tolerant=True, and each fails safe its own way: the reclaim's re-read treats a file it cannot read as
+        not the lock it judged and puts it back (0.38.8), and a release treats one as not its record."""
         try:
             return json.loads(p.read_text(encoding="utf-8"))
         except (FileNotFoundError, ValueError):
@@ -378,6 +415,10 @@ class LeaseLock:
             if rec is None or not self._owned_by_self(rec):
                 return
             now = time.time() if now is None else now
+            # Leave a young record (0.38.8): a rewrite is a second copy of it, and a reclaim still in flight
+            # from before we took the lease can hold the first one aside (HEARTBEAT_MIN_AGE_SHARE).
+            if now - rec.get("heartbeat_at", 0) < self.ttl * HEARTBEAT_MIN_AGE_SHARE:
+                return
             merged = dict(rec)
             merged.update({"pid": self.pid, "host": self.host, "ttl": self.ttl, "heartbeat_at": now})
             merged.setdefault("acquired_at", now)
@@ -392,29 +433,95 @@ class LeaseLock:
         # inode), confirm the MOVED record is still ours, then unlink it; if the path was already
         # reclaimed (our rename moved someone else's record, or the record changed under us) put it back
         # and leave the successor's lock untouched (F15).
-        rec = self._read()
-        if not (rec and self._owned_by_self(rec)):
-            return
+        #
+        # A record of ours that is not at the path may sit in a sideline (0.38.8): a reclaim that moved our
+        # LIVE lock aside puts it back once it sees the lock is not the one it judged, and a release that
+        # found nothing at the path used to return before that put-back, which then left our record behind
+        # for its TTL. So a release that does not find its record at the path drops it from the sideline it
+        # sits in; if it went back to the path meanwhile, it is released from there. Every look that finds
+        # the record moving takes another contender's move, so the looks end; LOCK_REPLACE_RETRY_TIMEOUT
+        # bounds them, and past it the TTL is the backstop, as for a release whose rename never lands.
+        deadline = time.monotonic() + LOCK_REPLACE_RETRY_TIMEOUT
+        looked_again = False
+        while True:
+            if self._own_at_path():
+                if self._release_at_path():
+                    return
+                # our record left the path while we released it: look for it again
+            else:
+                dropped = self._drop_own_sidelined()
+                if dropped:
+                    return
+                if dropped is None and not self._own_at_path():
+                    # In no sideline, and not at the path on either read. It may still be moving between
+                    # them, so look once more when it has come to rest (LOCK_RELEASE_RELOOK); found nowhere
+                    # again, none is left.
+                    if looked_again:
+                        return
+                    looked_again = True
+                    time.sleep(LOCK_RELEASE_RELOOK)
+                # it left its sideline before we could drop it, or it is back at the path: look again
+            if time.monotonic() >= deadline:
+                return
+
+    def _own_at_path(self) -> bool:
+        """Whether the lock path holds our record, for release(). A lock file that cannot be read for a moment
+        (on Windows, another handle in the middle of renaming or deleting it) reads as not ours, and release()
+        looks again (0.38.8). Through 0.38.7 that OSError escaped release(): the record stayed at the path for
+        its TTL, and the writer's `finally` turned a write that had landed into an error."""
+        try:
+            rec = self._read()
+        except OSError:
+            return False
+        return bool(rec and self._owned_by_self(rec))
+
+    def _release_at_path(self) -> bool:
+        """Move our record at the path aside and drop it (F15's rename-then-verify). False when our
+        record left the path before our move landed, so release() looks for it again; True otherwise,
+        including a rename that failed past its retry budget (the TTL is then the backstop)."""
         sidelined = self.path.with_name(f"{self.path.name}.release-{self.pid}-{int(time.time() * 1000)}")
         try:
             _replace_lockfile(self.path, sidelined)  # retry transient Windows sharing violations
-        except (FileNotFoundError, OSError):
-            return  # already gone/reclaimed (or a persistent IO error) — nothing of ours to release
+        except FileNotFoundError:
+            return False  # moved aside between our read and our move (a reclaim): look for it there
+        except OSError:
+            return True  # a persistent IO error — nothing more to do here; the TTL is the backstop
         moved = self._read_path(sidelined, tolerant=True)
         if moved is not None and self._owned_by_self(moved):
             try:
                 os.unlink(sidelined)
             except OSError:
                 pass
-            return
-        # we moved a foreign/changed record aside (a successor reclaimed the path) — restore it
+            return True
+        # We moved a foreign/changed record aside (a successor reclaimed the path): put it back. Never
+        # delete it (0.38.8): its writer may be live, and a put-back that does not land leaves it in our
+        # sideline, where that writer's own release finds it (`_drop_own_sidelined`).
+        self._put_back(sidelined)
+        return False
+
+    def _drop_own_sidelined(self) -> bool | None:
+        """Drop our record from the sideline it was moved to: a reclaim's (`.stale-*`) or another
+        writer's release (`.release-*`), either about to put it back at the path. None when no sideline
+        holds a record of ours, False when one left its sideline before we could drop it (put back at
+        the path), so release() looks again, True otherwise."""
         try:
-            os.replace(sidelined, self.path)
+            aside = [p for pat in (f"{self.path.name}.stale-*", f"{self.path.name}.release-*")
+                     for p in sorted(self.path.parent.glob(pat))]
         except OSError:
+            return None
+        dropped = None
+        for p in aside:
+            rec = self._read_path(p, tolerant=True)
+            if not (rec and self._owned_by_self(rec)):
+                continue
             try:
-                os.unlink(sidelined)
+                _retry_lock_io(os.unlink, p)  # retry a sharing violation while its mover reads it
+            except FileNotFoundError:
+                return False  # it left its sideline before our unlink (put back at the path): look again
             except OSError:
-                pass
+                pass  # it would not go within the budget: nothing more to do, the TTL is the backstop
+            dropped = True
+        return dropped
 
     # ---- FIFO ticket queue (fairness for the BLOCKING acquire — see LOCK_QUEUE_DIRNAME)
     #
@@ -581,20 +688,30 @@ class LeaseLock:
 def _replace_lockfile(src: Path, dst: Path) -> None:
     """os.replace(src, dst) for the lease file, resilient to transient Windows sharing violations.
 
-    The rename-aside CAS (release/_reclaim_stale) moves `self.path` while concurrent waiters may have it
-    open for read; on Windows that raises PermissionError (ERROR_SHARING_VIOLATION) because Python's
-    open() does not grant FILE_SHARE_DELETE. The reader closes within milliseconds, so retry within a
-    bounded budget rather than mistaking the violation for a free path. FileNotFoundError propagates
-    IMMEDIATELY (the source is genuinely gone — already reclaimed), and a persistent OSError is re-raised
-    after the budget so the caller's own except clause still degrades gracefully (the TTL is the backstop).
+    release()'s rename-aside CAS moves `self.path` while concurrent waiters may have it open for read; on
+    Windows that raises PermissionError (ERROR_SHARING_VIOLATION) because Python's open() does not grant
+    FILE_SHARE_DELETE. The reader closes within milliseconds, so retry within a bounded budget rather than
+    mistaking the violation for a free path. FileNotFoundError propagates IMMEDIATELY (the source is
+    genuinely gone — already reclaimed), and a persistent OSError is re-raised after the budget so the
+    caller's own except clause still degrades gracefully (the TTL is the backstop). The stale-reclaim does
+    not come here (0.38.8): its move is one attempt, see LeaseLock._reclaim_stale.
     """
+    _retry_lock_io(os.replace, src, dst)
+
+
+def _retry_lock_io(op, *paths: Path) -> None:
+    """Run a lease-file rename or unlink (`op(*paths)`), retrying a transient OSError — a Windows sharing
+    violation while another session has the file open — within LOCK_REPLACE_RETRY_TIMEOUT.
+    FileNotFoundError and FileExistsError propagate at once: they are answers (the file left, or the
+    target is taken), not transients. A persistent error is re-raised after the budget. Only for an
+    operation whose retry acts on the same file: the stale-reclaim's move is not one (0.38.8)."""
     deadline = time.monotonic() + LOCK_REPLACE_RETRY_TIMEOUT
     backoff = LOCK_RETRY_INITIAL
     while True:
         try:
-            os.replace(src, dst)
+            op(*paths)
             return
-        except FileNotFoundError:
+        except (FileNotFoundError, FileExistsError):
             raise
         except OSError:
             now = time.monotonic()
@@ -1151,7 +1268,9 @@ class Canon:
         (review-r11)."""
         hb_interval = self.lock.ttl / HEARTBEAT_REFRESHES_PER_TTL
         last_hb = time.monotonic()
-        self.lock.heartbeat()  # one refresh up front, then only when hb_interval has elapsed
+        # one refresh up front, then only when hb_interval has elapsed. The up-front one leaves a lease just taken
+        # as it is (HEARTBEAT_MIN_AGE_SHARE) and refreshes one taken earlier.
+        self.lock.heartbeat()
         wrote_any = False
         for node in nodes:
             now_mono = time.monotonic()

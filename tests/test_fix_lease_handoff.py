@@ -28,7 +28,6 @@ from pathlib import Path
 
 import pytest
 
-from kg_engine import canon as canon_mod
 from kg_engine.canon import LOCK_NAME, LOCK_UNPARSEABLE_GRACE, Canon, LeaseLock
 from kg_engine.model import Node
 
@@ -95,7 +94,7 @@ def test_acquire_judges_the_record_it_read_not_a_re_read(tmp_path: Path, monkeyp
     reads = iter([live, None, None, None])
     monkeypatch.setattr(contender, "_read", lambda: next(reads))
     reclaims: list = []
-    monkeypatch.setattr(contender, "_reclaim_stale", lambda now: reclaims.append(now) or True)
+    monkeypatch.setattr(contender, "_reclaim_stale", lambda now, judged: reclaims.append(now) or True)
     assert contender.acquire() is False
     assert reclaims == []
 
@@ -107,7 +106,7 @@ def test_a_read_that_finds_the_lock_gone_after_a_lost_create_is_retried(tmp_path
     monkeypatch.setattr(contender, "_read", lambda: None)
     monkeypatch.setattr(contender, "_try_exclusive_create", lambda now: False)
     reclaims: list = []
-    monkeypatch.setattr(contender, "_reclaim_stale", lambda now: reclaims.append(now) or True)
+    monkeypatch.setattr(contender, "_reclaim_stale", lambda now, judged: reclaims.append(now) or True)
     assert contender.acquire() is False
     assert reclaims == []
 
@@ -152,12 +151,11 @@ def test_a_widened_handoff_never_leaves_a_lease_behind(tmp_path: Path, monkeypat
             f.write(json.dumps(self._record(now)))
         return True
 
-    real_replace = canon_mod._replace_lockfile
+    real_put_back = LeaseLock._put_back
 
-    def slow_replace(src, dst):
-        real_replace(src, dst)
-        if ".stale-" in Path(dst).name:
-            time.sleep(0.05)
+    def slow_put_back(self, sidelined):                # since 0.38.8 a reclaim moves once, then puts back
+        time.sleep(0.05)
+        return real_put_back(self, sidelined)
 
     # A lease left behind is a lock record whose writer has gone: another writer reads it after its owner's
     # release() returned. The test watches every read for one rather than timing the wave (2026-12-11). On
@@ -190,7 +188,7 @@ def test_a_widened_handoff_never_leaves_a_lease_behind(tmp_path: Path, monkeypat
         return rec
 
     monkeypatch.setattr(LeaseLock, "_try_exclusive_create", slow_create)
-    monkeypatch.setattr(canon_mod, "_replace_lockfile", slow_replace)
+    monkeypatch.setattr(LeaseLock, "_put_back", slow_put_back)
     monkeypatch.setattr(LeaseLock, "release", release)
     monkeypatch.setattr(LeaseLock, "_read", read)
 
