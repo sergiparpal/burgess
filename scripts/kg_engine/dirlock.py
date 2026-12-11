@@ -11,7 +11,10 @@ now has ONE home with its own unit-test surface instead of being re-derived insi
 
 The parallel-by-design pairs with ``canon.LeaseLock``, stated once here:
   - steal discipline: sideline atomically (``os.replace``), RE-VALIDATE the exact dir moved
-    aside, restore it when the holder proves live (``LeaseLock._reclaim_stale``);
+    aside, restore it when the holder proves live (``LeaseLock._reclaim_stale``). Since 0.38.8 the
+    lease moves its stale lock ONCE and drops only the record it judged, and its release looks for
+    its record in the sidelines; the steal here still retries its move, and a lock dir it restores
+    after its holder's release stays until that holder's pid probes dead (2026-12-11, DECISIONS.md);
   - release ownership re-check via a nonce token, so a falsely-stolen holder never deletes the
     thief's fresh lock on its way out (F15);
   - pid-probe semantics: cross-host or host-less records assume-alive; same-host records are probed
