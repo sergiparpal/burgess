@@ -27,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -259,16 +260,31 @@ def _launch(tmp_path: Path, *, mcp_timeout_ms: int, fail_secs: float) -> "tuple[
     return r, time.monotonic() - t0, data
 
 
+def _logged_at(log: str, fragment: str) -> float:
+    """When the launcher wrote its first server.log line holding `fragment`: the time it puts at the head of each
+    line (`new Date().toISOString()`, UTC to the millisecond), as seconds since the epoch."""
+    line = next(line for line in log.splitlines() if fragment in line)
+    return datetime.strptime(line.split(" ", 1)[0], "%Y-%m-%dT%H:%M:%S.%f%z").timestamp()
+
+
 @needs_node
 def test_a_build_that_fails_during_the_wait_is_reported_as_failed(tmp_path):
     r, elapsed, data = _launch(tmp_path, mcp_timeout_ms=30_000, fail_secs=0.5)  # a 20 s window
 
     assert r.returncode == 1
-    assert elapsed < 12, f"the wait should end when the build fails, not at the window's end ({elapsed:.1f}s)"
     assert f"could not be built: {REFUSED}." in r.stderr
     assert str(data / "provision.log") in r.stderr and "will not help" in r.stderr
     assert "still being set up" not in r.stderr
-    assert f"venv build failed (2026-11-16T13:02:40Z): {REFUSED}" in (data / "server.log").read_text(encoding="utf-8")
+    log = (data / "server.log").read_text(encoding="utf-8")
+    assert f"venv build failed (2026-11-16T13:02:40Z): {REFUSED}" in log
+    # The wait ends at its first poll after the build fails, within a second, not at the window's end, nearly
+    # 20 s later. Timed on the processes' own clocks, from the failure (the record's mtime, which the launcher
+    # compares too) to the line the launcher writes as it stops. Through 2026-12-11 this was `elapsed < 12` on the
+    # test's wall clock, which also counts the runner's start-up (see test_fix_cold_start.py). Half the window
+    # parts the two.
+    waited = _logged_at(log, "venv build failed") - (data / "provision.failed").stat().st_mtime
+    assert waited < 10, (f"the wait should end when the build fails, not at the window's end ({waited:.1f}s after "
+                         f"it; {elapsed:.1f}s on the wall clock)\n{log}")
     assert r.stdout == "", "nothing but JSON-RPC may reach stdout"
 
 

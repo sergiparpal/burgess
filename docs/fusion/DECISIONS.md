@@ -6697,3 +6697,72 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_dev_guide_location.py`, 4 tests: no root CLAUDE.md; the guide at
   `.claude/CLAUDE.md` says where it lives and why; `validate_plugin.py` refuses a root CLAUDE.md; and it passes on
   the repository.
+
+## A launcher test times its wait on the processes' own records, not on its wall clock (2026-12-11)
+
+- **What it answers:** on PR #213, the windows-latest / Python 3.12 leg (run 48742675979, job 149838509187,
+  2026-12-11 08:17Z) failed `test_fix_cold_start.py::test_cold_launch_hands_the_build_off_and_gives_up_cleanly`:
+  `assert 1.4 <= run.elapsed < 15` got 17.531.
+  - Every assertion before it passed: exit 1, one `--background` hand-off for the right venv, without
+    `--reconcile`, and no build in the launcher's own process. The launcher gave up as designed; only the wall
+    clock was out.
+  - The Windows leg had passed the 30 runs before (2026-12-06 to 12-11, legs of 561 to 927 s), and the test had
+    not changed since e72568b (0.4.3, #64). The leg's re-run (attempt 2, 08:39Z to 08:53Z) passed.
+  - The log says no more than the number, since the assertion's message was `run.elapsed`. 17.5 s is 15 s, the
+    launcher's `PROBE_TIMEOUT_MS`, plus 2.5 s, as if one spawn had hit its cap, but nothing recorded which, or
+    whether.
+- **What the wall clock held:** Node's start, the system-Python probes (`py` first on Windows), the hand-off's
+  interpreter, the wait and the exit. Every spawn the launcher makes is bounded only by `PROBE_TIMEOUT_MS`. The
+  wait counts from the launcher's start, so a start-up longer than the window leaves no wait at all, and the wall
+  clock then measures the runner alone.
+  - Reproduced on Linux with a `python3` first on PATH that sleeps past 15 s, the next candidate answering: every
+    assertion of the test passed but the bound. Elapsed 15.09 s; the hand-off came at 15.08 s and the give-up
+    5 ms after it.
+- **What the upper bound has to catch:**
+  - A launcher that waits for the build. The build never lands here, so that launcher writes no line, and the
+    test's 60 s subprocess timeout ends the run. The bound added nothing to that timeout, which now fails with a
+    message saying so instead of a bare `TimeoutExpired`.
+  - A launcher whose wait outlasts its window, e.g. one that ignores MCP_TIMEOUT and waits the default's 20 s.
+    The bound caught that on any runner, and failed a correct launcher on a slow one.
+- **Decision:** the end-to-end tests time the wait on the processes' own records.
+  - The stand-in bootstrap records when each call ran (`{"args", "at"}`), and the launcher stamps each line of
+    server.log. `Launch.wait_secs(until)` runs from the `--background` record to the first line holding `until`,
+    so the runner's start-up stays out.
+  - The bound is the client's own MCP_TIMEOUT. The window ends a start-up reserve (10 s) before it, so a wait
+    that outlasts the client was not a wait for the window, and the reserve is the slack a slow runner gets, as
+    it is the engine's in production.
+  - The cold test: from the hand-off to `venv not ready inside the connect window`, under 11.5 s. A default-window
+    wait now passes only when the start-up before the hand-off takes over 8.5 s. The lower bound stays on the wall
+    clock (`elapsed >= 1.4`), which a slow runner only lengthens.
+  - `test_a_build_that_lands_inside_the_window_is_launched_in_the_same_session` (`elapsed < 15`, line 284): from
+    the hand-off to `supervisor up`, the line written as the engine is launched, under 16 s, its MCP_TIMEOUT.
+  - A failure message gives the timeline: each stand-in call and each launcher line, in seconds from Node's
+    spawn, then stderr. A start-up stall shows as a late hand-off.
+- **Its twin:** `test_fix_windows_signed_venv.py::test_a_build_that_fails_during_the_wait_is_reported_as_failed`
+  bounded the same launcher's wall clock at 12 s (a 20 s window, a build that fails 0.5 s in), with less margin
+  than the test that failed. It now times from the failure (the mtime of `provision.failed`, which the launcher
+  compares too) to `venv build failed`, under 10 s, half the window: a poll is 1 s, the window's end nearly 20 s.
+- **Checked by mutating the launcher**, restored after:
+  - waiting the default window (`provisionDeadline(startedAt, {})`): the cold test fails (19.96 s against 11.5),
+    and so does the new pin (16.97 s);
+  - waiting for the build (`deadline: Infinity`): the run hits the 60 s timeout, and the test fails saying so;
+  - arming the window again after the hand-off: the new pin fails (2.01 s against 1.0);
+  - ignoring a failed build: the twin fails (19.4 s against 10).
+  - The test of a build that lands inside its window catches none of them, as before: its build lands after a
+    second, whatever the window.
+- **Rejected alternatives:**
+  - *Raise the bound,* say to 30 s. A default-window wait would pass, and a runner that stalls twice would still
+    fail.
+  - *Drop the upper bound and leave it to the 60 s timeout.* That catches a wait for the build, not a wait of the
+    wrong length.
+  - *Log the wait's start in `launch_server.mjs`.* A shipped change, and a release, for a test's sake; the
+    hand-off record gives the same start.
+- **Not done:**
+  - The start-up itself is no longer timed by these tests. A probe that stalls in production spends the client's
+    window, and `PROBE_TIMEOUT_MS` is what bounds it.
+  - Where the 17.5 s went stays unknown.
+  - Tests only: no version bump, no release.
+- **Pinned in:** `tests/test_fix_cold_start.py`: the two tests above, and
+  `test_a_start_that_spends_the_window_ends_the_wait_at_once`, a 3 s start-up against a 2 s window. The wall
+  clock counts that start-up; the wait stays under 1 s, half the window, where a window armed again after the
+  hand-off would wait 2 s. And `tests/test_fix_windows_signed_venv.py`, the twin.
