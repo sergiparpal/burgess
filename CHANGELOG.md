@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.38.6 — 2026-12-11
+
+An attacked hub no longer comes back because a long note shares three common words with it. A paragraph of the new
+text must now share a quarter of the hub's words too, as a waiting item's must since 0.37.4. A hub that does come back
+on new text now waits for the hubs no pass has attacked since their last grounded claim. In the first test project, a
+report on neuro-symbolic AI reopened 19 attacked hubs over the passes of 2026-12-10, and none of their attacks found
+anything in it. With this release 7 of them stay closed, and the first places of each pass go to the hubs never
+attacked, 7 of 13 of which got counter-edges that day.
+
+### Changed
+
+- **An attacked hub comes back on new text only where one paragraph holds a quarter of its words.**
+  - Since 0.35.0 a hub an adversarial pass attacked comes back once a build has read text that bears on it, so a note
+    added after the attack is searched against it too. Text bore on a hub when one paragraph shared three of its words.
+  - In the first test project the user added a 252 KB report on neuro-symbolic AI on 2026-12-09. It uses the graph's
+    classical methods as components. Over the seven passes of 2026-12-10 it reopened 19 hubs, each on three or four of
+    its words. None of their attacks found anything in it: 18 wrote nothing, and the one that wrote counter-edges drew
+    them from another note.
+  - Now a paragraph must share three of the hub's words and a quarter of them, rounded up (`WAKE_SHARE`, the bar a
+    waiting item's wake uses since 0.37.4). Nothing changes for a hub of 12 words or fewer.
+- **A hub back on new text comes after the others.**
+  - A pass attacks at most five hubs, the most connected first. A hub attacked once already is often among the most
+    connected, since passes attack those first, so on 2026-12-10 the reopened hubs took the first places of each pass.
+    Of the 13 hubs those passes attacked for the first time, 7 got counter-edges.
+  - Now `hubs` lists a hub back on new text after the hubs no pass has attacked since their last grounded claim: those
+    never attacked, and those back because a newer claim of theirs was grounded. Each group keeps the degree's order,
+    and a reopened hub the five places leave out comes in a later pass.
+- **Checked** with the engine on copies of two test projects, no model:
+  - in the first, each of the 19 hubs taken as attacked when its last attack before 2026-12-10 was settled, with the
+    reads recorded before that day's passes: 0.38.5's bar reopens all 19, and this release's bar 12. The 7 that stay
+    closed are hubs of 14 to 18 words: model-checking, solvers-de-restricciones, analisis-estatico-por-patrones,
+    control-predictivo-basado-en-modelo, fuzzing-guiado-por-cobertura, inferencia-difusa and solvers-asp;
+  - autonomia-n4-a-escala, the one reopened hub that got counter-edges that day, still comes back;
+  - in another test project, the hub whose case led to 0.35.0 still comes back: on 2026-12-03 a note added an hour
+    after its attack held three of its seven words, and an attack later found counter-edges there. The hub that note
+    says nothing about stays closed.
+
+### Not changed
+
+- What a reopened hub's attack searches, and the sections `new_text` names for it.
+- A hub back because a newer claim of its own was grounded (0.8.0).
+- A focus: it names what to attack, new text or not, in degree order.
+- The five places of a pass, and the re-examination flags, which keep their bar of three words.
+- The graph and every verdict. The release changes which attacked hubs `/burgess:kg-ground` offers again, and in what
+  order.
+
 ## 0.38.5 — 2026-12-10
 
 A passage that several sections repeat word for word is judged in the section that names its claim's nodes. A

@@ -1409,7 +1409,7 @@ was saved to a file, and was read with scripts that auto mode stopped on permiss
 ```
 
 - `hubs` — the adversarial grounder's candidates: up to 5 nodes (within the focus) with 3 or more live claims,
-  the most connected first. `degree` counts live claims only: a refuted or obsolete edge
+  the most connected first, a hub back on new text after the others (0.38.6). `degree` counts live claims only: a refuted or obsolete edge
   (`NON_LIVE_STATE_VALUES`, as on every structural surface) does not count, and neither does a counter-edge.
 - `attacked_hubs` — the nodes left out of `hubs` because an adversarial pass attacked them and none of their
   claims was grounded since (0.8.0), most connected first. A counter-edge is one whose `notes` open with
@@ -1423,8 +1423,11 @@ was saved to a file, and was read with scripts that auto mode stopped on permiss
   `new_text: {since, sections: [{source_file, section, title}]}`, when a build has read text that bears on it
   since its attack was settled (`since`: the newest time among its marks; none while a counter-edge awaits a
   verdict). That text is a paragraph an extraction read first after `since` (a baseline's never counts), in a
-  usable source, sharing 3 of the hub's own words (`BEARING_WORDS`, the bar a new source's wake uses); `sections`
-  lists where it is, at most 8. Through 0.34.1 only a newer grounded claim reopened a hub, so a note added after
+  usable source, sharing 3 of the hub's own words (`BEARING_WORDS`) and, since 0.38.6, a quarter of them, rounded up
+  (`WAKE_SHARE`, the bar a waiting item's wake uses); `sections` lists where it is, at most 8. Such a hub is listed
+  after the hubs no pass has attacked since their last grounded claim (0.38.6), each group in degree order. On
+  2026-12-10 three words let a long report on a neighbouring field reopen 19 hubs, and none of their attacks found
+  anything in it, while 7 of the 13 hubs attacked for the first time got a counter-edge. Through 0.34.1 only a newer grounded claim reopened a hub, so a note added after
   its attack was never searched against it. A `focus` skips this memory (and leaves `attacked_hubs` empty): naming a
   concept is how a user asks for a second attack on it. Through 0.7.0 nothing recorded an attack and the
   degree counted every edge, so every pass offered the same five hubs and left ten new unverified

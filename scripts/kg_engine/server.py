@@ -4361,7 +4361,9 @@ class KGEngine:
         `attacked_hubs` instead (`groundplan.already_attacked`), so each pass attacks the next hubs down the
         list and Stage 2 ends once every hub has been attacked. Such a hub comes back (0.35.0) when a build has read
         text that bears on it since its attack was settled (`_hub_new_text`): its entry then carries `new_text`,
-        `{since, sections}`, the sections of that text, which its attack could not search. An attack that wrote no counter-edge counts
+        `{since, sections}`, the sections of that text, which its attack could not search. Since 0.38.6 it comes after
+        the hubs no pass has attacked since their last grounded claim, and text bears on it only where a paragraph
+        holds a quarter of its words too, as for a waiting item's wake. An attack that wrote no counter-edge counts
         once the adversarial grounder records it with `kg_record_attack` (0.10.0): the record stands for a
         counter-edge judged at its time. A `focus` skips that memory: naming a concept is how a user asks
         for a second attack on it. Through 0.7.0 the degree counted every edge, refuted ones and the
@@ -4663,9 +4665,15 @@ class KGEngine:
                 if found:
                     reopened[nid] = {"since": since, "sections": found}
             done -= set(reopened)
+        # A hub back on new text alone goes after the hubs no pass has attacked since their last grounded claim
+        # (0.38.6): its attack already searched every other text. On 2026-12-10, 7 of the 13 hubs the first test
+        # project's passes attacked for the first time got a counter-edge, and none of the 19 that new text
+        # reopened got one from that text; ranked by degree, the reopened ones took the first places of each pass.
+        # Within each group the order stays the degree's (a stable sort).
+        open_hubs = sorted(((nid, d) for nid, d in eligible if nid not in done), key=lambda row: row[0] in reopened)
         hubs = [{"id": nid, "label": by_id[nid].label if nid in by_id else nid, "degree": d,
                  **({"new_text": reopened[nid]} if nid in reopened else {})}
-                for nid, d in eligible if nid not in done][:5]
+                for nid, d in open_hubs][:5]
         # Set whenever nothing is usable (0.22.2), even when nothing was left out because every such item was
         # already waiting: the field pass of 2026-11-22 read `blocked: null` under a policy no source met.
         blocked = None
@@ -4963,14 +4971,18 @@ class KGEngine:
         (`groundplan.attack_settled_at`; `_read_after`, the rule an obsolete claim comes back by): a note added or
         edited since, once a build has read it. A unit a baseline took is not, and neither is text no build has read
         yet, which has no time to measure from. It must lie in a usable source, since an attack could fail nothing
-        with it, and a paragraph of it must share `BEARING_WORDS` of the hub's own words (`Projector._claim_words`,
-        the bar a re-examination flag and a new source's wake use): a note that says nothing about the hub never
-        reopens it. ``reads`` is `_read_sections()`; ``cache`` keeps each file's units for one plan.
+        with it, and a paragraph of it must share `BEARING_WORDS` of the hub's own words (`Projector._claim_words`)
+        and, since 0.38.6, `WAKE_SHARE` of them, rounded up: the bar a waiting item's wake uses since 0.37.4. A note
+        that says nothing about the hub never reopens it, and neither does a long one that shares three common words
+        with a hub of many. ``reads`` is `_read_sections()`; ``cache`` keeps each file's units for one plan.
 
         Text a build reads for the first time counts as new even when it was in the file before the attack (a
         section no build had read): such a hub is attacked once more, and that attack marks it again. On the field
         graph of 2026-12-04 the rule reopens the hub a new note bore on, where two of the note's 287 paragraphs
-        share three of the hub's words, and leaves the other attacked hub closed."""
+        share three of the hub's seven words, and leaves the other attacked hub closed. On 2026-12-10 a 252 KB report
+        on neighbouring topics reopened 19 hubs of the first test project on three words, and none of their 19
+        attacks found anything in it. A quarter keeps 7 of them closed, hubs of 14 to 18 words, and still reopens
+        the hub of 2026-12-04, three of whose seven words its note holds."""
         from .groundplan import rank_units, text_forms
         words = Projector._claim_words(node, "node", {})
         if not words:
@@ -4985,7 +4997,8 @@ class KGEngine:
                 cache[name] = [(s, unit_digest(u), u) for s in plan_sections(vs.for_file(name))[1]
                                for u in section_units(s.text)]
             rows = [(s, u) for s, d, u in cache[name] if d in fresh]
-            hits = rank_units([text_forms(u) for _, u in rows], words, BEARING_WORDS) if rows else []
+            hits = (rank_units([text_forms(u) for _, u in rows], words, BEARING_WORDS, self.WAKE_SHARE)
+                    if rows else [])
             seen: "set[int]" = set()
             for _score, i, _matched in sorted(hits, key=lambda h: h[1]):
                 s = rows[i][0]
@@ -8742,7 +8755,8 @@ def _register(mcp, engine: KGEngine) -> None:
         batch per kg-grounder, `wave_size` grounders at a time, plus the `hubs` for the adversarial grounder
         (the nodes with the most live claims, leaving out the `attacked_hubs` an earlier pass attacked, with a
         counter-edge or a `kg_record_attack` record, and nothing grounded since; one comes back marked `new_text`,
-        `{since, sections}`, once a build has read text that bears on it since that attack). Order: [diverge] pins, other
+        `{since, sections}`, once a build has read text that bears on it since that attack, listed after the
+        others). Order: [diverge] pins, other
         hypotheses, edges marked weak, the rest. A queued node shares one batch with the queued edges that
         touch it, node first, so one grounder judges a compression and its star. Pass
         the command's `$ARGUMENTS` as `focus` (it keeps the items touching a node it names) and the

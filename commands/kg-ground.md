@@ -123,7 +123,9 @@ Find what is actually pending before spending any subagent budget.
      listed in `attacked_hubs` instead, so each pass attacks the next hubs down the list. Such a node comes back
      on its own (0.35.0), marked `new_text`, once a build has read text that bears on it since that attack: a note
      added or edited since, which the attack could not search. `new_text.sections` names where that text is
-     (`source_file`, `section`, `title`), and `new_text.since` when the attack was settled. With a focus, the
+     (`source_file`, `section`, `title`), and `new_text.since` when the attack was settled. Since 0.38.6 such a
+     node comes after the hubs no pass has attacked since their last grounded claim, and text bears on it only
+     where one paragraph shares a quarter of its words too, not just three of them. With a focus, the
      hubs it names are offered even if attacked before: that is how a user asks for a second attack. A hub
      still needs 3 or more live claims, focus or not.
    - `source`: the configured source files, for the adversarial grounder.

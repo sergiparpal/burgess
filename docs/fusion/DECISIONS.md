@@ -6578,3 +6578,69 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - Also pinned: `tests/test_fix_tool_descriptions_fit.py`, 3 tests. Two pins of
     `tests/test_feat_rejected_new_passage.py` and `tests/test_fix_gone_span_asks_terms.py` that quoted the old
     descriptions now quote the new ones.
+
+## A hub comes back on new text only where a paragraph holds a quarter of its words, and last (2026-12-11)
+
+- **What it answers:** the first test project's hub passes of 2026-12-10, on 0.38.3 to 0.38.5. I noted the cost in
+  that day's reviews and offered no change then. On 2026-12-11 the user asked what I would do first other than run
+  more commands. I recommended this, and the user asked for it («Sí, prepáralo»).
+  - The user had added a 252 KB report on neuro-symbolic AI on 2026-12-09. It uses the graph's classical methods as
+    components. Over the seven passes of 2026-12-10 it reopened 19 attacked hubs (`_hub_new_text`), each on three or
+    four of its words (`BEARING_WORDS`).
+  - None of the 19 attacks found anything in the report. 18 were recorded with no counter-edge (`kg_record_attack`).
+    The other, `autonomia-n4-a-escala`, got two counter-edges from the note on software development in the US, which
+    its first attack had already been able to read. Both were grounded.
+  - Of the 13 hubs those passes attacked for the first time, 7 got counter-edges.
+  - A pass attacks at most five hubs, the most connected first. Passes attack the most connected hubs first, so the
+    reopened ones took the first places of each pass.
+  - The one known case where reopening on new text paid is the case of 0.35.0 itself. In another test project, on
+    2026-12-03, a note added an hour after a hub's attack held three of the hub's seven words, and an attack on the hub
+    found counter-edges in it.
+- **Decision:**
+  - `_hub_new_text` asks a paragraph of the new text for `KGEngine.WAKE_SHARE` of the hub's words too, rounded up
+    (`rank_units(share=)`, `groundplan.share_need`). That is the bar a waiting item's wake uses since 0.37.4, for the
+    same question: whether a text bears on an item. A hub of 12 words or fewer keeps the three-word bar.
+  - `kg_ground_plan` lists a hub back on new text after the hubs no pass has attacked since their last grounded claim.
+    That second group holds the hubs never attacked and those back because a newer claim of theirs was grounded
+    (0.8.0). The sort is stable, so each group keeps the degree's order, and the five places are taken after it.
+- **Rejected alternatives:**
+  - *Stop reopening hubs on new text.* That loses the case of 0.35.0, the reason the rule exists. The quarter keeps it.
+  - *Confine a reopened hub's attack to its new sections.* autonomia's two counter-edges came from a note its first
+    attack could already read: a second look found what the first missed. The adversarial grounder's contract already
+    says to search the new sections first.
+  - *Put every hub attacked before after the never-attacked ones*, those back on a newer grounded claim too. On
+    2026-12-10 two of those, strongdm and zalando, back because a lead and a «Fuentes» limit were grounded against
+    them, got four counter-edges, all grounded since.
+  - *Raise the word count (four or five), or bar on the rank score.* Either would be fitted to one report, with one
+    paying case to keep. The quarter is a rule the engine already applies.
+- **Accepted trade-off:** a hub back on new text can wait several passes while builds keep adding hubs never attacked.
+  A pass still attacks five hubs, and a focus still asks for a second attack on a named hub at once.
+- **Not changed:**
+  - What a reopened hub's attack searches, and the sections `new_text` names.
+  - The newer-claim rule (0.8.0).
+  - A focus, which skips the attack memory and keeps the degree's order.
+  - The five places of a pass.
+  - The re-examination flags, which keep three words.
+- **Checked on field data**, no model:
+  - Words alone (scratchpad study): against the report, a paragraph holding a quarter of a hub's words exists for 12 of
+    the 19. The quarter kept 7 of the 19 closed: model-checking (15 words), solvers-de-restricciones (15),
+    analisis-estatico-por-patrones (18), control-predictivo-basado-en-modelo (18), fuzzing-guiado-por-cobertura (16),
+    inferencia-difusa (14) and solvers-asp (17). Each of the 7 holds a quarter only in paragraphs of older notes,
+    read before its attack.
+  - The engine on a copy of the project, taken on 2026-12-10 after its last pass (22:43Z). Each hub was taken as
+    attacked when its last attack before 2026-12-10 was settled, and only the reads recorded before 08:00Z that day
+    counted. 0.38.5's bar (the share forced to 0) reopens all 19, as the field did, and this release's bar reopens 12,
+    the same 12.
+  - autonomia-n4-a-escala still comes back, on three sections of the report.
+  - The engine on a copy of the other test project, at 17:00Z on 2026-12-03: its hub still comes back, on frente-E's
+    synthesis, and the hub that note says nothing about stays closed, under both bars.
+- **Pinned in:** `tests/test_fix_hub_reopen_share.py`, 8 tests. 5 of them fail against 0.38.5. The 3 that pass pin
+  what stays: the bar's numbers, a paragraph holding a quarter still reopening a hub, and a hub of five words reopening
+  on three. The tests cover:
+  - the bar: three common words of seventeen no longer reopen a hub, and seven do;
+  - the order: a hub back on new text after a hub never attacked, and after a hub back on a newer grounded claim, each
+    group by degree;
+  - the five places: a reopened hub that waits comes in the next pass, with its `new_text`;
+  - the texts: `/burgess:kg-ground`, the tool reference, the architecture, the tool description, this entry and the
+    changelog.
+  - The 17 tests of `tests/test_feat_hub_new_text.py` pass unchanged: their hub has five words.
