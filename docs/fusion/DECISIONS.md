@@ -6847,3 +6847,85 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - `tests/test_fix_first_write_baseline.py`: 0.38.2's field case is a third kind, a passage several sections
     repeat (NeSy §4.11). Its section is never built too, so its pin now reads `never_built` rather than `new_units ==
     of`.
+
+## A lease test watches the writers' reads for a lease left behind, not the wave's wall clock (2026-12-11)
+
+- **What it answers:** on PR #215, the windows-latest / Python 3.12 leg (run 48805597523, job 150054965452, attempt 1,
+  2026-12-11 14:44–15:00Z) failed `tests/test_fix_lease_handoff.py::test_a_widened_handoff_never_leaves_a_lease_behind`
+  on `assert wall < ttl * 0.8`: «the wave took 10.06s: a lease was left behind for its TTL», against 4.8 s, 0.8 of
+  the test's 6 s TTL. Every assertion before it passed.
+  - #215 touched neither the lease nor the test, and the lease code has not changed since 0.14.3. The other five legs
+    passed the test, and the leg's re-run (attempt 2, 15:28–15:41Z) passed, after which #215 merged.
+  - It was the test's first failure in 233 Windows legs since 0.14.3 (2026-11-13). The four other red Windows legs of
+    that time failed other tests.
+  - The leg's tests ran 836 s against 695 s in the re-run, 1.2× slower. The progress line holding the six lease tests,
+    72 tests in all, took 69.5 s against 19.8 s, 3.5×: the runner was much slower while they ran.
+  - The message named a cause the test had not seen. It read a lease left behind off the wall clock alone.
+- **What the wall clock holds:** each writer's turn inside the lease, a `git rev-parse` among it (the test's vault is
+  no git repository, and `_commit_batch` asks git whether it is one), and the waits the lease and its queue make by
+  design. Measured on Windows 11 (Python 3.14, Defender on) with a replay of the widened wave that records what each
+  writer waited on:
+  - A wave takes 0.9 s on an idle machine, half of it the ten `git` calls, about 45 ms each.
+  - On 2 CPUs shared with 4 busy processes, 34 of 300 waves passed 4.8 s, up to 11.4 s. In the five slowest the ten
+    `git` calls took 8.3–9.3 s, about a second each, and the handoffs between turns under 1.1 s in all. No writer in
+    any of the 300 read the record of a writer that had released. A burst of slow process starts, which the slow CI
+    line suggests, makes such a wave on its own.
+  - On 1 CPU shared with 2 busy processes, 58 of 200 waves passed 4.8 s, up to 8.9 s, and none of them left a lease
+    behind either.
+  - A ticket its owner cannot delete within the 50 ms retry, because a waiter holds it open (the ghost of the
+    2026-07-30 addendum), parks the queue until `LOCK_QUEUE_STALL_SECS` sends the waiters to the unfair loop.
+    Injected once per wave: 5.5 s idle, 6.1–8.5 s on 4 loaded CPUs, and nothing left behind.
+  - A `git` call that runs to its 5 s timeout, or a release that spends up to 5 s retrying its rename, passes the bound
+    the same way.
+  - What does leave a lease behind on Windows is a release whose rename fails for its whole 5 s budget: the record
+    stays until its TTL, the backstop by design. Injected, the waves took 9.4–14.9 s, and the waiters read the
+    released writer's record.
+  - Which of these the CI wave took, its log cannot say. The slow line and the natural waves of 10–11 s point to slow
+    `git` starts. Nothing points to a lease left behind.
+- **Decision:** the test watches for what it is named after, in the writers' own records.
+  - A lease left behind is a record whose writer has released. The test stamps each `release()` as it returns, and
+    checks every read `acquire()` makes through `LeaseLock._read`: a read that finds the record of a writer stamped
+    before the read began fails the wave. Its reader stops there, since it would otherwise wait out the TTL, and the
+    message names the reader, the record and how long after the release it was read.
+  - The wall time appears only in that message.
+  - The TTL goes back from 6 s to the lease's default, 120 s. A lease left behind no longer has to show as time, and
+    the default keeps the lease far above what a writer spends in its turn by design (a `git` call's 5 s timeout, a
+    release's 5 s of retries), so no holder's lease can lapse mid-wave and start a reclaim.
+  - Before the waves, a canary checks the watch: a record left by a writer marked as released stops the next
+    `acquire()`. After each wave all ten releases must have been stamped. A count of the reads that found the lease
+    held was tried as that check first and dropped: on Linux a wave made as few as 3, so one could make none.
+- **Checked**, on Linux and on the Windows machine above:
+  - Against 0.14.2's `acquire()` the test fails in its first wave, where the old bound needed a whole TTL: on Linux in
+    0.10 s, «writer-host-4 read writer-host-2's record 0.009s after its release returned», and on Windows in
+    0.20–0.29 s, 3 runs of 3. On Linux the file fails as in 0.14.3's check, 5 of its 6 tests. On Windows it failed 4
+    of them in each of 4 runs: the unwidened wave passed there every time.
+  - With a ghost ticket injected in every wave, the waves take 5.2–5.4 s on Linux and 5.5–6.5 s on Windows, all over
+    the old bound, and the test passes. With a release that gives up, it fails at the first read after the release
+    returned, 0.23 s after it on Linux and 0.18–0.19 s on Windows, in every run.
+  - With nothing injected it passed on Windows 60 runs of 60, 120 waves: 40 idle, 0.70–0.85 s each, and 80 on 2 CPUs
+    shared with 4 busy processes, two of them over the old bound, at 5.4 and 8.8 s. The file's 6 tests passed there in
+    5 runs of 5.
+- **Found on the way, not fixed here:**
+  - *Two contenders reclaiming one stale lock can leave the next holder's lease behind.* 0.14.3 accepted that two
+    reclaimers of a stale lock can still race, and on Windows the race goes this way. `_reclaim_stale` moves a stale
+    lock aside with `_replace_lockfile`, which retries a sharing violation after 50 ms, for up to 5 s. The retry
+    renames whatever is at the path by then, not the record judged stale. If a second contender has meanwhile
+    reclaimed that lock and created its own, the retry moves the live lock aside. When its holder releases while the
+    lock is aside, the release finds nothing of its own, and the first contender then puts the record back: a lease
+    left behind for its TTL, 120 s in production. Replayed step by step with two contenders of distinct pids and hosts
+    and one injected sharing violation, and seen in the replay above after an injected give-up. It starts from a stale
+    lock, a dead holder's or a lapsed one, so in the old test it could only have followed a first TTL and cost a
+    second, over 12 s in all. Left for its own change.
+  - *The stall valve can fire on a queue that is moving.* A waiter's progress counts against the best place it has
+    seen. A first listing that misses tickets with earlier stamps, still being written, shows a place better than the
+    real one, and the moves up that follow never beat it. All 8 of the unfair-loop entries in the 300 natural waves
+    were this: a first place of 1 or 2, then 5 to 7, then steady progress, and the valve 4 s after the first listing.
+    It costs fairness and some handoff time, never a lease.
+- **Rejected alternatives:**
+  - *Raise the TTL and keep a bound under it,* say 30 s and 24 s. A slow enough runner still fails it, and a leak takes
+    a whole TTL to show.
+  - *Shorten the stall valve and the retry budgets in the test.* That changes the lease under test.
+  - *A thread that polls the lock file for a released writer's record.* On Windows its reads would add sharing
+    violations to the renames it watches.
+- **Not done:** where the 10.06 s went stays unproven. Tests only: no version bump, no release.
+- **Pinned in:** `tests/test_fix_lease_handoff.py::test_a_widened_handoff_never_leaves_a_lease_behind`.
