@@ -1,22 +1,28 @@
-"""dirlock — an atomic-mkdir directory lock with heartbeat liveness, steal-with-re-validation,
-and token-checked release. A stdlib-only LEAF (the same constraint as ``atomicio``: bootstrap
-imports this with a bare system Python, before any venv dependency exists).
+"""dirlock — a directory lock, taken by renaming into place a dir that already holds its owner's record,
+with heartbeat liveness, steal-with-re-validation, and token-checked release. A stdlib-only LEAF (the
+same constraint as ``atomicio``: bootstrap imports this with a bare system Python, before any venv
+dependency exists).
 
 Extracted from ``bootstrap.py`` in review-r5: it was a second, ~250-line lock implementation
 living inside the installer, parallel-by-design to ``canon.LeaseLock`` (the lease-FILE twin that
 guards canon writes) and kept correct only by keep-in-sync comments. The two protocols remain
-deliberately separate — the mkdir-dir lock here works with zero dependencies and guards a whole
-venv build; the CAS lease file there guards brief canon writes under a TTL — but the mkdir side
+deliberately separate — the dir lock here works with zero dependencies and guards a whole
+venv build; the CAS lease file there guards brief canon writes under a TTL — but the dir side
 now has ONE home with its own unit-test surface instead of being re-derived inside bootstrap.
 
 The parallel-by-design pairs with ``canon.LeaseLock``, stated once here:
+  - create discipline: a holder's record lands only in its own lock. The lease writes it through the
+    descriptor its O_EXCL create returned. A dir cannot be made and opened in one call, so the dir here
+    is made aside with its ``info`` and heartbeat inside and renamed into place (``try_acquire``, since
+    0.38.10). Through 0.38.9 it was made at the path and its ``info`` written there by path, and a steal's
+    move landing in between took the new dir aside before it had an owner (2026-12-11, DECISIONS.md);
   - steal discipline: sideline atomically (``os.replace``) in ONE move, never retried, RE-VALIDATE
     the exact dir moved aside, restore it when the holder proves live (``LeaseLock._reclaim_stale``;
     one move there since 0.38.8, here since 0.38.9). A restore is an ``os.rename``, never a copy, so on
     Windows it never takes a path another racer holds, and one that does not land leaves the dir aside,
     never deleted. Where the two still differ: the lease drops only the record it judged, compared
     whole, while the steal here drops a moved dir only when that dir is stale itself (a dead pid, an
-    aged heartbeat, an info-less orphan past its grace);
+    aged heartbeat, no ``info`` file since 0.38.10, an ``info`` that does not parse past its grace);
   - release ownership re-check via a nonce token, so a falsely-stolen holder never deletes the
     thief's fresh lock on its way out (F15). A release that does not find its own lock at the path
     takes it from the sideline a steal moved it to, and looks once more before it concludes none is
@@ -46,11 +52,16 @@ _OWNED_TOKENS: dict[str, str] = {}
 _HOST = socket.gethostname()
 
 # Grace window protecting the brief just-mkdir'd, info-less window of a healthy acquirer: between
-# ``lock.mkdir()`` and the ``info`` write in ``try_acquire`` the dir has no ``info`` record, so
+# ``lock.mkdir()`` and the ``info`` write in ``try_acquire`` (through 0.38.9) the dir has no ``info`` record, so
 # ``parse_info`` -> {} -> ``pid_probe`` reads pid=0 -> "dead" -> stealable, and a racer would steal a
 # perfectly-healthy lock a peer just claimed (two concurrent venv builds). An info-less lock younger
 # than this is treated as a mid-acquire holder (NOT stealable); only past the grace is it a genuine
 # crash-orphan that never got its info written and may be reclaimed (review: info-less-window steal).
+# Since 0.38.10 this version's dirs reach the path with their ``info`` inside (``try_acquire``), so the
+# window is an older version's: two plugin versions provisioning one venv during an update, or the
+# crash leftover of one. And a steal no longer puts back a dir it moved that has no ``info`` file
+# (``is_stealable_sidelined``): through 0.38.9 the grace protected such a dir, put back by a steal that
+# had moved it before its ``info`` landed, after its creator had given up, and every waiter waited it out.
 _INFO_GRACE_SECS = 5.0
 
 # Bounded retry for the Windows sharing-violation case on the directory renames that must land: the
@@ -59,10 +70,13 @@ _INFO_GRACE_SECS = 5.0
 # `is_stealable` -> `parse_info` OPENS `lock/info` on each poll, and Python's open() does not grant
 # FILE_SHARE_DELETE, so on Windows renaming a directory whose files are held open raises
 # PermissionError (WinError 5 on Python 3.14, measured 2026-12-11). The reader closes within
-# microseconds; retrying is what turns that into a non-event. The steal's own move is NOT retried
-# (0.38.9, `_steal`): a retry renames whatever sits at the path by then, not the dir judged stale. A
-# put-back renames with ``os.rename`` (0.38.9, `_put_back`), whose refusal of a path that holds a dir is
-# FileExistsError on Windows, never retried, where ``os.replace`` raises PermissionError there too.
+# microseconds; retrying is what turns that into a non-event. An acquire's rename of the dir it made
+# aside into place is retried too (0.38.10): nobody polls that dir, but a scanner may hold the files
+# just written, and its source is the acquire's own dir, so a retry never moves another's. The steal's
+# own move is NOT retried (0.38.9, `_steal`): a retry renames whatever sits at the path by then, not the
+# dir judged stale. A put-back renames with ``os.rename`` (0.38.9, `_put_back`), and so does the acquire,
+# whose refusal of a path that holds a dir is FileExistsError on Windows, never retried, where
+# ``os.replace`` raises PermissionError there too.
 #
 # The budget is deliberately SHORTER than the 5s used by atomicio._replace_with_retry and
 # canon._replace_lockfile, because the cost of giving up differs: there, a lost rename fails a WRITE
@@ -88,7 +102,7 @@ def _new_token() -> str:
 
 def _replace_with_retry(src: Path, dst: Path, move=None) -> None:
     """``os.replace(src, dst)`` retrying ONLY the Windows sharing violation; ``move`` replaces
-    ``os.replace`` (``_put_back`` passes ``os.rename``).
+    ``os.replace`` (``_put_back`` and ``try_acquire`` pass ``os.rename``).
 
     PermissionError alone is retried. Every other OSError propagates immediately and unchanged, so
     the callers' existing ``except OSError`` arms keep their current meaning and timing: a
@@ -221,7 +235,8 @@ def lock_age(lock: Path) -> float:
     ``heartbeat``), NOT by the lock-dir mtime: a long job (a cold igraph/leidenalg source
     build) can outlast the staleness window without ever touching the dir, and stealing a
     *live* holder's lock lets two jobs clobber the same target. Fall back to the dir
-    mtime when no heartbeat has landed yet (the brief window right after mkdir).
+    mtime when no heartbeat has landed (an older version's dir right after its mkdir: since
+    0.38.10 a dir reaches the path with its heartbeat; or a holder whose heartbeat writes fail).
     """
     hb = heartbeat_file(lock)
     try:
@@ -240,14 +255,15 @@ def is_stealable(lock: Path, stale_secs: float) -> bool:
     a crashed holder reclaimable in milliseconds instead of the full staleness window.
 
     A lock whose heartbeat AND dir mtime are both unreadable reads as age 0 — NOT stealable:
-    at the live path that is the brief just-mkdir'd window of a healthy acquirer (contrast
-    ``is_stealable_sidelined``)."""
+    at the live path that is a dir gone since the caller saw it, or the brief just-mkdir'd
+    window of an older version's acquirer (contrast ``is_stealable_sidelined``)."""
     if lock_age(lock) > stale_secs:
         return True
     rec = parse_info(lock)
     if not rec:
         # No info record yet: either a healthy acquirer mid-``try_acquire`` (between ``lock.mkdir()`` and
-        # the info write) or a crash-orphan that never wrote one. Protect the acquire window — only an
+        # the info write: an older version's, since 0.38.10's dirs reach the path with their info) or a
+        # crash-orphan that never wrote one. Protect the acquire window — only an
         # info-less lock older than the grace is stealable, so a racer can't steal a lock a peer just
         # claimed (review: info-less-window steal). Past the grace it is a genuine orphan, reclaim it.
         return lock_age(lock) > _INFO_GRACE_SECS
@@ -258,7 +274,8 @@ def is_stealable_sidelined(lock: Path, stale_secs: float) -> bool:
     """Staleness re-check against a SPECIFIC (already sidelined) lock dir, by its own
     heartbeat/dir mtime and PID probe — so the reclaim path re-validates the exact dir it
     moved aside rather than whatever now sits at the live path. Unlike ``is_stealable``, a
-    dir that VANISHED under us reads as stealable — there is nothing live left to protect."""
+    dir that VANISHED under us reads as stealable — there is nothing live left to protect — and
+    so does one without an ``info`` file (0.38.10): no holder of this version has such a dir."""
     hb = heartbeat_file(lock)
     try:
         age = time.time() - hb.stat().st_mtime
@@ -271,9 +288,24 @@ def is_stealable_sidelined(lock: Path, stale_secs: float) -> bool:
         return True
     rec = parse_info(lock)
     if not rec:
-        # Same info-less grace as is_stealable: a lock sidelined mid-acquire (its info not yet written)
-        # keeps its fresh mtime through os.replace, so a young info-less sideline is a live mid-acquire
-        # holder to RESTORE, not a stale orphan to reclaim (review: info-less-window steal).
+        try:
+            (lock / "info").stat()
+        except FileNotFoundError:
+            # No info file (0.38.10). This version's dirs reach the path with their ``info`` inside
+            # (``try_acquire``), so a dir moved from the path without one holds nobody of this version: it
+            # is being removed, or it is an older version's acquire whose ``info`` has not landed. That
+            # acquire's write by path fails once its dir is gone, and it polls again; put back, its dir
+            # stayed with no owner once it had given up (the orphan of 0.38.9). On Windows a rename moves
+            # the object it opened, so a steal's move that opened the stale dir before another steal moved
+            # it aside and emptied it lands the emptied dir here; put back, it too was a dir nobody held,
+            # which every waiter waited out for ``_INFO_GRACE_SECS`` (2026-12-11, DECISIONS.md).
+            return True
+        except OSError:
+            pass
+        # An info file that does not parse: an older version's write in flight (``write_text`` creates
+        # the file, then fills it), or a read that failed. The same grace as is_stealable: the dir keeps
+        # its fresh mtime through os.replace, so a young one is a mid-acquire holder to RESTORE, not a
+        # stale orphan to reclaim (review: info-less-window steal).
         return age > _INFO_GRACE_SECS
     return not pid_probe(rec)
 
@@ -300,7 +332,8 @@ def heartbeat(lock: Path) -> None:
 
 
 def _reap_stale_orphans(lock: Path, stale_secs: float) -> None:
-    """Sweep crash-orphaned ``<lock>.stale-*`` / ``<lock>.release-*`` sideline dirs.
+    """Sweep crash-orphaned ``<lock>.stale-*`` / ``<lock>.release-*`` sideline dirs, and
+    ``<lock>.acquire-*`` dirs an acquire made aside and never renamed into place (0.38.10).
 
     Reap only STALE orphans (mtime older than ``stale_secs``). A FRESH sideline may be the
     IN-FLIGHT dir of a CONCURRENT stealer/releaser (names are unique by pid+time_ns, so a
@@ -310,7 +343,7 @@ def _reap_stale_orphans(lock: Path, stale_secs: float) -> None:
     reaping genuine crash orphans (the unique names already prevent ENOTEMPTY collisions).
     """
     now = time.time()
-    for pattern in (f"{lock.name}.stale-*", f"{lock.name}.release-*"):
+    for pattern in (f"{lock.name}.stale-*", f"{lock.name}.release-*", f"{lock.name}.acquire-*"):
         for orphan in lock.parent.glob(pattern):
             try:
                 if (now - orphan.stat().st_mtime) <= stale_secs:
@@ -321,7 +354,7 @@ def _reap_stale_orphans(lock: Path, stale_secs: float) -> None:
 
 
 def _steal(lock: Path, stale_secs: float) -> bool:
-    """Atomically reclaim a presumed-stale lock; True iff the caller may retry its mkdir.
+    """Atomically reclaim a presumed-stale lock; True iff the caller may put its own dir in place.
 
     Renaming a directory is atomic, so exactly one racer moves the stale lock aside (the
     loser finds it already gone and backs off) — rmtree+mkdir alone is not atomic together.
@@ -364,8 +397,9 @@ def _put_back(sidelined: Path, lock: Path) -> bool:
     release putting back a foreign dir it had moved could wait that way against its own dir, returned to
     the path meanwhile by a steal that had moved it, and return with it there (traced 2026-12-11).
     ``os.rename`` refuses with FileExistsError (WinError 183), and the put-back gives up at once; on
-    POSIX both are rename(2), which replaces an empty dir (a racer's mkdir not yet holding its ``info``)
-    and refuses a full one with ENOTEMPTY at once.
+    POSIX both are rename(2), which replaces an empty dir and refuses a full one with ENOTEMPTY at once.
+    An empty dir at the path is an older version's acquire not yet holding its ``info``, whose ``info``
+    then lands in the dir put back: through 0.38.9 this version's too (0.38.10, ``try_acquire``).
 
     Retried for a sharing violation only: a peer's handle on a file inside the dir we just moved aside
     (it follows the file, not the path) can block putting a LIVE holder's lock back.
@@ -383,44 +417,67 @@ def _put_back(sidelined: Path, lock: Path) -> bool:
 
 
 def try_acquire(lock: Path, stale_secs: float) -> bool:
-    """One non-blocking acquire attempt: mkdir the lock, stealing it first when stealable.
+    """One non-blocking acquire attempt: put this process's lock dir at the path, stealing the dir
+    there first when it is stealable.
 
     On success the lock carries this process's ``info`` record (pid/host/nonce token) and a
     seeded heartbeat, and ``release`` becomes able to prove ownership. On any contention or
     hiccup, False — the caller re-loops/waits.
+
+    The dir is made aside, as ``<lock>.acquire-<pid>-<ns>``, with its ``info`` and heartbeat inside,
+    and renamed to the path (0.38.10). The rename is the acquire. It never lands on a dir that holds
+    files (Windows never renames onto a dir, POSIX only onto an empty one), so a dir at the path names
+    its holder from the moment it is there, and nothing an acquire writes reaches another provisioner's
+    dir. Through 0.38.9 the dir was made at the path with ``lock.mkdir()`` and its ``info`` written
+    there by path a moment later. A steal that had judged the old dir stale moves whatever sits at the
+    path when its single move lands, and one landing in that moment took the new dir aside before it
+    had an owner:
+      - the ``info`` write then failed, and ``shutil.rmtree(lock)`` removed whatever sat at the path by
+        then, a third provisioner's lock included, which that provisioner went on holding without;
+      - or the write landed in a dir a third provisioner had made meanwhile, or that a put-back had
+        returned to the path (on POSIX rename(2) replaces an empty dir), and two held the lock;
+      - and the steal put the moved dir back without an owner, which every waiter waited out for
+        ``_INFO_GRACE_SECS`` (2026-12-11, DECISIONS.md).
+    A steal now drops a moved dir that has no ``info`` file instead of putting it back
+    (``is_stealable_sidelined``). On Windows the staged acquire alone gave such dirs more time to come
+    back: a steal's move that had opened the stale dir before another steal emptied it carried the empty
+    dir to its sideline and put it back, while the other steal was still making its own dir aside.
+
+    A staged dir that does not go in is removed. One a crash leaves aside blocks nobody, and the next
+    steal sweeps it once it is older than ``stale_secs`` (``_reap_stale_orphans``), as it does the
+    steals' and releases' sidelines.
     """
     try:
         lock.parent.mkdir(parents=True, exist_ok=True)
     except OSError:
         return False  # unwritable/read-only FS: degrade to a clean "not ready" (caller re-loops/exits),
                       # never a raw PermissionError traceback out of provisioning (review-low).
-    token = _new_token()
-    try:
-        lock.mkdir()
-    except FileExistsError:
+    if os.path.lexists(lock):
         if not is_stealable(lock, stale_secs):
             return False
         if not _steal(lock, stale_secs):
             return False
-        try:
-            lock.mkdir()
-        except OSError:
-            return False
-    except OSError:
-        return False  # a non-FileExistsError mkdir failure (read-only/permission-denied FS) is a clean
-                      # "not ready", not a crash — mirror the parent.mkdir guard above (review-low).
+    token = _new_token()
+    staged = lock.parent / f"{lock.name}.acquire-{os.getpid()}-{time.time_ns()}"
     try:
-        (lock / "info").write_text(_info_record(token), "utf-8")
-        _OWNED_TOKENS[str(lock)] = token
+        staged.mkdir()
+        (staged / "info").write_text(_info_record(token), "utf-8")
     except OSError:
-        # The info write failed (ENOSPC, a transient AV/permission hold). Do NOT return success
-        # holding an UNOWNED lock: without the token, release() can't remove it (it leaks until
-        # the staleness window), and with no `info` record pid_probe reads pid=0, so a concurrent
-        # acquirer judges this just-acquired lock dead and STEALS it mid-job — two jobs clobbering
-        # one target, the exact race this lock prevents. Abandon cleanly so the caller re-loops.
-        shutil.rmtree(lock, ignore_errors=True)
+        # The dir or its info could not be made (read-only/permission-denied FS, ENOSPC, a transient
+        # AV/permission hold): a clean "not ready", as for the parent.mkdir guard above (review-low).
+        # Only our own staged dir is removed; nothing at the path is ours to touch.
+        shutil.rmtree(staged, ignore_errors=True)
         return False
-    heartbeat(lock)  # seed liveness immediately so a just-acquired lock is never stale
+    heartbeat(staged)  # seed liveness, so a lock is never stale the moment it is in place
+    try:
+        # Retried for a sharing violation only (Windows: a scanner holding the info just written). The
+        # source is our own dir, so a retry never moves another provisioner's; a path another dir holds
+        # refuses at once (FileExistsError on Windows, ENOTEMPTY on POSIX), and the caller polls again.
+        _replace_with_retry(staged, lock, os.rename)
+    except OSError:
+        shutil.rmtree(staged, ignore_errors=True)
+        return False
+    _OWNED_TOKENS[str(lock)] = token
     return True
 
 

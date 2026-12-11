@@ -4,7 +4,7 @@ Submodules (the full map; review-r5 completed a 9-of-22 partial list):
   model       three axes, Node/Edge, span verification, frontmatter I/O, shared vocabularies
   envconfig   stdlib leaf: env-value cleaner + project/data/source/pack resolution rules
   atomicio    stdlib leaf: crash-safe atomic writes (temp+fsync+replace, Windows retry)
-  dirlock     stdlib leaf: atomic-mkdir directory lock (heartbeat, steal-with-re-validation) for bootstrap
+  dirlock     stdlib leaf: directory lock renamed into place (heartbeat, steal-with-re-validation) for bootstrap
   graphio     node-link JSON <-> NetworkX helpers shared by projector/generate/harness
   sources     SourceSet (file|dir|glob), source-aware span verification, `##` section splitting
   scrub       egress PII/secret scrubbing with consistent placeholders
@@ -28,4 +28,4 @@ Submodules (the full map; review-r5 completed a 9-of-22 partial list):
   divergence  the MAP-Elites/DPP ideation engine (own package; import-firewalled, I3)
 """
 
-__version__ = "0.38.9"
+__version__ = "0.38.10"

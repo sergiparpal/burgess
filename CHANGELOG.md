@@ -1,5 +1,134 @@
 # Changelog
 
+## 0.38.10 — 2026-12-11
+
+A provisioner's lock directory now reaches the lock path with its owner's record already inside, and a steal no longer
+puts back a directory without one. Provisioners stealing one stale provision lock at the same moment no longer leave a
+lock nobody holds, except rarely on Windows, below, and none removes another's lock or writes its record into it. The
+provision lock is the directory `bootstrap.py` holds while it builds the engine's venv. Through 0.38.9 a provisioner
+made that directory at the lock path and wrote its `info` file there a moment later, and a steal whose move landed in
+between took the new directory aside before it had an owner. The steal put it back without one, and every provisioner
+with a build to do waited it out for 5 s; on Linux a stress bench of real processes found it in 3 to 11 stampedes of
+100, and 21 to 77 provisioners ran out of their 2 s budget behind it. Now none.
+
+What is left: two provisioners can still be inside at once when a steal moves a live lock directory aside and a third
+provisioner takes the path before it goes back, as 0.38.9 says; the bench shows it less often than on 0.38.9 on all
+benches but one, where it stayed about where it was. On Windows, 0.38.9's overlap of two renames still leaves, rarely, a
+lock directory its holder has released, now and then without its record, and one stampede of 1,200 without injected
+faults left a directory without its record for a cause the bench's trace did not find. And a provisioner of an older
+plugin version still makes its directory at the lock path, so two versions provisioning one venv in the same
+microseconds, during an update, keep that version's window.
+
+### Fixed
+
+- **A new lock directory could be moved aside before its `info` landed (`dirlock.try_acquire`).**
+  - A steal moves whatever sits at the lock path when its single move lands, not the directory it judged stale
+    (0.38.9). One that landed between a provisioner's `mkdir` and its `info` write took the new directory aside.
+  - The provisioner's write then failed, and it removed whatever directory sat at the lock path by then: a third
+    provisioner's lock, if one had got in meanwhile, and that provisioner went on building with no directory at the
+    lock path. Or the write found that third provisioner's directory and replaced its `info` with its own. Either way
+    two provisioners could be inside at once: two builds of one venv.
+  - The steal found the directory it had moved young and without `info`, took it for a provisioner in the middle of
+    its acquire, and put it back: a lock nobody held, which every provisioner waited out for 5 s
+    (`_INFO_GRACE_SECS`).
+  - On POSIX a put-back lands on an empty directory too (rename(2) replaces it), and the new directory's owner then
+    wrote its `info` into the directory put back, another provisioner's.
+  - Replayed step by step with threads: the lock nobody holds, the removal of a third provisioner's lock, and the
+    `info` written into it.
+- **A provisioner makes its directory aside and renames it into place.** It makes
+  `.kg-provision.lock.acquire-<pid>-<ns>` with its `info` and heartbeat inside, and renames it to the lock path. The
+  rename is the acquire, and it never lands on a directory that holds files (Windows never renames onto a directory,
+  POSIX only onto an empty one), so a lock directory names its owner from the moment it is there. The acquire writes
+  nothing by path and removes nothing at the lock path: a directory that does not go in is removed, and only it. A
+  sharing violation on the rename is retried, since its source is the provisioner's own directory.
+- **A steal drops a directory it moved that has no `info` file, instead of putting it back
+  (`dirlock.is_stealable_sidelined`).**
+  - No directory of this release is at the lock path without `info`. One a steal moves is being removed, or it is an
+    older version's directory in the middle of its acquire, whose `info` write fails once its directory is gone, as it
+    did through 0.38.9.
+  - Found on Windows with the change above alone. `MoveFileExW` renames the object it opened (0.38.9), so two steals
+    that judged one stale lock both opened it at the lock path. The first moved it aside and removed its files; the
+    second's move landed then and took the emptied directory on to its own sideline, found it without `info`, and put
+    it back while the first was still making its own directory aside. On the stress bench that left 3 to 11 locks
+    nobody held per 200 stampedes of threads, where 0.38.9, whose `mkdir` reached the path first, left none.
+  - An `info` file that does not parse keeps the 5 s grace: an older version's write in flight.
+- **A directory a crash left aside is swept.** The next steal removes `.acquire-*` directories older than the
+  staleness window, as it does the steals' and releases' sidelines.
+- **Measured** on 0.38.9's stress bench: 5 provisioners and 2 that crash holding the lock, over a lock that starts
+  stale. They poll every 0.5 to 2 ms with a 2 s budget and hold the lock up to 3 ms; threads have their own pid, host
+  and tokens, processes run with Python's garbage collector off. Faults, where noted, are injected into every rename
+  of a lock directory, each with probability 20 %: a sharing violation, and a provisioner descheduled before the call,
+  for up to 5 ms. Per run, stampedes that ended with a lock nobody held, provisioners that ran out of their budget, and
+  stampedes with two provisioners inside at once:
+
+  | | nobody's lock | out of budget | two inside |
+  |---|---|---|---|
+  | Linux, threads, 200 rounds, 5 runs: 0.38.9 | 22 to 33 | 98 to 154 | 24 to 30 |
+  | this release | 0 | 0 | 15 to 19 |
+  | the same with both faults, 3 runs: 0.38.9 | 26 to 28 | 82 to 95 | 35 to 46 |
+  | this release | 0 | 0 | 20 to 30 |
+  | Linux, processes, 100 rounds, 5 runs: 0.38.9 | 3 to 11 | 21 to 77 | 9 to 22 |
+  | this release | 0 | 0 | 5 to 16 |
+  | the same with both faults, 3 runs: 0.38.9 | 5 to 7 | 20 to 24 | 11 to 24 |
+  | this release | 0 | 0 | 11 to 14 |
+  | Windows, threads, 200 rounds: 0.38.9, 6 runs | 0 | 0 | 2 to 8 |
+  | this release, 6 runs | 0 to 1 | 0 to 2 | 0 |
+  | the same with deschedules, 3 runs: 0.38.9 | 0 to 1 | 0 to 4 | 36 to 41 |
+  | this release | 0 to 1 | 0 to 1 | 10 to 15 |
+  | Windows, processes, 100 rounds, 2 runs: 0.38.9 | 0 | 0 | 21 and 23 |
+  | this release | 0 | 0 | 1 and 2 |
+
+  - The Linux rows of this release are the first change's alone. The second changes nothing there among provisioners
+    of this release: a rename on Linux goes by name, so a steal never moves a directory in the middle of its removal.
+    This release's code, run once with threads and once with processes, left no lock nobody held and no provisioner
+    out of budget, with two inside in 22 and 12 stampedes.
+  - Every provisioner that ran out of its budget on 0.38.9 on Linux was behind a lock nobody held. With an 8 s budget
+    (threads, 100 rounds), 57 waited more than 1 s, up to 5.04 s, and 9 ran out of even 8 s; with the first change
+    none waited more than 48 ms.
+  - On Windows a put-back never lands on a directory, so 0.38.9's window showed there as two provisioners inside, not
+    as a lock nobody held: a put-back refused by the new directory left a live one aside. On Windows this release
+    left a lock nobody held in 2 stampedes of 2,000 and 0.38.9 in 1, below.
+  - Uncontended, an acquire and its release cost what they did (Linux 603 µs, 0.38.9 611; Windows 2.3 ms, 0.38.9
+    2.5), and a poll of a held lock no more (Linux 23 µs, 0.38.9 24; Windows 190 µs, 0.38.9 283). On the bench, where
+    seven poll every millisecond or two, a provisioner waits longer to get in. The median rose by 2 to 4 ms on Linux
+    (threads 24 to 26–27 ms, processes 9 to 11–12.5), by 5 to 7 with faults injected, and by about 10 on Windows
+    (threads 17–19 to 27–28 ms, processes 37–40 to 48–50): one that finds the path free makes its directory before it
+    can take the path, and the ones that lose the race made theirs for nothing. A provisioner polls every 2 s.
+
+### Not changed
+
+- Two provisioners can still be inside at once when a steal moves a live lock directory aside and a third provisioner
+  takes the path before the put-back (0.38.9): in the table above.
+- On Windows, a steal's put-back that overlaps the holder's release (0.38.9) can still bring the released directory
+  back to the lock path. If the release had removed its `info` by then, the directory waits out the 5 s grace instead
+  of its holder's exit. With deschedules injected the bench shows a released directory back at the lock path in 9
+  stampedes of 600 (0.38.9: 4), and a directory without `info` left there in 1 (0.38.9: 1).
+- On Windows, one stampede of 1,200 without injected faults left a directory without `info` at the lock path (0.38.9:
+  none). Three of the runs, with a trace of the put-backs, left none, so what left it is not known.
+- An older version's provisioner still makes its directory at the lock path and writes its `info` by path, and when
+  that write fails it removes whatever directory sits at the lock path, this release's included. On POSIX this
+  release's rename also replaces that directory while it is empty, and the older provisioner's `info` then lands in
+  this release's directory. It takes two plugin versions provisioning one venv in the same microseconds, during an
+  update. The 5 s grace for a directory without `info` at the lock path stays, for an older version's directory.
+- The steal's single move, the release, their retries, the 2 s poll, the 30 min staleness window and the pid probe.
+
+### Upgrading
+
+- Nothing to do.
+
+### Tests
+
+- `tests/test_fix_dirlock_acquire_window.py` (9 tests), all failing on 0.38.9:
+  - three replays with threads, each failing on 0.38.9 at its assertion: a new directory moved aside before its
+    `info` never comes back without an owner; a failed acquire never removes a third provisioner's directory; an
+    acquire never writes its `info` into another provisioner's directory;
+  - a steal drops a directory it moved without `info` instead of putting it back (the Windows sequence, played on any
+    platform), failing at its assertion on 0.38.9 and on the staged acquire alone;
+  - five on the new acquire, which 0.38.9 does not have: its directory reaches the path with its `info` and heartbeat
+    inside; one that finds the path taken removes only its own directory; one whose `info` cannot be written touches
+    nothing at the path; a sharing violation on its own directory is retried; and a directory a crash left aside is
+    swept once stale and spared while fresh.
+
 ## 0.38.9 — 2026-12-11
 
 Provisioners stealing one stale provision lock at the same moment no longer leave the lock behind, except on Windows
