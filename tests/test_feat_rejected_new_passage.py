@@ -378,7 +378,7 @@ def test_the_contract_the_command_and_the_docs_say_so():
     assert "**A rejected claim stated elsewhere in its file (0.33.0, `KGEngine._rejected_move`).**" in tools
     assert "`since_rejection` (0.33.0, `KGEngine._since_rejection_view`)" in tools
     assert "**A rejected claim stated elsewhere in its file (0.33.0).**" in _read("docs/ARCHITECTURE.md")
-    assert "**A rejected claim stated elsewhere in its file (0.33.0)**" in _read("CLAUDE.md")
+    assert "**A rejected claim stated elsewhere in its file (0.33.0)**" in _read(".claude/CLAUDE.md")
     server = _read("scripts/kg_engine/server.py")
     # 0.38.5: the tool descriptions name the case and the view; the grounder's contract holds the rule
     assert "a grounding that moves a rejected claim's span to another passage of its file" in server

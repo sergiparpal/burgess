@@ -6644,3 +6644,56 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - the texts: `/burgess:kg-ground`, the tool reference, the architecture, the tool description, this entry and the
     changelog.
   - The 17 tests of `tests/test_feat_hub_new_text.py` pass unchanged: their hub has five words.
+
+## The development guide lives at .claude/CLAUDE.md (2026-12-11)
+
+- **What it answers:** CI's `plugin-validate` job («claude plugin validate --strict») failed for the first time on
+  PR #212 (run 48734480723, 2026-12-11 07:13Z), which does not touch CLAUDE.md.
+  - Its log: `root: CLAUDE.md at the plugin root is not loaded as project context. To ship context with your
+    plugin, use a skill (skills/<name>/SKILL.md) instead.`, then `Validation failed (--strict treats warnings as
+    errors)`. The same log's ICON_MISSING warning is a plugin directory check, which «do not change the result».
+  - The job is `continue-on-error` and outside `ci-complete`'s `needs:`, so it blocked nothing.
+  - Main's run 48546236952 on 19b5f28 (2026-12-10 12:30Z) passed, as every run before it had. Its log holds two
+    lines: `Validating marketplace manifest: …` and `✔ Validation passed`.
+- **Why it changed:** the job installs `@anthropic-ai/claude-code` with `npm install -g`, so it runs the version
+  npm tags `latest`, and that version passed 2.1.289.
+  - Bisected on main's tree with each version's npm package: 2.1.288 (2026-10-02) prints exactly those two lines and
+    passes, and so does every older version tried. 2.1.289 (2026-10-03) and every later version tried (2.1.290,
+    2.1.300, 2.1.316, 2.1.332, 2.1.337, 2.1.339, 2.1.340, 2.1.341 and 2.1.345) fail on the root CLAUDE.md. Until
+    2026-12-10 12:30Z, then, CI ran a version older than 2.1.289.
+  - Today `latest` is 2.1.341 and `next` is 2.1.345, which was published 2026-12-10 19:01Z, the last change to the
+    package's npm record. CI does not install 2.1.345.
+  - For a given version, neither the runner image, the cloud, a clone without `.git`, the folder's name, CI's
+    environment variables nor the network changed the result.
+  - The local CLI (2.1.316) has failed `--strict` the same way for weeks, being past 2.1.289.
+- **Decision:** the guide moves to `.claude/CLAUDE.md` (`git mv`), its text unchanged but for one line on where it
+  lives and why.
+  - Claude Code reads `.claude/CLAUDE.md` as a project's instructions, as it reads `./CLAUDE.md`. Checked in a
+    worktree of this repository with 2.1.316 and 2.1.345: the session's context held «Contents of
+    …/.claude/CLAUDE.md». 2.1.345's debug log names the files it looks for in each folder: `CLAUDE.md`,
+    `.claude/CLAUDE.md` and `CLAUDE.local.md`.
+  - On the moved tree the strict validator passes with 2.1.316, 2.1.341 and 2.1.345 (exit 0). The ICON_MISSING
+    warning stays and does not change the result.
+  - `scripts/validate_plugin.py`, the gate that always runs, refuses a root CLAUDE.md too. The real validator runs
+    only as a best-effort job, on whatever `latest` is, and from 2.1.289 its warning was there for anyone running a
+    current CLI, but never in CI.
+  - Three tests read the guide by its path (`test_feat_rejected_new_passage.py`,
+    `test_fix_command_names_and_judge_cost.py` and `test_fix_eval_iterations_and_tool_count.py`); they now read
+    `.claude/CLAUDE.md`. The two comments that send a reader to «README / CLAUDE.md» (`canon_merge_driver.mjs`,
+    `canonmerge.py`) name the new path. The two in `divergence/pipeline.py` mean Cambrian's CLAUDE.md and stay.
+- **Rejected alternatives:**
+  - *Drop `--strict`.* The job would pass, and every later warning would pass with it.
+  - *Pin the CLI in CI.* Every version from 2.1.289 on fails the same way, so only a version from before
+    2026-10-03 would pass: a validator that no longer checks what Claude Code checks.
+  - *Turn the guide into a skill,* as the warning advises. A skill ships to the plugin's users, and this guide is
+    for working on the repository.
+  - *Delete the guide.* Sessions in a clone would lose it.
+- **Not done:**
+  - The ICON_MISSING warning: it does not change the result, and an icon matters only when the plugin is submitted
+    to the plugin directory.
+  - The job still does not print the version it installed. A `claude --version` line would have answered «which
+    version?» without a bisect.
+  - CI and development only: no version bump, no release.
+- **Pinned in:** `tests/test_fix_dev_guide_location.py`, 4 tests: no root CLAUDE.md; the guide at
+  `.claude/CLAUDE.md` says where it lives and why; `validate_plugin.py` refuses a root CLAUDE.md; and it passes on
+  the repository.
