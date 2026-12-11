@@ -24,7 +24,10 @@ Pinned here:
 - two workers appending to provision.log at once never overwrite each other's lines;
 - the advisory import probes run after the venv is sealed, so they no longer hold readiness back, and a
   probe that times out is not reported as a missing dependency;
-- ``--background`` reconciles only when asked, and the SessionStart hook is the caller that asks.
+- ``--background`` reconciles only when asked, and the SessionStart hook is the caller that asks;
+- (2026-12-11) a start-up that spends the window ends the wait at once. The end-to-end tests time the wait on the
+  processes' own records, from the build's hand-off to the launcher's server.log line, not on the test's wall
+  clock, which also counts a slow runner's start-up.
 
 The end-to-end tests run the SHIPPED launcher against a fake plugin root: a stand-in ``bootstrap.py``
 that records how it is called and "builds" on request, and a stand-in engine that records each launch.
@@ -40,6 +43,7 @@ import subprocess
 import sys
 import textwrap
 import time
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -146,14 +150,17 @@ process.stdout.write(JSON.stringify({ spawns: children.length, heal: healCalls, 
 # The shipped launcher, end to end, against a fake plugin root
 # --------------------------------------------------------------------------------------------------- #
 _FAKE_BOOTSTRAP = r'''
-"""Stand-in for scripts/bootstrap.py: records every call, "builds" only when asked to in the background."""
+"""Stand-in for scripts/bootstrap.py: records every call and when it ran, "builds" only when asked to in the
+background."""
 import json, os, subprocess, sys, time
 from pathlib import Path
 
 args = sys.argv[1:]
 venv = Path(args[args.index("--venv") + 1])
+if "--background" in args:  # an interpreter slow to start, as on a loaded runner: the hand-off is recorded late
+    time.sleep(float(os.environ.get("FAKE_BOOT_START_SECS", "0")))
 with open(os.environ["FAKE_BOOT_CALLS"], "a", encoding="utf-8") as f:
-    f.write(json.dumps(args) + "\n")
+    f.write(json.dumps({"args": args, "at": time.time()}) + "\n")
 if "--check" in args:
     sys.exit(0 if (venv / "install.stamp").exists() else 1)
 if "--background" in args:
@@ -189,6 +196,21 @@ def _hermetic_env(**extra: str) -> dict:
     return env
 
 
+_LAUNCH_TIMEOUT_S = 60
+# What the launcher writes to server.log as it stops waiting without a venv, and as it launches the engine.
+GAVE_UP = "venv not ready inside the connect window"
+LAUNCHED = "supervisor up"
+
+
+def _line_time(line: str) -> float | None:
+    """The wall-clock time at the head of a launcher's server.log line (`new Date().toISOString()`: UTC, to the
+    millisecond), as seconds since the epoch; None for a line that has none."""
+    try:
+        return datetime.strptime(line.split(" ", 1)[0], "%Y-%m-%dT%H:%M:%S.%f%z").timestamp()
+    except ValueError:
+        return None
+
+
 @pytest.fixture
 def fake_plugin(tmp_path):
     root = tmp_path / "root"
@@ -214,25 +236,63 @@ class Launch:
         (self.venv / "engine-python.txt").write_text(sys.executable, encoding="utf-8")
         (self.venv / "install.stamp").write_text("fake", encoding="utf-8")
 
-    def run(self, *, mcp_timeout_ms: int, build_secs: float, engine_exit: int = 0):
+    def run(self, *, mcp_timeout_ms: int, build_secs: float, engine_exit: int = 0, start_secs: float = 0):
         env = _hermetic_env(
             CLAUDE_PLUGIN_ROOT=str(self.root), CLAUDE_PLUGIN_DATA=str(self.data), KG_DATA=str(self.data),
             KG_ENGINE_VENV=str(self.venv), PYTHONPATH=str(self.root / "scripts"),
             MCP_TIMEOUT=str(mcp_timeout_ms), FAKE_BUILD_SECS=str(build_secs),
             FAKE_BOOT_CALLS=str(self.calls_file), FAKE_ENGINE_LAUNCHES=str(self.launches_file),
-            FAKE_ENGINE_EXIT=str(engine_exit),
+            FAKE_ENGINE_EXIT=str(engine_exit), FAKE_BOOT_START_SECS=str(start_secs),
         )
+        self.spawned_at = time.time()  # the wall clock the processes stamp their records with
         t0 = time.monotonic()
-        self.result = subprocess.run([NODE, str(_LAUNCH_MJS)], env=env, stdin=subprocess.DEVNULL,
-                                     capture_output=True, text=True, timeout=60)
+        try:
+            self.result = subprocess.run([NODE, str(_LAUNCH_MJS)], env=env, stdin=subprocess.DEVNULL,
+                                         capture_output=True, text=True, timeout=_LAUNCH_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            pytest.fail(f"the launcher was still running after {_LAUNCH_TIMEOUT_S} s. It waits only inside its "
+                        "connect window, so it was waiting for something else, such as a build that never lands.")
         self.elapsed = time.monotonic() - t0
         return self.result
 
     @property
-    def calls(self) -> list[list[str]]:
+    def records(self) -> list[dict]:
+        """Each call of the stand-in bootstrap: its arguments, and the wall-clock time it ran at."""
         if not self.calls_file.exists():
             return []
         return [json.loads(line) for line in self.calls_file.read_text(encoding="utf-8").splitlines()]
+
+    @property
+    def calls(self) -> list[list[str]]:
+        return [rec["args"] for rec in self.records]
+
+    @property
+    def server_log(self) -> str:
+        log = self.data / "server.log"
+        return log.read_text(encoding="utf-8") if log.exists() else ""
+
+    def wait_secs(self, until: str) -> float:
+        """Seconds from the build's hand-off to the launcher's first server.log line holding `until`.
+
+        Both ends are stamped by the processes themselves: the stand-in bootstrap records when its `--background`
+        call ran, and the launcher writes the time at the head of each line. What comes before the hand-off is
+        the runner's speed, not the wait, and stays out: Node's start, then the system-Python probes and the
+        hand-off's own interpreter, each spawn bounded only by PROBE_TIMEOUT_MS (15 s). The test's wall clock
+        counts them all."""
+        (handoff,) = [rec["at"] for rec in self.records if "--background" in rec["args"]]
+        ends = [t for line in self.server_log.splitlines() if until in line and (t := _line_time(line)) is not None]
+        assert ends, f"the launcher logged no {until!r}\n{self.timeline()}"
+        return ends[0] - handoff
+
+    def timeline(self) -> str:
+        """Where the time went, for a failure message: each stand-in call and each launcher line, in seconds from
+        node's spawn, then what the launcher wrote to stderr."""
+        events = [(rec["at"], f"bootstrap {rec['args'][0]}") for rec in self.records]
+        events += [(t, line.split("]: ", 1)[-1]) for line in self.server_log.splitlines()
+                   if (t := _line_time(line)) is not None]
+        rows = [f"  {at - self.spawned_at:7.3f}s  {what}" for at, what in sorted(events)]
+        return "\n".join([f"elapsed {self.elapsed:.3f}s on the wall clock, from node's spawn:", *rows,
+                          f"stderr: {self.result.stderr.strip()}"])
 
     @property
     def background_calls(self) -> list[list[str]]:
@@ -261,15 +321,40 @@ def test_cold_launch_hands_the_build_off_and_gives_up_cleanly(tmp_path, fake_plu
     assert run.venv_arg(bg) == Path(os.path.realpath(run.venv))
     # ...and no build in the launcher's own process: every call was a probe or a hand-off
     assert all({"--check", "--background"} & set(c) for c in run.calls), run.calls
-    # it waited for the window, not for the build
-    assert 1.4 <= run.elapsed < 15, run.elapsed
+    # It waited for the window, not for the build. That it waited the window out, the wall clock can judge: a
+    # slow runner only lengthens it.
+    assert run.elapsed >= 1.4, run.timeline()
+    # When it stopped is timed on the processes' own records instead (wait_secs), since the wall clock also counts
+    # the runner's start-up: on 2026-12-11 a windows-latest leg measured 17.5 s, every other assertion passing. A
+    # launcher that waits for the build writes no line at all (the build never lands; the 60 s timeout ends the
+    # run); one whose wait outlasts its window writes it late, e.g. after the default MCP_TIMEOUT's 20 s. The
+    # bound is the client's own timeout: the window ends a start-up reserve (10 s) before it, so a wait that
+    # outlasts the client was not a wait for the window, and the reserve is the slack a slow runner gets.
+    assert run.wait_secs(until=GAVE_UP) < 11.5, run.timeline()
     assert run.launches == 0, "no engine is launched on a venv that is not ready"
     # the explanation goes where the user looks (/mcp shows stderr) and where it lasts (server.log)
     assert "still being set up in the background" in r.stderr
     assert "/mcp" in r.stderr and "MCP_TIMEOUT" in r.stderr
     assert str(run.data / "provision.log") in r.stderr
-    assert "venv not ready inside the connect window" in (run.data / "server.log").read_text(encoding="utf-8")
+    assert GAVE_UP in run.server_log
     assert r.stdout == "", "nothing but JSON-RPC may reach stdout"
+
+
+@needs_node
+def test_a_start_that_spends_the_window_ends_the_wait_at_once(tmp_path, fake_plugin):
+    """A cold launch whose start-up spends the window, as on a slow runner (2026-12-11). The launcher stops as
+    soon as the hand-off returns. The wall clock counts the start-up and overruns the window; the wait, timed on
+    the launcher's own record, does not."""
+    run = Launch(tmp_path, fake_plugin)
+    r = run.run(mcp_timeout_ms=12_000, build_secs=-1, start_secs=3.0)  # a 2 s window; a 3 s start-up
+
+    assert r.returncode == 1 and len(run.background_calls) == 1, run.timeline()
+    assert GAVE_UP in run.server_log and "still being set up in the background" in r.stderr
+    assert run.elapsed >= 3.0, run.timeline()
+    # The window counts from the launcher's start, the nearest point it sees to the client's own start. Armed
+    # again after the hand-off, it would wait the whole window (2 s) more, taken from the reserve the engine needs
+    # to start; here it waits only for the hand-off to return. Half the window parts the two.
+    assert run.wait_secs(until=GAVE_UP) < 1.0, run.timeline()
 
 
 @needs_node
@@ -281,7 +366,10 @@ def test_a_build_that_lands_inside_the_window_is_launched_in_the_same_session(tm
     assert r.returncode == 0, r.stderr  # the fake engine exits 0, which the supervisor treats as clean
     assert "still being set up" not in r.stderr
     assert len(run.background_calls) == 1
-    assert run.elapsed < 15, run.elapsed
+    # In the same session: launched before the client's MCP_TIMEOUT (16 s) could run out. Timed as the cold
+    # launch's wait is, from the hand-off to the line the launcher writes as it launches: through 2026-12-11 this
+    # was `elapsed < 15` on the wall clock, which counts the runner's start-up too.
+    assert run.wait_secs(until=LAUNCHED) < 16, run.timeline()
 
 
 @needs_node
@@ -490,7 +578,7 @@ def test_the_session_start_hook_is_the_caller_that_asks_for_the_sweep(tmp_path, 
     r = subprocess.run([NODE, str(_PROVISION_MJS)], env=env, stdin=subprocess.DEVNULL,
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
-    recorded = [json.loads(line) for line in calls.read_text(encoding="utf-8").splitlines()]
+    recorded = [json.loads(line)["args"] for line in calls.read_text(encoding="utf-8").splitlines()]
     assert len(recorded) == 1
     assert recorded[0][:2] == ["--background", "--reconcile"]
     assert Path(os.path.realpath(recorded[0][-1])) == Path(os.path.realpath(tmp_path / "data" / ".venv"))
