@@ -1,5 +1,130 @@
 # Changelog
 
+## 0.38.9 — 2026-12-11
+
+Provisioners stealing one stale provision lock at the same moment no longer leave the lock behind, except on Windows
+in a rare overlap of two renames, below. The provision lock is the directory `bootstrap.py` holds while it builds the
+engine's venv. A lock left behind is the directory of a provisioner that has released, still at the lock path: a
+provisioner with a build to do waits until the released one's process has exited, one 2 s poll, and if that pid still
+probes alive, until the directory is 30 minutes old. It took a stale lock and two provisioners stealing it at once;
+on Windows a stress bench of real processes found it in 43 stampedes of 100. A steal now moves the stale lock aside
+once. A release that does not find its directory at the lock path takes it from where a steal moved it, and looks
+once more before it concludes that none is left. A directory moved aside by mistake goes back with a rename that
+gives up at once when another directory holds the path. 0.38.8 made the first two changes to the canon lease.
+
+What is left: on Windows a rename moves the directory it opened, wherever that directory has gone since, so a steal's
+rename that overlaps a release can still bring the directory back after the release has checked it. The stress bench
+shows it in about 1 % of stampedes when it deschedules provisioners in the middle of their renames, and in none
+without that. Such a directory stays until its holder's process exits, which for `bootstrap.py` is right after its
+release.
+
+### Fixed
+
+- **A provision lock could be left behind after two provisioners stole one stale lock (`dirlock._steal`).**
+  - A steal moves the stale lock directory aside by renaming it, checks the directory it moved, and puts it back if
+    that directory is live. The rename moves whatever sits at the path when it lands, not the directory the steal
+    judged stale.
+  - Through 0.38.8 a move that failed with a sharing violation (Windows: another provisioner reading the lock's
+    `info` file) was retried for up to 2 s. Meanwhile a second provisioner could steal the same stale lock and take
+    it, and the retry then moved that provisioner's live directory aside. If it released before the put-back, its
+    release found nothing of its own at the path and returned, and the put-back left its directory there.
+  - The retry was one way in. A provisioner descheduled between its judgment and its move does the same without any
+    retry.
+  - Replayed step by step, with one injected sharing violation: after the second provisioner's release, its
+    directory was back at the lock path.
+- **A steal moves the stale lock once.** A failed move loses that attempt, and the provisioner's next poll judges the
+  lock again. A release keeps its retries, since a release that gives up leaves the lock behind.
+- **A release finds its directory where a steal moved it (`dirlock.release`).**
+  - A release that does not find its directory at the lock path looks for it among the directories locks are moved
+    to (`.kg-provision.lock.stale-*` from steals, `.release-*` from releases). It renames the one holding its token
+    to a name of its own, so a put-back finds nothing, and removes it there. If its directory went back to the path
+    meanwhile, it releases it from there.
+  - A release that finds its directory nowhere looks once more 10 ms later (`_RELEASE_RELOOK`), when a directory that
+    was moving has come to rest. The looks end within the release's 2 s budget; past it the pid probe is the
+    backstop.
+- **A release never deletes another provisioner's lock.** Through 0.38.8 a release that moved another provisioner's
+  directory aside and could not put it back deleted it. It now leaves it aside, for that provisioner's own release.
+- **A directory goes back with `os.rename`, which never waits for a path another directory holds
+  (`dirlock._put_back`).**
+  - On Windows a directory never replaces another. `os.replace` refuses with `PermissionError` (WinError 5), the
+    error of a sharing violation, so a put-back retried it for its whole 2 s. `os.rename` refuses with
+    `FileExistsError` (WinError 183): the put-back now gives up at once and leaves the directory aside, for its
+    owner's release. A sharing violation is still retried. On POSIX the two calls are the same.
+  - Traced on Windows with the changes above alone: a steal descheduled before its single move took a holder's
+    directory while the holder's release was moving it, and the release's move took a directory another provisioner
+    had created meanwhile. The steal put the holder's directory back. The release then spent its 2 s trying to put
+    the other one back onto the path its own directory held, and returned with it there.
+- **A release removes a directory it took from a sideline only where it put it (`dirlock._drop_own_sidelined`).**
+  - On Windows `MoveFileExW` opens its source and then renames the object it opened, so two renames of one directory
+    that overlap both succeed, and the directory ends where the later one puts it.
+  - Traced: a release renamed its directory out of a steal's sideline while the steal's put-back, which had opened it
+    first, was landing. Both succeeded, the put-back landed last, and the release removed a name that held nothing
+    and returned with its directory at the lock path. The release now reads its token where it renamed the
+    directory, and looks again when it is not there.
+- **Measured** on a stress bench: 5 provisioners and 2 that crash holding the lock, over a lock that starts stale.
+  They poll every 0.5 to 2 ms with a 2 s budget and hold the lock up to 3 ms. Threads have their own pid and host
+  each, and their process exits 50 ms after their release; processes are real and exit at once, as `bootstrap.py`
+  does. Faults can be injected into every rename of a lock directory, each with probability 20 %: a sharing
+  violation, and a provisioner descheduled before the call, for up to 5 ms. A round counts when the directory of a
+  provisioner whose release had returned was at the lock path.
+  - Threads on Linux, 200 rounds:
+
+    | | no fault | sharing violations | descheduled | both |
+    |---|---|---|---|---|
+    | 0.38.8 | 5 | 30 | 12 | 40 |
+    | one move | 2 | 14 | 19 | 32 |
+    | the release's search, the steal's retry kept | 0 | 0 | 0 | 0 |
+    | this release | 0 | 0 | 0 | 0 |
+
+    One move alone leaves about as many: a steal whose move failed judges again 2 ms later, and a steal descheduled
+    before its single move still takes a directory created meanwhile. Over 1,000 rounds with both faults, and with
+    provisioners that live on after their release, this release left none (0.38.8: 37 of 200 in the latter).
+  - Processes on Linux without faults: 10 rounds of 1,900 on 0.38.8's release, over every run of it, none of 1,600 on
+    this release's. With both faults: 0.38.8 21 of 100, this release none.
+  - Threads on Windows, the platform's own sharing violations, 200 rounds: 0.38.8 51, one move 8, the release's search
+    with the steal's retry kept 4, this release none in 1,000. With a 50 ms poll: 10, 0, 4 and none. With deschedules
+    injected: 0.38.8 89 of 200, this release 13 of 1,200, the overlap above.
+  - Processes on Windows, 100 rounds: 0.38.8 43, and 45 provisioners ran out of their budget, 25 of them behind a lock
+    left behind. This release: none, and none ran out.
+
+### Not changed
+
+- On Windows, a steal and a release that rename one directory at the same moment, as above: the directory goes back
+  to the lock path after the release has removed nothing, or part. `shutil.rmtree` cannot tell the release that its
+  directory left mid-way. The directory goes once its holder's process exits.
+- Two provisioners can still be inside the lock at once when several steal one stale lock: a move that takes a live
+  directory leaves the path empty until its put-back, and a third provisioner can create its own directory in that
+  gap. 0.14.3 accepted this for the lease, and a rename has no compare-and-swap. The bench shows it about as often as
+  on 0.38.8.
+- A rename of the lock path that lands between a provisioner's `mkdir` and its `info` write takes the new directory
+  aside before it has an owner. Its creator's write then fails, and it removes whatever directory sits at the lock
+  path; the directory comes back without an owner, and the others wait out its 5 s grace (`_INFO_GRACE_SECS`).
+  0.38.8 does the same, and its release, which moved whatever sat at the path, was one of the ways in; this release's
+  reads its token first. On the stress bench it accounts for every provisioner that ran out of its budget, and its
+  count follows timing too fine to compare versions by: with Python's garbage collector off in every process, 25 to
+  28 per 100 rounds on 0.38.8 and 42 to 49 on this release, and the order flips when the bench traces them. A change
+  of its own.
+- The release's retries, the 2 s poll, the 30 min staleness window and the pid probe.
+
+### Upgrading
+
+- Nothing to do.
+
+### Tests
+
+- `tests/test_fix_dirlock_steal_race.py` (8 tests). All but one fail on 0.38.8, each at its assertion:
+  - the replay above leaves no released provisioner's directory at the path;
+  - a release finds its directory where a steal's single move took it, the steal descheduled before that move;
+  - a release takes its directory from a steal's sideline, before the put-back;
+  - a release that finds its directory nowhere looks once more;
+  - a release never deletes another provisioner's directory it could not put back;
+  - a release never waits out its budget against its own directory (Windows renames, played on any platform);
+  - a release checks the directory it took is where it moved it (an overlapping Windows rename, played on any
+    platform);
+  - and a guard on the new search, the one that passes on 0.38.8: a release leaves other holders' sidelines alone.
+- `tests/test_bootstrap.py`: a steal whose move meets a sharing violation loses that attempt and leaves the lock as it
+  was, and the next attempt takes it. It replaces the test that pinned the retry.
+
 ## 0.38.8 — 2026-12-11
 
 Writers reclaiming one stale lock at the same moment can no longer leave the lease behind. A lease left behind is the

@@ -7109,3 +7109,204 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_lease_reclaim_race.py` (11 tests); `tests/test_fix_canon.py` (M6c: a transient failure
   of the put-back is retried); `tests/test_fix_lease_handoff.py` (the widened wave widens `_put_back`, since the
   reclaim's move no longer goes through `_replace_lockfile`).
+
+## A provision lock's steal moves once, and a release finds its dir where a steal moved it (2026-12-11)
+
+- **What it answers:** the entry above found by reading, and left unmeasured, that `dirlock._steal`, the
+  provisioning lock's twin of `LeaseLock._reclaim_stale`, still retried its move for up to 2 s. The user asked for it
+  to be measured before anything changed: a replay, a stress bench, what a lock dir left behind costs a waiter, and
+  only then a choice between porting 0.38.8 and something lighter.
+  - The sequence is 0.38.8's, in directories. A dead provisioner's lock dir is stale, and C1 and C2 both judge it so.
+    C1's `os.replace` meets a sharing violation, and `_replace_with_retry` tries again 20 ms later. Meanwhile C2
+    moves the stale dir aside, removes it, creates its own and holds the lock. C1's retry moves C2's live dir aside.
+    C2 releases, finds no dir at the path and returns. C1 sees that the dir it moved is live and puts it back: C2's
+    dir sits at the path though C2 has released.
+  - The steal got its retry with the release's, in the 2026-07-31 addendum ("the rename side of the line needs a
+    retry to hold"). For a release, the retry is what makes its rename land. For a steal, it moved a dir nobody had
+    judged.
+  - Replayed with threads, each with its own pid and host, C1's first rename failing once with PermissionError: after
+    C2's release, C2's dir was back at the path. A second replay needs no retry: C1 judges the stale dir and is held
+    before its single move until C2 is inside, and the rest follows.
+- **What a dir left behind costs a waiter:**
+  - A waiter steals it once its holder's pid probes dead (`is_stealable` → `pid_probe`). Every holder of this lock in
+    production is a `bootstrap.py` process, which exits once `provision()`'s `finally` has released, so a waiter
+    steals the dir at its next poll, within `POLL_SECS` (2 s). And only a waiter with a build to do waits at all: one
+    whose venv is ready leaves on `venv_current` without the lock (2026-07-30: a waiter needs an outcome, not a turn).
+  - A pid that still probes alive after its process has ended keeps the dir until its heartbeat ages past
+    `STALE_LOCK_SECS`, 30 minutes. That takes a POSIX zombie its parent never reaps (`os.kill(pid, 0)` succeeds on
+    one), a pid Windows has handed to a new process, or a holder that lives on after its release. Meanwhile a
+    foreground `bootstrap.py` waits it out (its `--wait` default, 1860 s, outlasts it), and the launcher, which waits
+    at most 20 s of its 30 s connect window for the venv (`CONNECT`), starts every session that needs a build
+    without the engine.
+  - On the bench, with provisioners that live on after their release and both faults injected, 0.38.8 left a dir
+    behind in 37 rounds of 200, each until the round's end, and 45 provisioners ran out of their 2 s budget behind
+    one.
+- **The benches.** 5 provisioners and 2 that crash holding the lock, over a lock dir that starts stale. A
+  provisioner holds the lock up to 3 ms and polls every 0.5 to 2 ms with a 2 s budget. A round counts as leaving a
+  dir behind when a provisioner read, at the path, the `info` of a holder whose release had returned, or the path held
+  such a dir at the end. Every round's temp dir is removed when the round ends.
+  - *Threads*, each writing its own pid and host into its `info` and keeping its own ownership tokens, while a
+    simulated process table answers `pid_probe`. A provisioner's pid dies 50 ms after its release, a crasher's the
+    moment it holds the lock. Faults can be injected into every rename of a lock dir or a sideline, each with
+    probability 20 %: a sharing violation (PermissionError), and a sleep of up to 5 ms before the call (a provisioner
+    descheduled between its decision and its call).
+  - *Processes*, one per provisioner, with real pids and the real probe. Each exits right after its release, as a
+    `bootstrap.py` process does, and the parent reaps it at once.
+  - On Linux, and on Windows through WSL interop (Python 3.14), where the platform's own sharing violations stand in
+    for the injected ones.
+  - The bench compresses production into its worst moment. A stampede there is a few workers (a hook's and a
+    launcher's per session start) polling every 2 s, and a holder keeps the lock for a build, or for one check at a
+    build's end. The counts compare variants; they are not production rates.
+- **The variants:** (a) one move, the steal's retry removed; (c) 0.38.8's release ported: a release that does not
+  find its dir at the path takes it from the sideline it sits in, looks once more 10 ms later, and never deletes a
+  foreign dir; and (a) + (c). Tracing (a) + (c) on Windows added two more, below: (b) a put-back by `os.rename`, and
+  (d) a release that removes a dir it took from a sideline only once it finds it where it renamed it to. This release
+  is all four.
+- **What measuring found on Linux,** threads, 200 rounds:
+
+  | | no fault | sharing violations | descheduled | both |
+  |---|---|---|---|---|
+  | 0.38.8 | 5 | 30 | 12 | 40 |
+  | (a) | 2 | 14 | 19 | 32 |
+  | (c) | 0 | 0 | 0 | 0 |
+  | (a) + (c) | 0 | 0 | 0 | 0 |
+  | this release | 0 | 0 | 0 | 0 |
+
+  - With no fault at all, 0.38.8 left a dir behind in 5 rounds: a thread descheduled between its judgment and its move
+    takes a dir created meanwhile, with no retry involved.
+  - (a) alone leaves fewer in three settings and more with deschedules alone, 19 against 12, and the second replay
+    above fails on it.
+  - (c) alone closes it on Linux. On POSIX a put-back onto a path that a third provisioner's full dir holds fails at
+    once (ENOTEMPTY), so a release whose own move took a foreign dir is looking again within microseconds, and finds
+    its own dir wherever the steal has left it.
+  - Over 1000 rounds with both faults: (a) + (c) none on two seeds, this release none on a third. With a 50 ms poll
+    and both faults: 0.38.8 27 rounds of 200, (a) + (c) and this release none. With provisioners that live on after
+    their release, both faults: 0.38.8 37 rounds, and 45 provisioners ran out of their budget behind a dir left
+    behind; (a) + (c) and this release none and none.
+  - Processes, no fault: 0.38.8's release left a dir behind in 10 rounds of 1900, over every run of it (the controls
+    under «Found on the way» included), and this release's in none of 1600. With both faults, 100 rounds: 0.38.8 21,
+    (a) + (c) and this release none.
+  - (b) and (d) change nothing on POSIX, where a rename goes by name.
+- **What measuring found on Windows,** threads with no fault injected, 200 rounds at each poll (1000 at 2 ms from
+  (b) on), and with injected deschedules and a 2 ms poll, 200 rounds per seed unless noted:
+
+  | | 2 ms poll | 50 ms poll | descheduled |
+  |---|---|---|---|
+  | 0.38.8 | 51 | 10 | 89 |
+  | (a) | 8 | 0 | |
+  | (c) | 4 | 4 | |
+  | (a) + (c) | 0 | 0 | 2 |
+  | (a) + (b) + (c) | 0 | 0 | 2 and 2 |
+  | this release | 0 | 0 | 5, 5 and 3 of 400 |
+
+  - 0.38.8 left a dir behind in a quarter of the stampede rounds, and in 89 of 200 with deschedules.
+  - (c) alone left 4 at both polls. Two of the three rounds traced show the sequence (b) answers, below, with the
+    steal's retry as its way in.
+  - (a) + (c) left none in 1000 rounds either, but 52 provisioners ran out of their budget there, and the run took
+    223 s. With (b): 5 and 63 s; this release: 4 and 68 s.
+  - Processes, no fault, 100 rounds: 0.38.8 left a dir behind in 43 rounds, for a median of 12 ms and at most 2.0 s,
+    and 45 provisioners ran out of their budget, 25 of them behind such a dir. (a) + (b) + (c) and this release:
+    none, and none ran out.
+- **What tracing found on Windows:**
+  - *(b).* The three rounds traced of (a) + (c) with deschedules share one sequence. A steal descheduled before its
+    single move takes a holder's dir while the holder's release is moving it, and the release's move takes a dir
+    another provisioner has created meanwhile. The steal puts the holder's dir back. The release puts the other dir
+    back onto that path: Windows never lets a dir replace another, and `os.replace` refuses with PermissionError
+    (WinError 5), the error of a sharing violation, so `_replace_with_retry` retried it for its whole 2 s, against the
+    release's own dir, and the release returned past its budget with its own dir at the path. `os.rename` refuses with
+    FileExistsError (WinError 183), which is not retried: the put-back gives up at once, and the release looks again.
+  - *(d).* `MoveFileExW` opens its source, then renames the object it opened. Two renames of one dir that overlap
+    both succeed, and the dir ends where the later one puts it. Traced on (a) + (b) + (c): a release renamed its dir
+    out of a steal's sideline while the steal's put-back, which had opened it first, was landing. Both returned
+    success, the put-back landed last, and the release removed a name that held nothing and returned with its dir at
+    the path. A release now removes a dir it took from a sideline only once it holds its token where it renamed it
+    to; gone from there, the dir went back to the path, and the release looks again.
+  - *What (d) does not close.* The four rounds traced on this release show the same overlap, landing after the check.
+    A steal and the holder's release both moved the holder's dir from the path, and both moves succeeded. One of the
+    steal's renames, its move or its put-back, opened before the release's move landed and landed after the release
+    had checked its token: during the removal, or just before it. The removal removed nothing or part, and the steal
+    put the dir back with its `info`. No look before the removal can see that, and `shutil.rmtree` cannot report it:
+    on Python 3.14 it skips whatever vanishes under it. So the deschedule column stays at about 1 % of rounds from
+    (a) + (c) on: (b) and (d) each close the sequence they were traced from, and the rounds that remain follow this
+    one.
+- **Decision:** port 0.38.8's (a) and (c), with its rule that a release never deletes a foreign dir, and add (b) and
+  (d).
+  - (a) `_steal` moves with a plain `os.replace`. Any OSError returns False, and so does `try_acquire`. Liveness stays
+    on the rename side: a failed steal costs its provisioner one poll, 2 s, and the stale dir is still there to be
+    judged. The release's moves keep `_replace_with_retry`.
+  - (c) `release` pops its token and looks, within `_REPLACE_TIMEOUT`. Its dir at the path is released there
+    (`_release_at_path`: moved to a `.release-*` of its own, its token checked, removed). A dir of its in a sideline is
+    taken from there (`_drop_own_sidelined`): renamed whole to a `.release-*` of its own, then removed, so a put-back
+    racing it finds nothing; a FileNotFoundError on that rename means the dir went back to the path, and the release
+    looks again. Found nowhere, it looks once more `_RELEASE_RELOOK` (10 ms) later, and found nowhere again, it
+    returns. A release that finds its dir at the path costs one read of its `info` more than it did.
+  - `_release_at_path` leaves a foreign dir it moved and could not put back in its sideline, for that dir's holder to
+    take. Through 0.38.8 the release removed it after its retries.
+  - (b) `_put_back` serves the steal and the release alike: `os.rename`, retried for a sharing violation only, True
+    when it lands. A dir that does not go back is never removed.
+  - (d) `_drop_own_sidelined` reads the token where it renamed the dir before it removes it, one read more.
+  - Not ported from 0.38.8:
+    - *The whole-record comparison* (`_moved_is_judged`). `_steal` drops a moved dir only when that dir is itself
+      stale (`is_stealable_sidelined`: a dead pid, an aged heartbeat, an info-less dir past its grace), and a stale
+      dir is the steal's to drop, whichever it is. The lease needed the comparison because it dropped any moved file
+      that held no record.
+    - *The heartbeat's young-record rule.* A dir lock's heartbeat writes a file inside the dir. It never makes a
+      second copy of the dir, so a dir is always in one place, the path or one sideline.
+- **What stays:**
+  - The Windows rounds above: about 1 % of the bench's stampede rounds with injected deschedules, none without them
+    in 1000, none with processes in 100. A dir left that way stays until its holder's pid probes dead, which for a
+    `bootstrap.py` holder is its exit, right after the release: one poll for a waiter.
+  - Two provisioners inside at once when several steal one stale lock: a move that takes a live dir leaves the path
+    empty until its put-back, and a third provisioner can create its own dir in that gap. 0.14.3 accepted it for the
+    lease, and a rename has no compare-and-swap. Threads on Linux: 35 to 56 rounds of 200 on 0.38.8, 22 to 57 on this
+    release. Processes on Linux, no fault: 11 to 22 rounds of 100 on 0.38.8 and 19 to 24 on this release, and with
+    Python's garbage collector off 16 and 19 against 20 and 15. On Windows, threads with a 2 ms poll: 5 of 200 on
+    0.38.8, 29 of 1000 on this release; with deschedules 17 of 200 against 139 of 1200; processes 14 of 100 against 10.
+- **Rejected alternatives:**
+  - *Nothing.* Where a dir is left behind most often, a waiter steals it within 2 s of its holder's exit. But on
+    Windows 0.38.8 left one in 43 of 100 rounds of real processes, and a pid that probes alive turns it into 30
+    minutes of sessions without an engine.
+  - *(a) alone.* A release still returns while its dir sits in a steal's sideline: 2 to 32 rounds of 200 on Linux,
+    and 8 on Windows with a 2 ms poll.
+  - *(c) alone.* On Windows the steal's retry still takes live dirs, and a release's put-back waits out its budget
+    against its own dir: 4 rounds of 200 at both polls.
+  - *Judging again before each retry.* It leaves the window (a) leaves, between the last judgment and the move, with
+    more code, and a failed steal costs one 2 s poll once per stale lock.
+  - *`_moved_is_judged`.* It closes nothing here, as above.
+  - *A release that looks again after its removal.* `shutil.rmtree` cannot say whether the dir left during the
+    removal, so it would need a removal of its own, and a later look catches only the put-backs that land before it.
+- **Found on the way, not fixed here:**
+  - `try_acquire` writes its `info` to the path, `(lock / "info").write_text(...)`, a moment after its `mkdir`, and
+    when that write fails, `shutil.rmtree(lock)` removes whatever dir sits at the path, a third provisioner's
+    included. A rename of the path that lands in that moment takes the new dir aside before its `info` exists: the
+    creator's write fails, and it removes the path and gives up. The mover then puts the dir back without `info`, and
+    every waiter waits out its 5 s grace (`_INFO_GRACE_SECS`). Traced with processes on Linux, the mover is a steal
+    whose single move lands just after the stale dir was replaced, and on 0.38.8 also a release, which moved whatever
+    sat at the path: 5 of 14 failed `info` writes there, none of 11 here, where a release reads its token first.
+  - On the bench it accounts for every give-up, and its count follows timing too fine to compare versions by.
+    Processes on Linux, no fault, 100 rounds: 0.38.8 30 to 77 provisioners, this release 131 to 180. But 0.38.8 with
+    this release's release code added and never called gave 89 and 152, and this release with 0.38.8's release 35
+    and 50. With Python's garbage collector off in every process: 0.38.8 28 and 25, 0.38.8 with the code never called
+    28 and 20, this release 49 and 42; traced, with the collector off, 0.38.8 18 and this release 14. So the
+    collector made most of the difference, and the bench cannot tie what is left to the release's logic. On Windows,
+    processes: 5 on 0.38.8, none here. Threads on Linux: 43 to 86 per 200 rounds on 0.38.8, 45 to 110 on this
+    release.
+  - In production a waiter polls every 2 s (`POLL_SECS`), so an orphan costs it up to about 5 s more. The destructive
+    part is the creator's `rmtree` of a path it no longer holds.
+  - `_reap_stale_orphans` judges a sideline by its dir's mtime, which a heartbeat written into a file inside never
+    changes. A live holder's dir left aside by a put-back that did not land is reaped 30 minutes after its last entry
+    changed, whether its holder still runs or not.
+  - `LeaseLock` renames files, and Windows renames a file the same way, by the object it opened. Whether 0.38.8's
+    lease shows rounds like the ones (d) does not close was not measured.
+- **Checked:**
+  - The 8 new tests: seven fail on 0.38.8, each at its assertion, and all pass here. (a) + (c) fails the two that play
+    Windows renames, and (a) + (b) + (c) the one for (d). They ran on Linux: the Windows Python used for the benches
+    has no pytest. The two replays were also run against (a) and (c): (a) passes the first and fails the second, (c)
+    passes both.
+  - On Windows (Python 3.14): `os.replace` of a dir onto an existing dir, empty or not, raises PermissionError
+    (WinError 5), and `os.rename` raises FileExistsError (WinError 183); renaming a dir while a file inside is open
+    for reading raises PermissionError (WinError 5) with either call.
+  - The full suite. The benches removed every temp dir they created.
+- **Pinned in:** `tests/test_fix_dirlock_steal_race.py` (8 tests);
+  `tests/test_bootstrap.py::test_a_steal_whose_move_meets_a_sharing_violation_loses_the_round`, which replaces
+  `test_steal_survives_a_transient_sharing_violation`.

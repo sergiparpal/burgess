@@ -1138,15 +1138,20 @@ def test_a_lost_race_is_not_slowed_by_the_retry_budget(tmp_path, monkeypatch):
     assert elapsed < dirlock._REPLACE_TIMEOUT / 2, f"a lost race waited {elapsed:.2f}s"
 
 
-def test_steal_survives_a_transient_sharing_violation(tmp_path, flaky_replace):
-    """The reclaim path has the same exposure: without the retry a stealable lock is abandoned for
-    the round and the waiter re-loops a whole POLL_SECS later."""
+def test_a_steal_whose_move_meets_a_sharing_violation_loses_the_round(tmp_path, flaky_replace):
+    """0.38.9: the steal moves once. Through 0.38.8 it retried a sharing violation for up to 2 s, and a
+    retry moved whatever sat at the path by then, in a stampede a dir another provisioner had created
+    meanwhile. A violation now loses this attempt, the lock untouched, and the waiter's next poll judges
+    the lock again (tests/test_fix_dirlock_steal_race.py)."""
     lock = tmp_path / "provision.lock"
     lock.mkdir()
     (lock / "info").write_text("pid=0 host=nowhere token=dead t=0\n", encoding="utf-8")
     os.utime(lock, (0, 0))  # ancient -> genuinely stealable
-    flaky = flaky_replace(2)
+    flaky = flaky_replace(1)
 
-    assert dirlock._steal(lock, stale_secs=1.0) is True
+    assert dirlock._steal(lock, stale_secs=1.0) is False
+    assert flaky.calls == 1, "the steal's move is never retried"
+    assert dirlock.parse_info(lock).get("token") == "dead", "a lost attempt leaves the lock as it was"
+    assert dirlock._steal(lock, stale_secs=1.0) is True  # the next poll judges it again and steals it
     assert not lock.exists(), "a successful steal moves the stale dir aside"
-    assert flaky.calls == 3
+    assert flaky.calls == 2
