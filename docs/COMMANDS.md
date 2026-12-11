@@ -268,6 +268,12 @@ whole. Since 0.34.0 it also reads again the sections of that file an extractor f
 no other build reads while their text and the pack's types stay the same. The plan also counts the claims whose sentence is no longer in your notes (`spans_gone`), and the next
 `/burgess:kg-ground` judges each one again.
 
+**A section a claim cites, but no build drew a claim from, is read whole.** A section counts as built once any claim
+quotes it, and a claim written elsewhere can do that, such as a counter-edge from `/burgess:kg-ground`'s attack. The
+section may be one an extractor found nothing to write in, or a list of sources a build leaves out. The next
+`/burgess:kg-build` reads it whole, and its line says «cited by a claim but never built» (0.38.7). Through 0.38.6 it
+called such a section changed since it was built, though no one had touched it.
+
 **It asks before joining one concept written under two ids.** The extractors of one wave run side by side, each
 reading its section before any of them writes, so none of them sees the nodes the others write, and two of them
 can write one concept under two ids: both end-to-end runs wrote `span-present` and `span-present-provenance`.

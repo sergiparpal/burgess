@@ -1053,6 +1053,8 @@ ledger.
   "sections_uncovered": 15,
   "sections_edgeless": 1,
   "sections_skipped": 0,
+  "sections_changed": 0,
+  "sections_never_built": 0,
   "waves": 4,
   "announce": "Burgess is building Fábricas de software.md: 15 sections to extract, in 4 waves of 4 (wave size from the command line)."
 }
@@ -1109,9 +1111,21 @@ ledger.
   rewritten after the section was extracted. A build extracts it again, for what is new (`kg_section`'s
   `changed`, §1.20). `since` is the time of the file's newest record. A new heading, reordered or deleted
   paragraphs and a re-wrapped paragraph bring nothing new and do not count.
+- `changed.never_built` (0.38.7, `{never_built: true, units}`) — in place of `{new_units, of, since}`, on a covered
+  section that no build drew a claim from. The ledger holds none of its units, and no record of its file bears its
+  title, nor the title of the section it was cut from (`buildplan.section_was_read`, 0.37.1's rule for new text).
+  It counts as covered only because a claim written elsewhere quotes it, such as a grounder's counter-edge or a
+  passage another section states too. A build reads it whole (`units` counts its units), and its text did not
+  change. A heading renamed together with a new paragraph keeps `{new_units, of, since}`: one of its units is held.
+  Through 0.38.6 such a section came as `{new_units: N, of: N, since}`, and twice in the first test project the
+  user was told that a section nobody had touched had changed. One was a list of sources that every build had left
+  out (2026-12-10). The other had been recorded twice as holding no edge (2026-12-11). In both cases a hub attack's
+  counter-edge had quoted the section since.
 - `sections_uncovered` counts the uncovered sections to extract, neither edgeless nor skipped, and
   `sections_changed` (0.26.0) the covered ones marked `changed`. `waves` is theirs together (÷ `wave_size`, rounded
   up): the work left, the resume signal. `sections_edgeless` counts the edgeless ones.
+- `sections_never_built` (0.38.7) counts the rows of `sections_changed` that carry `changed.never_built`. It is part
+  of `sections_changed`, not a sixth count, so the five counts below still add up to `sections_total`.
 - `sections_covered` (0.38.4) counts the covered sections with nothing new to read, the numbers the files'
   `covered_sections` list. Every section is in one count, so `sections_covered`, `sections_uncovered`,
   `sections_changed`, `sections_edgeless` and `sections_skipped` add up to `sections_total`. Through 0.38.3 no
@@ -1161,8 +1175,8 @@ ledger.
   build keeps its first plan's and passes it as `since` on every later call.
 - `announce` (0.36.3, `KGEngine._announce`) — on a plan with no `since` and at least one wave: one line on what
   the build builds, in English. It names the files to extract (by name up to three, else their number), the
-  sections to extract, how many of them changed since they were built or, under `--again`, that the files are
-  read again, the waves, the wave size and where it came from, and the pieces left to extract of the sections
+  sections to extract, how many of them changed since they were built and how many were cited by a claim but
+  never built (0.38.7: through 0.38.6 those read as changed) or, under `--again`, that the files are read again, the waves, the wave size and where it came from, and the pieces left to extract of the sections
   planned at their subsections: one such section gets a sentence of its own, and two or more share one that counts
   their pieces and names the first three (0.37.0). A leads plan's line counts the leads and their sections. The
   plugin's PostToolUse hook `hooks/build-line.mjs` shows it to the user as its `systemMessage` as soon as the plan
@@ -1263,6 +1277,9 @@ launched by `/burgess:kg-build` extracts from (0.5.0). `source_file` is a basena
   - `new`: the units no record of the file holds, verbatim and scrubbed, each in `text`;
   - `whole: true` (0.34.1), in place of `new`, when every unit of the section is new: the new text is `text`
     itself, not sent twice;
+  - `never_built: true` (0.38.7), with `whole`, on a section the plan marks `changed.never_built` (§1.19): no build
+    drew a claim from it, its text did not change, and `since` is null. Through 0.38.6 its view gave the file's
+    newest read as `since`, and the extractor read it as text added since an earlier build;
   - `written`: the claims already written from the section (`{id, source, relation, target, epistemic_state,
     span}`, up to 60), and `written_more` counts the rest. A claim another section wrote first, whose passage here
     the canon keeps as `also stated:`, is listed too (0.37.7), with `span` the words this section states it in and

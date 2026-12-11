@@ -6766,3 +6766,84 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   `test_a_start_that_spends_the_window_ends_the_wait_at_once`, a 3 s start-up against a 2 s window. The wall
   clock counts that start-up; the wait stays under 1 s, half the window, where a window armed again after the
   hand-off would wait 2 s. And `tests/test_fix_windows_signed_venv.py`, the twin.
+
+## A section no build drew a claim from is never built, not changed (2026-12-11)
+
+- **What it answers:** an open item since 2026-12-10: a covered section that no extraction had drawn a claim from was
+  announced as «changed since it was built». It has two field cases in the first test project, and the second reached
+  the user's report. The user asked for the fix on 2026-12-11 («Sí, prepáralo») after I offered it, worded as «never
+  read».
+  - 2026-12-10, build of 20:03Z. §19 «Fuentes › Datos de las propias empresas» of the US-development note is a list
+    of sources that every build had left out as a reference list. At 13:04Z a hub attack's counter-edge quoted it, so
+    it counted as covered. The plan offered it `changed`, 6 of its 6 units new `since` the file's newest read, and
+    the session told the user that it had gone unread since 12-04.
+  - 2026-12-11, build of 13:08Z. §15 «Lagunas» of the software-factories note. A hub attack's counter-edge had quoted
+    it at 22:42Z the day before.
+    - The plan offered it with 14 of 14 units new.
+    - The build's line said «1 of them changed since it was built». The report told the user that the section's
+      text had changed since its last reading and that only the new text was read.
+    - The extractor got `changed.whole`, and its contract said the section had been extracted before and its text
+      had changed since.
+    - Its extractor wrote `compilador-de-anthropic attacked_by autoria-del-modelo-conflicto`, a claim the earlier
+      extractions had not, and the ground of 13:37Z grounded it.
+  - Preparing the fix showed my premise was wrong for the second case. Two extractions had read «Lagunas» (11-13 and
+    12-04), with the same text as today, and recorded it as holding no edge. Those reads went to the edgeless ledger,
+    which the plan's `changed` check does not read. «Never read» would have been as false as «changed».
+  - What both cases share: no record of the read ledger bears the section's title, the ledger holds none of its
+    units, and the section counts as covered only because a claim written elsewhere quotes it. Its text had not
+    changed.
+- **Decision:** the build plan and `kg_section` apply 0.37.1's rule for new text to a covered section. It is a
+  section a build has read only when a record of its file bears its title, or the title of the section it was cut
+  from (`buildplan.section_was_read`, now shared with `unread_units`).
+  - The plan gives a covered section `changed: {never_built: true, units}` in place of `{new_units, of, since}` when
+    the ledger holds none of its units and it was never read by that rule. It is still offered, and read whole.
+  - `sections_never_built` counts those rows among `sections_changed`. The five counts still split the sections.
+  - The build's line (`_announce`) counts them apart: «cited by a claim but never built», after the sections that
+    changed since they were built.
+  - `kg_section`'s `changed` gives `never_built: true`, with `whole`, and `since: null`.
+  - The extractor's contract and kg-build.md say what such a section is. In kg-build.md that covers the plan, the
+    brief, the progress probe and the report, which counts them apart and never says their text changed. tools.md
+    and ARCHITECTURE.md document the flag and the count.
+- **Why «never built»:** the extractor's contract already calls a section that no claim was drawn from «a section
+  never built» (0.34.0, for an edgeless section that `--again` brings back). «Built» is the plan's word for a section
+  with claims drawn from it. The word is true of both cases: no build read the list of sources, and builds read
+  «Lagunas» but drew no claim from it.
+- **Why both conditions:**
+  - The title alone would call a section never built after its heading was renamed together with a new paragraph,
+    though its claims were drawn under the old title. One of its units is held, so it stays `changed`.
+  - The units alone would call a built section never built after its text was rewritten whole. Its title is on
+    record, so it stays `changed`.
+- **Rejected alternatives:**
+  - *Take an edgeless record of the section's current text as a read,* so that a plain build would skip «Lagunas».
+    Its re-read paid: a claim that the earlier extractions had not written, now grounded. A claim written elsewhere
+    that quotes a section recorded as holding no edge is itself a sign that the section holds a relation. And the
+    fix asked for was about what the build says, not which sections it reads.
+  - *A sixth count outside `sections_changed`.* The rows carry `changed`, so that the command's rule «to extract
+    when … `changed`» and the progress probe hold unchanged. A sixth count would leave `sections_changed` counting
+    fewer rows than carry `changed`.
+  - *A row key of its own (`unread`).* Every rule that reads `changed` as «to extract» would need a second key. And
+    «unread» is false of «Lagunas».
+- **Not done:**
+  - The number of changed sections that were built is a difference of two engine numbers, which the report may not
+    compute (0.38.4). The report says how many were read again and how many of those were never built.
+  - `--again` reads every covered section whole and says `again`. It does not mark which sections were never built.
+  - A section recorded as holding no edge and quoted since shows as never built. Nothing says that a build read it
+    once and found nothing: the edgeless ledger is not consulted. The extractor's contract says one may have.
+- **Checked on field data:** copies of the first test project, with the read ledger cut to the records before each
+  build, 8fdc72b against this release, no model:
+  - «Lagunas», cut to before 2026-12-11 13:08Z: 8fdc72b gives `{new_units: 14, of: 14, since:
+    2026-12-04T23:15:50Z}` and «1 section to extract (changed since it was built)». This release gives
+    `{never_built: true, units: 14}` and «1 section to extract (cited by a claim but never built)».
+  - §19, cut to before 2026-12-10 20:03Z, is `never_built` with 6 units. Eight more pieces of «Fuentes» show the
+    same way in that copy. Today's canon holds the claims a later `--all` pass drew from them, and the cut ledger
+    drops that pass's reads.
+  - The project as it stands now gets the same plan from both, with `sections_never_built: 0`.
+- **Pinned in:** `tests/test_fix_never_built_sections.py`, 22 tests. Against 0.38.6 the file does not import,
+  since `section_was_read` does not exist there; with that function alone added, 18 of them fail.
+  - The two field cases and their counts, the build's line, and the extractor's view.
+  - A section that holds nothing new, recorded as read.
+  - The two kinds of change that stay changed.
+  - `--again`, a project built before the ledger, the rule, and the texts.
+  - `tests/test_fix_first_write_baseline.py`: 0.38.2's field case is a third kind, a passage several sections
+    repeat (NeSy §4.11). Its section is never built too, so its pin now reads `never_built` rather than `new_units ==
+    of`.

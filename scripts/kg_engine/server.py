@@ -51,8 +51,8 @@ from .model import (
 from .projector import BEARING_WORDS, Projector
 from .reconciler import GROUND_AUDIT, Reconciler
 from .buildplan import (WRITTEN_LIMIT, edgeless_records, file_units, parse_arguments, read_after, read_record,
-                        read_units, related_nodes, resolve_subset, section_digest, section_units, twin_names,
-                        unit_digest, unread_units, vocabulary_digest)
+                        read_units, related_nodes, resolve_subset, section_digest, section_units, section_was_read,
+                        twin_names, unit_digest, unread_units, vocabulary_digest)
 from .scrub import Scrubber, placeholders_in
 from .sources import (LONG_SECTION_CHARS, MANY_SUBSECTIONS, MANY_SUBSECTIONS_CHARS, SourceSet, plan_sections,
                       split_sections)
@@ -3506,6 +3506,20 @@ class KGEngine:
         projection-free: it reads the canon spans, the source and the ledgers, and section titles and notes
         leave through the egress scrub.
 
+        **A covered section no build drew a claim from (0.38.7).** A section counts as covered once any claim quotes
+        it, and a claim written elsewhere can do that: a grounder's counter-edge, or a passage another section
+        states too. No read of such a section is on record, so every unit of it looks new. It is still offered,
+        and its extractor reads it whole, but it is marked ``changed: {never_built: true, units}``, not
+        ``{new_units, of, since}``, when the ledger holds none of its units and no record of its file bears its
+        title, nor the title of the section it was cut from (0.37.1's rule, `buildplan.section_was_read`).
+        ``sections_never_built`` counts these among ``sections_changed``, and ``announce`` counts them apart.
+        Through 0.38.6 they read as sections whose text changed since they were built. In the first test project,
+        a list of sources every build had left out (2026-12-10) and a section that two extractions had recorded as
+        holding no edge (2026-12-11) were each quoted by a hub attack's counter-edge. The next build told the user
+        about each as text that had changed, and in the second case that only the new text was read, though no one
+        had touched either. A section whose title a record bears, or that holds a unit the ledger holds, keeps
+        ``{new_units, of, since}``: a heading renamed together with a new paragraph is a change.
+
         ``ok: false`` means do not build, with ``error`` (and ``problems`` for a subset that reaches past
         the configured source) saying why: nothing configured, nothing readable, or a subset naming files
         outside it. A subset only narrows the configured source; it never replaces it.
@@ -3568,7 +3582,7 @@ class KGEngine:
         records, vocabulary = self._edgeless_sections(), vocabulary_digest(self.pack)
         reads = self._read_sections()
         from .buildplan import skip_reason
-        files, total, uncovered, edgeless, left_out, changed = [], 0, 0, 0, 0, 0
+        files, total, uncovered, edgeless, left_out, changed, never_built = [], 0, 0, 0, 0, 0, 0
         baseline: "dict[str, list]" = {}
         for name in names:
             level, secs = plan_sections(texts[name])
@@ -3588,7 +3602,13 @@ class KGEngine:
                         baseline.setdefault(name, []).append(s)
                     else:
                         new = sum(1 for u in units if unit_digest(u) not in file_reads["units"])
-                        if new:
+                        if new and new == len(units) and not section_was_read(file_reads, s):
+                            # 0.38.7: the ledger records no read of it and holds none of its text. It counts as covered
+                            # only because a claim written elsewhere quotes it (a grounder's counter-edge, or a passage
+                            # another section states too), so it is read whole, but its text did not change since a
+                            # build: none drew a claim from it
+                            row["changed"] = {"never_built": True, "units": new}
+                        elif new:
                             row["changed"] = {"new_units": new, "of": len(units), "since": file_reads["at"]}
                 record = None if row["covered"] else records.get((name, section_digest(s.text), vocabulary))
                 # a reference list, a publisher's back matter or a section with no text below its heading (0.23.1);
@@ -3611,6 +3631,7 @@ class KGEngine:
             edgeless += sum(1 for r in rows if "edgeless" in r)
             left_out += sum(1 for r in rows if "skipped" in r)
             changed += sum(1 for r in rows if "changed" in r)
+            never_built += sum(1 for r in rows if (r.get("changed") or {}).get("never_built"))
             # 0.38.3: a covered section with nothing new to read is no row, only a number (a covered row is never
             # edgeless or skipped, so `changed` is the one thing that keeps it a row)
             entry = {"file": name, "heading_level": level,
@@ -3639,7 +3660,11 @@ class KGEngine:
                 "sections_skipped": left_out,
                 # covered sections holding text no extraction read, or every covered one under `--again` (0.26.0),
                 # and under `--again` the sections recorded as holding no edge (0.34.0)
-                "sections_changed": changed, "waves": -(-(uncovered + changed) // wave)}
+                "sections_changed": changed,
+                # 0.38.7: of those, the ones no build drew a claim from (`changed.never_built`), so that no line
+                # and no report calls them changed since they were built
+                "sections_never_built": never_built,
+                "waves": -(-(uncovered + changed) // wave)}
         if args.again:
             plan["again"] = True
         if baseline:
@@ -3685,7 +3710,14 @@ class KGEngine:
         the first test project's next build on 0.37.0 cuts six more. One such section keeps its sentence; two or more
         share one that counts their pieces and names the first three, each with its pieces to extract. A plan with
         one section to extract, changed since it was built, says so in those words (through 0.36.3, «1 of them
-        changed since they were built»)."""
+        changed since they were built»).
+
+        **A section never built is not called changed (0.38.7).** The sections of ``sections_changed`` that no build
+        drew a claim from (``sections_never_built``, `changed.never_built`) are counted apart: «cited by a claim but
+        never built». Through 0.38.6 they were counted among those that changed since they were built. In the first
+        test project's build of 2026-12-11 the line said «1 of them changed since it was built» of a section whose
+        text no one had touched. Two extractions had read that section and recorded it as holding no edge, and it
+        counted as covered only because a hub attack's counter-edge had quoted it the day before."""
         waves = plan.get("waves") or 0
         if not plan.get("ok") or waves <= 0:
             return None
@@ -3711,12 +3743,22 @@ class KGEngine:
             head = f"Burgess is reading {where} again (--again): {n(count, 'section')} to extract"
         else:
             head = f"Burgess is building {where}: {n(count, 'section')} to extract"
-            changed = plan.get("sections_changed") or 0
-            if changed:
-                head += (" (changed since it was built)" if count == 1
-                         else " (all of them changed since they were built)" if changed == count
-                         else " (1 of them changed since it was built)" if changed == 1
-                         else f" ({changed} of them changed since they were built)")
+            # 0.38.7: a section no build drew a claim from is never called changed since it was built
+            never = min(plan.get("sections_never_built") or 0, plan.get("sections_changed") or 0)
+            changed = (plan.get("sections_changed") or 0) - never
+            said: "list[str]" = []
+            for k, one, many in ((changed, "changed since it was built", "changed since they were built"),
+                                 (never, "cited by a claim but never built", "cited by claims but never built")):
+                if not k:
+                    continue
+                if count == 1:
+                    said.append(one)
+                elif k == count:
+                    said.append(f"all of them {many}")
+                else:
+                    said.append(f"{k}{'' if said else ' of them'} {one if k == 1 else many}")
+            if said:
+                head += f" ({', '.join(said)})"
         parts = [f"{head}, {size}."]
         cut = []                                    # (title, file, pieces to extract) of each section cut at its ###
         for entry, rows in todo:
@@ -3806,7 +3848,9 @@ class KGEngine:
         no read record of its file holds gets ``changed`` (``_changed_view``): ``new``, those units, and
         ``written``, the claims already written from the section, so its extractor writes what is new.
         ``again=True`` (`/kg-build --again`) makes every unit new, and a view where every unit is new says
-        ``whole: true`` in place of ``new``, since that text is ``text`` itself (0.34.1). An uncovered section
+        ``whole: true`` in place of ``new``, since that text is ``text`` itself (0.34.1). A covered section no build
+        drew a claim from says ``never_built: true`` and gives no ``since`` (0.38.7): no read of it is on record, its
+        text did not change since a build, and its extractor reads it whole. An uncovered section
         gets no ``changed``: it is extracted whole, as ever, and so is one recorded as holding no edge that
         ``--again`` brings back (0.34.0): no claim was written from it."""
         if construction or source is not None:
@@ -4117,6 +4161,14 @@ class KGEngine:
         a 44 KB section read with ``--again`` came to about 95,000 characters, past the tool's output limit, and
         its extractor had to read the answer from the file the harness saved.
 
+        **A section never built (0.38.7).** A section none of whose units the read ledger holds, and whose title no
+        record of its file bears either (`buildplan.section_was_read`), says ``never_built: true`` and gives no
+        ``since``. Its
+        ``written`` claims were drawn from it elsewhere (a grounder's counter-edge, or a passage another section
+        states too). Through 0.38.6 its view gave the file's newest read as ``since``, and the extractor's contract
+        told it that the section had been extracted before and that its text had changed since. Neither was true of
+        the field's «Lagunas» on 2026-12-11.
+
         A claim is written from the section when its span lies in it, or (0.37.7) one of the passages a later
         section's write of it kept beside the span (`also stated:`, 0.23.1), which coverage counts too. ``span``
         is then that passage, the words the section states the claim with, and ``also_stated: true`` says the
@@ -4148,7 +4200,11 @@ class KGEngine:
                         break
         written.sort(key=lambda w: w[0].id)
         scrub = lambda t: self.kg_scrub(t)["scrubbed"] if t else t  # noqa: E731 — the session scrub, as for text
-        view = {"again": again, "since": reads["at"] if reads else None}
+        # 0.38.7: a section the ledger records no read of, and holds none of the text of, was never built: no `since`
+        never = not again and len(new) == len(units) and not section_was_read(reads, s)
+        view = {"again": again, "since": reads["at"] if reads and not never else None}
+        if never:
+            view["never_built"] = True
         if len(new) == len(units):
             view["whole"] = True        # 0.34.1: the new text is `text` itself, never sent twice
         else:
@@ -8723,8 +8779,10 @@ def _register(mcp, engine: KGEngine) -> None:
         (kg_record_edgeless_section), and its text and the pack's types are unchanged since: it is not
         extracted again. A covered section marked `changed` holds paragraphs, list items or table rows no
         extraction read (text added or rewritten after it was built): it is extracted again, for what is new,
-        and `sections_changed` counts these. `sections_uncovered` counts the uncovered sections to extract, and
-        `waves` both. `--again <file>` first on the line marks every covered section of the named files
+        and `sections_changed` counts these. A covered section no build drew a claim from, quoted only by a claim
+        written elsewhere, carries `changed.never_built` instead: it is read whole, its text did not change, and
+        `sections_never_built` counts these among `sections_changed`. `sections_uncovered` counts the uncovered
+        sections to extract, and `waves` both. `--again <file>` first on the line marks every covered section of the named files
         `changed`, to read them again whole, and every section of them recorded `edgeless` too, unless the plan
         leaves it out (`changed.was_edgeless`, the record's time: its extractor reads it whole, as never built).
         `baseline` (once per file) says the plan took the current text of
@@ -9007,7 +9065,9 @@ def _register(mcp, engine: KGEngine) -> None:
         `also_stated`). Write claims from `new` only, and none already in `written`. When every unit is new, as
         always with `again=true` (for `/burgess:kg-build --again`), `changed` says `whole: true` instead of `new`:
         the new text is `text` itself, not sent twice. A section with no edge written from it (one recorded as
-        holding none, which `--again` brings back) gets no `changed`: extract it whole.
+        holding none, which `--again` brings back) gets no `changed`: extract it whole. One that only claims
+        written elsewhere quote, and no build drew a claim from, says `never_built: true` with `whole`: its text did
+        not change; extract it whole, leaving out what `written` holds.
         A piece of a `##` section the plan cuts at its `###` subsections (a long one, or one with many
         subsections) adds `parent`, that section's title; extract from the piece alone, as from any section.
         An answer too long to show inline is saved to a file by Claude Code: Read that file whole (allow_large
