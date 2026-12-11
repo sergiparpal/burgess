@@ -6894,7 +6894,7 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - Before the waves, a canary checks the watch: a record left by a writer marked as released stops the next
     `acquire()`. After each wave all ten releases must have been stamped. A count of the reads that found the lease
     held was tried as that check first and dropped: on Linux a wave made as few as 3, so one could make none.
-- **Checked**, on Linux and on the Windows machine above:
+- **Checked**, on Linux and on the Windows machine above (Python 3.14):
   - Against 0.14.2's `acquire()` the test fails in its first wave, where the old bound needed a whole TTL: on Linux in
     0.10 s, «writer-host-4 read writer-host-2's record 0.009s after its release returned», and on Windows in
     0.20–0.29 s, 3 runs of 3. On Linux the file fails as in 0.14.3's check, 5 of its 6 tests. On Windows it failed 4
@@ -6905,6 +6905,21 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - With nothing injected it passed on Windows 60 runs of 60, 120 waves: 40 idle, 0.70–0.85 s each, and 80 on 2 CPUs
     shared with 4 busy processes, two of them over the old bound, at 5.4 and 8.8 s. The file's 6 tests passed there in
     5 runs of 5.
+- **Then the canary failed on CI's Windows leg, which runs Python 3.12** (this change's PR, run 48824362046, job
+  150121435846): «Failed: DID NOT RAISE AssertionError».
+  - The stamps came from `time.monotonic()`. Before Python 3.13 it is `GetTickCount64()` on Windows, which moves in
+    15.6 ms steps; 3.13 moved it to `QueryPerformanceCounter()`. The canary stamps its release and reads at once,
+    inside one step, so the two times tied and the read was not counted. In a wave a lease left behind would still
+    have shown at a later read, a step on. The checks above ran Python 3.14 on Windows and could not see it.
+  - The stamps now come from `time.perf_counter()`, which is `QueryPerformanceCounter()` on every Windows version, in
+    0.1 µs steps. A tie is still never counted, since the read may have begun first.
+  - Checked on Windows with Python 3.12.13. The committed test failed at the canary in 3 runs of 3; with
+    `perf_counter` the file passed 5 runs of 5. The widened test passed 20 idle runs (waves of 0.70–0.84 s), 5 with a
+    ghost ticket (5.3–6.0 s) and 30 on 2 CPUs shared with 4 busy processes. It failed 5 runs of 5 with a release that
+    gives up, 0.19–0.20 s after the release returned, and 3 of 3 against 0.14.2's `acquire()`, in 0.22–0.38 s.
+  - On 3.12 a loaded wave is slower than on 3.14. All 60 of those loaded waves passed 4.8 s, at 6.3–9.6 s, and none
+    left a lease behind. A replay of 10 of them put 4.7–6.5 s in the ten `git` calls and 0.6–0.8 s in the handoffs.
+    So on a busy machine running CI's Python, waves like the first failure's 10.06 s come with no lease left behind.
 - **Found on the way, not fixed here:**
   - *Two contenders reclaiming one stale lock can leave the next holder's lease behind.* 0.14.3 accepted that two
     reclaimers of a stale lock can still race, and on Windows the race goes this way. `_reclaim_stale` moves a stale
@@ -6927,5 +6942,7 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - *Shorten the stall valve and the retry budgets in the test.* That changes the lease under test.
   - *A thread that polls the lock file for a released writer's record.* On Windows its reads would add sharing
     violations to the renames it watches.
+  - *Order a release and a read by a counter both take, instead of a clock.* It is exact whatever the clock, but the
+    message's delay still needs a clock, and `perf_counter` already orders them to 0.1 µs wherever the suite runs.
 - **Not done:** where the 10.06 s went stays unproven. Tests only: no version bump, no release.
 - **Pinned in:** `tests/test_fix_lease_handoff.py::test_a_widened_handoff_never_leaves_a_lease_behind`.

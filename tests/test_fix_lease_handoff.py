@@ -166,16 +166,21 @@ def test_a_widened_handoff_never_leaves_a_lease_behind(tmp_path: Path, monkeypat
     # valve), and the bound this test had, 4.8 s against a 6 s TTL, could not tell such a wave from a lease left
     # behind. A lease left behind shows at the first read that finds it, whatever the TTL, so the lease keeps
     # its default TTL, far above anything a writer spends in its turn by design.
+    # The stamps come from perf_counter, never monotonic: before Python 3.13, monotonic() on Windows is
+    # GetTickCount64, which moves in 15.6 ms steps, so a read begun just after a release took the same time and
+    # went unseen (the canary failed so on CI's Windows 3.12 leg). A tie is never counted, since the read may
+    # have begun first.
+    clock = time.perf_counter
     released: dict[str, float] = {}                    # writer -> when its release() returned
     left: list[str] = []                               # reads that found a released writer's record
     real_release, real_read = LeaseLock.release, LeaseLock._read
 
     def release(self):
         real_release(self)
-        released[self.host] = time.monotonic()
+        released[self.host] = clock()
 
     def read(self):
-        began = time.monotonic()
+        began = clock()
         rec = real_read(self)
         owner = rec.get("host") if rec else None
         gone = released.get(owner) if owner and owner != self.host else None
@@ -192,7 +197,7 @@ def test_a_widened_handoff_never_leaves_a_lease_behind(tmp_path: Path, monkeypat
     # The watch is on the read acquire() makes: a record left by a writer that has released stops the next one.
     canary = tmp_path / "canary" / LOCK_NAME
     assert LeaseLock(canary, host="gone-host").acquire()
-    released["gone-host"] = time.monotonic()
+    released["gone-host"] = clock()
     with pytest.raises(AssertionError, match="read gone-host's record"):
         LeaseLock(canary, host="next-host").acquire()
     left.clear()
