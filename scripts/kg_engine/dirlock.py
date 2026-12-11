@@ -10,13 +10,17 @@ venv build; the CAS lease file there guards brief canon writes under a TTL — b
 now has ONE home with its own unit-test surface instead of being re-derived inside bootstrap.
 
 The parallel-by-design pairs with ``canon.LeaseLock``, stated once here:
-  - steal discipline: sideline atomically (``os.replace``), RE-VALIDATE the exact dir moved
-    aside, restore it when the holder proves live (``LeaseLock._reclaim_stale``). Since 0.38.8 the
-    lease moves its stale lock ONCE and drops only the record it judged, and its release looks for
-    its record in the sidelines; the steal here still retries its move, and a lock dir it restores
-    after its holder's release stays until that holder's pid probes dead (2026-12-11, DECISIONS.md);
+  - steal discipline: sideline atomically (``os.replace``) in ONE move, never retried, RE-VALIDATE
+    the exact dir moved aside, restore it when the holder proves live (``LeaseLock._reclaim_stale``;
+    one move there since 0.38.8, here since 0.38.9). A restore is an ``os.rename``, never a copy, so on
+    Windows it never takes a path another racer holds, and one that does not land leaves the dir aside,
+    never deleted. Where the two still differ: the lease drops only the record it judged, compared
+    whole, while the steal here drops a moved dir only when that dir is stale itself (a dead pid, an
+    aged heartbeat, an info-less orphan past its grace);
   - release ownership re-check via a nonce token, so a falsely-stolen holder never deletes the
-    thief's fresh lock on its way out (F15);
+    thief's fresh lock on its way out (F15). A release that does not find its own lock at the path
+    takes it from the sideline a steal moved it to, and looks once more before it concludes none is
+    left (``LeaseLock.release`` since 0.38.8, ``release`` here since 0.38.9; 2026-12-11, DECISIONS.md);
   - pid-probe semantics: cross-host or host-less records assume-alive; same-host records are probed
     on BOTH platforms — ``os.kill(pid, 0)`` on POSIX, ``OpenProcess`` (``_win_pid_alive``) on Windows,
     since ``os.kill(pid, 0)`` there is CTRL_C_EVENT, not an existence check (FALLO 2).
@@ -49,12 +53,16 @@ _HOST = socket.gethostname()
 # crash-orphan that never got its info written and may be reclaimed (review: info-less-window steal).
 _INFO_GRACE_SECS = 5.0
 
-# Bounded retry for the Windows sharing-violation case on the two directory renames below. Both
-# `release` and `_steal` move the LIVE lock dir aside with os.replace while every waiting
-# provisioner is polling it — `try_acquire` -> `is_stealable` -> `parse_info` OPENS `lock/info` on
-# each poll, and Python's open() does not grant FILE_SHARE_DELETE, so on Windows renaming a
-# directory whose files are held open raises PermissionError (ERROR_SHARING_VIOLATION). The reader
-# closes within microseconds; retrying is what turns that into a non-event.
+# Bounded retry for the Windows sharing-violation case on the directory renames that must land: the
+# release's move of its own dir, a put-back of a dir moved by mistake, and a release taking its dir from
+# a sideline. They move a lock dir while every waiting provisioner is polling it — `try_acquire` ->
+# `is_stealable` -> `parse_info` OPENS `lock/info` on each poll, and Python's open() does not grant
+# FILE_SHARE_DELETE, so on Windows renaming a directory whose files are held open raises
+# PermissionError (WinError 5 on Python 3.14, measured 2026-12-11). The reader closes within
+# microseconds; retrying is what turns that into a non-event. The steal's own move is NOT retried
+# (0.38.9, `_steal`): a retry renames whatever sits at the path by then, not the dir judged stale. A
+# put-back renames with ``os.rename`` (0.38.9, `_put_back`), whose refusal of a path that holds a dir is
+# FileExistsError on Windows, never retried, where ``os.replace`` raises PermissionError there too.
 #
 # The budget is deliberately SHORTER than the 5s used by atomicio._replace_with_retry and
 # canon._replace_lockfile, because the cost of giving up differs: there, a lost rename fails a WRITE
@@ -66,13 +74,21 @@ _REPLACE_TIMEOUT = 2.0     # seconds — deadline, not an attempt count
 _REPLACE_BACKOFF = 0.02    # initial sleep; doubles per attempt
 _REPLACE_BACKOFF_MAX = 0.2
 
+# How long a release that found its dir nowhere waits before it looks once more (0.38.9, release). A dir
+# can be moving while its holder looks: put back at the path by one steal between the holder's read of
+# the path and its listing of the sidelines, and moved aside again by another before its second read of
+# the path. A move and its put-back take microseconds, so a look this much later finds the dir at rest.
+# canon.LOCK_RELEASE_RELOOK is its twin (0.38.8).
+_RELEASE_RELOOK = 0.01
+
 
 def _new_token() -> str:
     return uuid.uuid4().hex
 
 
-def _replace_with_retry(src: Path, dst: Path) -> None:
-    """``os.replace(src, dst)`` retrying ONLY the Windows sharing violation.
+def _replace_with_retry(src: Path, dst: Path, move=None) -> None:
+    """``os.replace(src, dst)`` retrying ONLY the Windows sharing violation; ``move`` replaces
+    ``os.replace`` (``_put_back`` passes ``os.rename``).
 
     PermissionError alone is retried. Every other OSError propagates immediately and unchanged, so
     the callers' existing ``except OSError`` arms keep their current meaning and timing: a
@@ -83,11 +99,12 @@ def _replace_with_retry(src: Path, dst: Path) -> None:
     A persistent violation still raises after the deadline — the callers degrade from there exactly
     as they did before this retry existed (a leaked lock stays reclaimable via the pid probe and the
     staleness window; it is never a wedge)."""
+    move = move or os.replace
     deadline = time.monotonic() + _REPLACE_TIMEOUT
     backoff = _REPLACE_BACKOFF
     while True:
         try:
-            os.replace(src, dst)
+            move(src, dst)
             return
         except PermissionError:
             now = time.monotonic()
@@ -319,27 +336,50 @@ def _steal(lock: Path, stale_secs: float) -> bool:
     _reap_stale_orphans(lock, stale_secs)
     sidelined = lock.parent / f"{lock.name}.stale-{os.getpid()}-{time.time_ns()}"
     try:
-        # Retry the Windows sharing violation (a peer polling `info` mid-steal): without it the
-        # reclaim is abandoned for this round and the waiter re-loops a whole POLL_SECS later.
-        _replace_with_retry(lock, sidelined)
+        # ONE move, never retried (0.38.9). A rename moves whatever sits at the path when it lands, not
+        # the dir judged stale. Through 0.38.8 a sharing violation (Windows: a peer reading `lock/info` as
+        # it judges the same dir) was retried for up to `_REPLACE_TIMEOUT`, and the retry could move a dir
+        # another provisioner had created meanwhile: a live holder's, put back after that holder's release
+        # had found nothing and returned, or one whose `info` had not landed yet. A failed move now loses
+        # this attempt, and the caller's next poll judges the lock again, so every move follows its own
+        # judgment.
+        os.replace(lock, sidelined)
     except OSError:
-        return False  # lost the steal race; caller re-loops and waits
+        return False  # lost the steal race, or a sharing violation: the caller re-loops and judges again
     if not is_stealable_sidelined(sidelined, stale_secs):
-        try:
-            # Retried too: a peer's handle on the file we just moved aside (it follows the file, not
-            # the path) can block putting a LIVE holder's lock back. The documented failure below is
-            # ENOTEMPTY from a third racer, which is NOT a PermissionError and so still fails fast.
-            _replace_with_retry(sidelined, lock)
-        except OSError:
-            # A third racer created ``lock`` in the gap, so the restore failed. The dir we hold was JUST
-            # re-validated as a LIVE holder — never rmtree it (that destroys a live holder's lock mid-job,
-            # review-low). Leave it as a ``.stale-*`` sideline: ``_reap_stale_orphans`` collects it only
-            # once it genuinely ages past ``stale_secs`` (a live holder's heartbeat lands in ``lock``,
-            # now the racer's dir, so the sideline ages and is reaped harmlessly). Abandon our steal.
-            pass
+        # We moved a LIVE dir aside: a holder that refreshed between our judgment and our move, or one
+        # that stole the same stale dir and created its own in that gap. Put it back and lose the race.
+        _put_back(sidelined, lock)
         return False
     shutil.rmtree(sidelined, ignore_errors=True)
     return True
+
+
+def _put_back(sidelined: Path, lock: Path) -> bool:
+    """Return a lock dir we moved aside to the path. True when it is back.
+
+    ``os.rename``, never ``os.replace`` (0.38.9). Neither replaces a directory on Windows, but
+    ``os.replace`` refuses a path that holds one with PermissionError (WinError 5), the error of a sharing
+    violation, so the retry waited out its whole budget against a dir a third racer had put there. A
+    release putting back a foreign dir it had moved could wait that way against its own dir, returned to
+    the path meanwhile by a steal that had moved it, and return with it there (traced 2026-12-11).
+    ``os.rename`` refuses with FileExistsError (WinError 183), and the put-back gives up at once; on
+    POSIX both are rename(2), which replaces an empty dir (a racer's mkdir not yet holding its ``info``)
+    and refuses a full one with ENOTEMPTY at once.
+
+    Retried for a sharing violation only: a peer's handle on a file inside the dir we just moved aside
+    (it follows the file, not the path) can block putting a LIVE holder's lock back.
+
+    A put-back that does not land leaves the dir where it is, never removed: it was JUST re-validated
+    as a LIVE holder's, and rmtree would destroy that holder's lock mid-job (review-low). Its holder's
+    release takes it from there (``_drop_own_sidelined``, 0.38.9); ``_reap_stale_orphans`` collects
+    it only once it ages past ``stale_secs``. A put-back that finds nothing (FileNotFoundError) is a
+    release that already took it: its holder has released, and the path is not ours to fill."""
+    try:
+        _replace_with_retry(sidelined, lock, os.rename)
+        return True
+    except OSError:
+        return False
 
 
 def try_acquire(lock: Path, stale_secs: float) -> bool:
@@ -392,10 +432,54 @@ def release(lock: Path) -> None:
     rmtree the thief's brand-new lock on its way out. We rename the lock aside (only one
     mover wins), confirm the MOVED ``info`` still carries our token, and only then remove
     it; otherwise we put it back untouched.
+
+    A dir of ours that is not at the path may sit in a sideline (0.38.9): a steal that moved our LIVE
+    dir aside puts it back once it sees the dir is live, and a release that found nothing at the path
+    used to return before that put-back, which then left our dir at the path after we had released.
+    So a release that does not find its dir at the path takes it from the sideline it sits in
+    (``_drop_own_sidelined``); if it went back to the path meanwhile, it is released from there. Found
+    nowhere, the release looks once more ``_RELEASE_RELOOK`` later, since a dir can be moving while we
+    look. Every look that finds it moving takes another provisioner's move, so the looks end;
+    ``_REPLACE_TIMEOUT`` bounds them, and past it the pid probe is the backstop, as for a release whose
+    rename never lands.
     """
-    token = _OWNED_TOKENS.get(str(lock))
+    token = _OWNED_TOKENS.pop(str(lock), None)
     if token is None:
         return  # we never recorded ownership of this lock — leave it alone
+    deadline = time.monotonic() + _REPLACE_TIMEOUT
+    looked_again = False
+    while True:
+        if parse_info(lock).get("token") == token:
+            if _release_at_path(lock, token):
+                return
+            # our dir left the path while we released it: look for it again
+        else:
+            dropped = _drop_own_sidelined(lock, token)
+            if dropped:
+                return
+            if dropped is None and parse_info(lock).get("token") != token:
+                # In no sideline, and not at the path on either read. It may still be moving between
+                # them, so look once more when it has come to rest; found nowhere again, none is left
+                # (removed by a steal that judged it stale, or never there).
+                if looked_again:
+                    return
+                looked_again = True
+                time.sleep(_RELEASE_RELOOK)
+            # it left its sideline before we could take it, or it is back at the path: look again
+        if time.monotonic() >= deadline:
+            return
+
+
+def _release_at_path(lock: Path, token: str) -> bool:
+    """Move our dir at the path aside and remove it (F15's rename-then-verify). False when our dir left
+    the path before our move landed, so release() looks for it again; True otherwise, including a move
+    that failed past its retry budget (the pid probe reclaims the dir once this process exits).
+
+    On Windows a steal's rename that opened our dir before our move landed still lands after it, since
+    ``MoveFileExW`` renames the object it opened: landing during our removal, it takes the dir on to the
+    steal's sideline, and the steal puts it back at the path. Nothing we check before the removal can see
+    that, and ``shutil.rmtree`` ignores the entries that vanish under it: a residual, measured only with
+    injected deschedules (2026-12-11, DECISIONS.md)."""
     sidelined = lock.parent / f"{lock.name}.release-{os.getpid()}-{time.time_ns()}"
     try:
         # THE leak site. A bare os.replace here made the release a no-op whenever a peer had
@@ -403,19 +487,56 @@ def release(lock: Path) -> None:
         # dropped, and the lock dir outlived the process that owned it — reclaimable only via the
         # next acquirer's pid probe, or after STALE_LOCK_SECS if that pid had been recycled.
         _replace_with_retry(lock, sidelined)
+    except FileNotFoundError:
+        return False  # moved aside between our read and our move (a steal): look for it there
     except OSError:
-        _OWNED_TOKENS.pop(str(lock), None)
-        return  # already gone/reclaimed — nothing of ours to release
+        return True  # a persistent violation: nothing more to do here
     if parse_info(sidelined).get("token") == token:
         shutil.rmtree(sidelined, ignore_errors=True)
-        _OWNED_TOKENS.pop(str(lock), None)
-        return
-    # We moved a foreign/changed lock aside (a successor reclaimed the path) — restore it.
+        return True
+    # We moved a foreign dir aside (a successor took the path between our read and our move): put it
+    # back. Never delete it (0.38.9): through 0.38.8 a put-back that failed past its retries removed
+    # the dir, which belongs to a successor who may be live. Left in our sideline, it waits for that
+    # successor's own release (``_drop_own_sidelined``). A put-back that meets a dir at the path gives up
+    # at once, and release() looks again: that dir may be ours, put back by a steal.
+    _put_back(sidelined, lock)
+    return False
+
+
+def _drop_own_sidelined(lock: Path, token: str) -> bool | None:
+    """Remove our dir from the sideline it was moved to: a steal's (``.stale-*``) or another
+    provisioner's release (``.release-*``), either about to put it back at the path. None when no
+    sideline holds a dir of ours, False when ours left its sideline before we could take it (put back
+    at the path), so release() looks again, True otherwise.
+
+    We take it whole first, by renaming it to a sideline of our own, and only then remove it. An rmtree
+    in place would race the put-back: landing half-way, it would leave a half-removed dir at the path,
+    info-less, which the info grace then protects for ``_INFO_GRACE_SECS``. On POSIX a rename goes by
+    name: either the put-back lands first and our rename finds nothing (the dir is at the path, where
+    the next look finds it), or ours lands first and the put-back finds nothing. On Windows
+    ``MoveFileExW`` opens its source and renames the object it opened, so a put-back that opened the dir
+    before our rename still lands after it, and both succeed (traced 2026-12-11). So we remove the dir
+    only once it holds our token where we renamed it to; gone from there, it went back to the path, and
+    release() looks again. A put-back that lands later still, while we remove the dir, takes it back to
+    the path, and no check made before can see that: a residual on Windows, measured only with injected
+    deschedules (2026-12-11, DECISIONS.md)."""
     try:
-        # Retried for the same reason, and it matters most here: the fallback below DESTROYS the dir
-        # it could not put back, and that dir belongs to a successor who may be live. Retrying the
-        # transient is what keeps a sharing violation from escalating into deleting someone's lock.
-        _replace_with_retry(sidelined, lock)
+        aside = [p for pattern in (f"{lock.name}.stale-*", f"{lock.name}.release-*")
+                 for p in sorted(lock.parent.glob(pattern))]
     except OSError:
-        shutil.rmtree(sidelined, ignore_errors=True)
-    _OWNED_TOKENS.pop(str(lock), None)
+        return None
+    for p in aside:
+        if parse_info(p).get("token") != token:
+            continue
+        ours = lock.parent / f"{lock.name}.release-{os.getpid()}-{time.time_ns()}"
+        try:
+            _replace_with_retry(p, ours)  # a sharing violation while its mover re-validates it
+        except FileNotFoundError:
+            return False  # it left its sideline before our rename (put back at the path): look again
+        except OSError:
+            return True  # it would not move within the budget: nothing more to do here
+        if parse_info(ours).get("token") != token:
+            return False  # a put-back that opened it before our rename moved it on (Windows): look again
+        shutil.rmtree(ours, ignore_errors=True)
+        return True
+    return None
