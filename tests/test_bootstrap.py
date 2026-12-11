@@ -759,7 +759,7 @@ else:
 def test_concurrent_provisioners_run_one_build_and_none_starve(tmp_path):
     """N sessions racing to provision must produce exactly ONE build, and every waiter must reach a
     terminal answer — none may sit out its whole deadline. The lock is deliberately unordered, so this
-    is the property that makes ordering unnecessary: a loser of the mkdir race does not queue for a
+    is the property that makes ordering unnecessary: a loser of the race for the lock does not queue for a
     turn, it observes the finished venv and leaves."""
     child = tmp_path / "child.py"
     child.write_text(_CONTENDED_CHILD, encoding="utf-8")

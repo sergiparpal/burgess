@@ -61,7 +61,7 @@ verdict path.
 | `measure.py` | The steps of `/burgess:kg-eval` and `/burgess:kg-experiment` run in the engine (0.28.0, `kg_eval`, `kg_experiment`): a run's folder under `.kg/`, the copies its agents read, the log entries written from the saved results |
 | `backend.py` | Headless API-key extraction for CI (same boundary as the interactive flow) |
 | `lightrag_arm.py` | Optional LightRAG comparison arm (experiment-only, opt-in) |
-| `dirlock.py` | Atomic-mkdir directory lock with heartbeat liveness (used by bootstrap) |
+| `dirlock.py` | Directory lock, renamed into place with its owner's record, with heartbeat liveness (used by bootstrap) |
 | `server.py` | `KGEngine` facade + the FastMCP tool surface — the trust boundary |
 | `divergence/` | The divergence engine (§6) — import-firewalled from epistemic state |
 

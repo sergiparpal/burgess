@@ -7310,3 +7310,207 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_dirlock_steal_race.py` (8 tests);
   `tests/test_bootstrap.py::test_a_steal_whose_move_meets_a_sharing_violation_loses_the_round`, which replaces
   `test_steal_survives_a_transient_sharing_violation`.
+
+## A provision lock's dir reaches the path with its owner's info inside, and a steal drops a moved dir without one (2026-12-11)
+
+- **What it answers:** the entry above found on the way, and left unmeasured, that `dirlock.try_acquire` made its dir
+  at the lock path with `lock.mkdir()` and wrote `lock/info` a moment later, by path. The user asked for it to be
+  measured before anything changed: a replay with threads, a stress bench, what it costs a waiter, and only then a
+  fix.
+  - The sequence. A dead provisioner's dir is stale, and B judges it so, then is descheduled before its single move.
+    A judges it stale too, moves it aside, removes it and makes its own dir at the path. B's move lands now and takes
+    A's new dir aside before its `info` exists. What A's write by path finds decides the rest:
+    - nothing: the write fails, and `shutil.rmtree(lock)` removes whatever sits at the path by then. B finds the dir it
+      moved young and without `info`, takes it for an acquire in flight, and puts it back: a dir nobody holds, which the
+      info grace (`_INFO_GRACE_SECS`, 5 s) keeps from every steal;
+    - a dir a third provisioner C made meanwhile, and already holds: A's `rmtree` removes it when A's write failed
+      first, and A's write replaces C's `info` with its own when C was quicker. C builds with no lock dir that names
+      it, and another provisioner can get in beside it.
+  - Found while measuring, on POSIX: a put-back lands on an empty dir too, since rename(2) replaces one. A steal that
+    moved a live holder's dir and puts it back while a new dir sits empty at the path replaces that dir, and the new
+    dir's creator then writes its `info` into the holder's dir.
+  - Replayed with threads, each with its own pid, host and tokens (0.38.9's `as_process`): the orphan, the removal of
+    C's dir, and A's `info` in C's dir. Each fails on 0.38.9 at its assertion, 15 runs in 15.
+- **What it costs:**
+  - An orphan makes every waiter with a build to do wait until the dir is 5 s old. A waiter polls every 2 s
+    (`POLL_SECS`), so the next provisioner gets in 5 to 7 s after the orphan was made, where it would have got in at
+    its next poll. On the bench with an 8 s budget (threads, 100 rounds), 57 provisioners waited more than 1 s on
+    0.38.9, at most 5.04 s, and 9 ran out of even 8 s, behind an orphan made late in their wait or a second one.
+  - Two provisioners inside at once is what the lock exists to prevent: two builds of one venv, and the second takes
+    the first's half-built venv for an interrupted build and removes it (`do_install`'s reclaim).
+  - It takes a stale lock, left by a provisioner that died holding it, and two provisioners judging it within
+    microseconds of each other, as a session start's hook and launcher can.
+- **The benches** are the entry above's, with the acquire's moment counted. 5 provisioners and 2 that crash holding the
+  lock, over a lock dir that starts stale; polls every 0.5 to 2 ms, a 2 s budget, holds of up to 3 ms. Threads each with
+  their own pid, host and tokens; processes with real pids and Python's collector off in every child, since the entry
+  above found that the collector moved the give-ups behind an orphan more than the code did. Faults, when injected, hit
+  every rename of a lock dir with probability 20 % each: a sharing violation, and a deschedule of up to 5 ms. Linux, and
+  Windows (Python 3.14) through WSL interop. Counted per run:
+  - *orphans*: rounds whose path held, once every provisioner was done, a dir without `info`;
+  - *give-ups*: provisioners that ran out of their budget;
+  - *removals*: `rmtree(lock)` calls of an acquire whose `info` write had failed, and what they removed;
+  - *writes over another's*: `info` writes by path that landed on another provisioner's `info`;
+  - *two inside*: rounds in which two provisioners were inside at once;
+  - *wait*: a provisioner's time from the round's start to its acquire, as a median over the provisioners that got
+    in, and over the rounds in which all five got in, since a give-up's wait is never counted.
+  - Every round's temp dir was removed when the round ended.
+- **The variants:** (s) the staged acquire: the dir is made aside with its `info` and heartbeat inside and renamed into
+  place; (d) a steal drops a moved dir that has no `info` file instead of putting it back; and three lighter
+  alternatives on 0.38.9, below. This release is (s) + (d). (d) changes nothing on Linux, where a rename goes by name
+  and a steal never moves a dir in the middle of its removal; the Linux runs of (s) stand for this release there, and
+  this release's code ran once each to confirm it.
+- **What measuring found on Linux,** (s) against 0.38.9, three runs each, and two more below:
+
+  | | orphans | give-ups | removals (of a live lock) | writes over another's | two inside |
+  |---|---|---|---|---|---|
+  | threads, no fault, 200 rounds: 0.38.9 | 22, 26, 26 | 98, 121, 119 | 91, 109, 109 (0, 1, 1) | 43, 34, 22 | 29, 27, 24 |
+  | (s) | 0 | 0 | 0 | 0 | 19, 17, 18 |
+  | threads, both faults: 0.38.9 | 28, 28, 26 | 95, 85, 82 | 112, 99, 116 (0, 2, 1) | 44, 36, 42 | 35, 46, 39 |
+  | (s) | 0 | 0 | 0 | 0 | 25, 20, 30 |
+  | processes, no fault, 100 rounds: 0.38.9 | 8, 11, 3 | 56, 77, 21 | 35, 16, 25 (0, 0, 1) | 25, 25, 26 | 10, 12, 13 |
+  | (s) | 0 | 0 | 0 | 0 | 5, 8, 8 |
+  | processes, both faults: 0.38.9 | 6, 7, 5 | 23, 24, 20 | 34, 41, 35 (0, 0, 0) | 18, 25, 28 | 11, 24, 22 |
+  | (s) | 0 | 0 | 0 | 0 | 14, 14, 11 |
+
+  - Every give-up on 0.38.9 was behind an orphan.
+  - The orphans, removals and writes are zero by construction once nothing is written by path and nothing at the path
+    is removed. What measuring adds is that nothing took their place: no give-ups, and fewer rounds with two inside.
+  - Most removals removed nothing (the write had failed on an empty path); up to 19 per run removed a dir without
+    `info`, another acquire's in flight, and up to 2 a live holder's.
+  - Where the writes over another's came from, counted in two more runs of each. Threads: 30 and 27, of which 17 and 17
+    landed on the `info` of a holder already inside, 12 and 9 on that of a provisioner whose acquire had not returned
+    yet, and 1 and 1 on a crasher's; 34 and 30 put-backs in those runs were called while a new dir sat empty at the
+    path, which rename(2) replaces. Processes: 23 and 33, of which 17 and 30 on a provisioner's `info` and 6 and 3 on a
+    crasher's, with 1 and 0 put-backs onto an empty dir: nearly all landed in a dir another provisioner had made at the
+    path in the gap. Two inside in those runs: threads 30 and 29 on 0.38.9, 15 and 19 on (s); processes 9 and 22 on
+    0.38.9, 11 and 16 on (s).
+  - With both faults, processes had two inside about as often on (s) as on 0.38.9 (11 to 14 rounds against 11 to
+    24); everywhere else, less often.
+  - This release's code, run once each without faults: no orphan, give-up, removal or write over another's; two
+    inside in 22 rounds of threads and 12 of processes, and a median wait of 26.4 and 11.8 ms.
+  - Waits. Uncontended, an acquire and its release cost 603 µs on (s) and 611 on 0.38.9, and a poll of a held lock 23
+    and 24 µs. On the bench (s) is slower to get in, at the median over the provisioners that got in: threads 26.2 to
+    27.2 ms against 23.5 to 24.1 without faults, 29.5 to 30.6 against 23.6 to 24.3 with both; processes 11.3 to 12.5
+    against 8.7 to 9.2, and 16.1 to 17.5 against 10.3 to 11.8 with both. Over the rounds in which all five got in, which
+    leaves out 0.38.9's rounds with a give-up, the gap stays: threads 27.2 and 26.2 ms against 24.1 and 23.7, processes
+    11.3 and 11.5 against 9.3 and 9.1. A provisioner that finds the path free makes its dir before it can take the path,
+    and the ones that lose the race made theirs for nothing and remove it.
+- **What measuring found on Windows,** 200 rounds of threads per run, 100 of processes:
+
+  | | orphans | give-ups | two inside |
+  |---|---|---|---|
+  | threads, no fault: 0.38.9, 6 runs | 0 in all | 0 in all | 2 to 8 |
+  | (s), 5 runs | 3 to 11 | 8 to 32 | 0 in all |
+  | this release, 6 runs | 1 in one run | 2 in that run | 0 in all |
+  | threads, deschedules: 0.38.9 | 0, 0, 1 | 0, 0, 4 | 37, 36, 41 |
+  | (s) | 3, 3 | 10, 10 | 10, 7 |
+  | this release | 0, 0, 1 | 0, 0, 1 | 15, 15, 10 |
+  | processes, no fault: 0.38.9 | 0, 0 | 0, 0 | 23, 21 |
+  | (s) | 3, 4 | 13, 23 | 4, 2 |
+  | this release | 0, 0 | 0, 0 | 1, 2 |
+
+  - Windows never renames a dir onto a dir: `os.rename` onto one, empty, holding a file, or holding a file another
+    handle has open, refuses with FileExistsError (WinError 183). Onto a free path while a file inside the source is
+    open it raises PermissionError (WinError 5), the sharing violation the acquire's rename retries.
+  - So 0.38.9 left no orphan there. It had two inside instead: a steal moved a live dir, and a third provisioner's
+    `mkdir` took the path before the put-back. 25 to 64 put-backs per run were called while a new dir sat empty at the
+    path, and refused; one that put back a live holder's dir left it aside while the new dir's creator got in.
+  - (s) cut two inside, and brought orphans 0.38.9 did not have. Traced in two runs by the file id of the dir put back:
+    every put-back that left a dir without `info` at the path was a steal's, of a stale dir, the round's dead one (3 and
+    1 in the two runs) or a crasher's (4 and 2). `MoveFileExW` renames the object it opened (the entry above), so two
+    steals that judged one stale dir both opened it at the path. The first moved it aside and removed its files; the
+    second's move, landing then, took the emptied dir on to its own sideline. Its re-check found a young dir without
+    `info` and put it back. On 0.38.9 the first steal's `mkdir` reached the path before that put-back, which was
+    refused; (s) makes its dir aside first, and the put-back won. 0.38.9 is not free of it either: in its run with
+    deschedules, traced, one of the two put-backs that left a dir without `info` at the path was a steal's of a
+    crasher's dir emptied that way.
+  - (d) closes it: a moved dir with no `info` file is dropped, and the steal goes on to put its own dir in place.
+  - This release's two remaining orphans. Without faults, one round in 1,200 of threads left one; the three runs
+    among those 1,200 that were traced left none, so what left it is not known. With deschedules, traced, four
+    put-backs left a dir without `info` at the path, and one round ended with one: a steal's put-back of a
+    provisioner's dir, the entry above's overlap of a put-back with the holder's release, and three of dirs the trace
+    could not name. It names a dir by the id its holder read at the path once in, so a dir moved before that read
+    goes unnamed; none was the round's dead dir.
+  - A released holder's dir left at the path (the entry above's overlap), with deschedules: 2, 2 and 0 rounds on
+    0.38.9, 6, 0 and 3 on this release; none without deschedules on either.
+  - Two inside fell with (s) on every bench but one, on Linux too: with processes and both faults it stayed about
+    where it was. The rounds that remain are the entry above's: a steal moves a live dir, and a third provisioner
+    takes the path before the put-back. A provisioner that finds the path
+    free makes its dir before it can take the path, so the put-back lands first more often than it did against a
+    `mkdir`, which takes the path the moment it finds it free.
+  - Waits. Uncontended, an acquire and its release cost 2.3 ms on (s) and 2.5 on 0.38.9, and a poll of a held lock
+    190 and 283 µs: `os.path.lexists` costs less than a `mkdir` that fails there. On the bench a provisioner got in
+    later: threads 27 to 28 ms at the median on this release, 17 to 19 on 0.38.9, and 23 to 25 against 16 to 18 with
+    deschedules; processes 48 and 50 against 37 and 40.
+- **Decision:** make the dir aside and rename it into place, and drop a moved dir that has no `info` file.
+  - `try_acquire` makes `<lock>.acquire-<pid>-<ns>`, writes its `info` and heartbeat inside, renames it to the path
+    with `os.rename`, retried for a sharing violation only (`_replace_with_retry`), and records its token once the
+    rename has landed. The rename is the acquire. It never lands on a dir that holds files (Windows never renames onto
+    a dir, POSIX only onto an empty one), so a dir at the path names its holder from the moment it is there, and
+    nothing an acquire writes reaches another provisioner's dir. There is no write by path left in the acquire, and no
+    removal of the path: a staged dir that does not go in is removed, and only it.
+  - It looks at the path first (`os.path.lexists`). Something there is judged and stolen as before, so a poll of a
+    held lock costs what it did; a free path is staged and renamed.
+  - `is_stealable_sidelined` reads a moved dir with no `info` file as stealable, whatever its age, so `_steal` drops
+    it and goes on to put its own dir in place. No dir of this version is at the path without `info`; one a steal
+    moves is being removed, or it is an older version's acquire whose write by path then fails, as it does whenever a
+    steal moves its dir, and it polls again. Put back, such a dir had no owner once that acquire gave up: the orphan
+    above. An `info` file that does not parse keeps the grace: an older version's write in flight.
+  - `_reap_stale_orphans` sweeps `.acquire-*` too: a crash between the staging and the rename leaves one, which blocks
+    nobody.
+  - Liveness stays on the rename side (2026-07-30, and its addendum): the acquire is a rename, as the steal and the
+    release are, and the one removal an acquire makes is of its own staged dir, which blocks nobody if it fails.
+  - It is the lease's create discipline in a dir. `LeaseLock` writes its record through the descriptor its O_EXCL
+    create returned, so the record lands only in its own file; no call makes a dir and opens it.
+  - Kept: the info grace at the path (`is_stealable`), for an older version's dir in the middle of its acquire.
+- **What stays:**
+  - Two inside when a steal moves a live dir and a third provisioner takes the path before the put-back (the entry
+    above), in the tables.
+  - On Windows, the entry above's overlap of a put-back with the holder's release, as above. When the release has
+    removed the `info` by the time the put-back lands, the dir waits out the info grace instead of its holder's exit.
+  - An older version's acquire still makes its dir at the path and writes its `info` by path, and when that write
+    fails it removes whatever sits at the path, a dir of this version included. On POSIX this version's rename also
+    replaces such a dir while it is empty, and the older acquire's `info` then lands in this version's dir. It takes
+    two plugin versions provisioning one venv in the same microseconds, during an update. On Windows the rename
+    refuses, and the older dir is judged as before.
+  - On the bench a provisioner gets in a few milliseconds later, as above. A provisioner polls every 2 s.
+- **Rejected alternatives:**
+  - *Nothing.* An orphan costs a waiter 5 to 7 s, once per stampede, and only a waiter with a build to do. But the
+    same window lets a second provisioner in beside a holder: an acquire wrote its `info` into another provisioner's
+    dir 18 to 44 times per run above, and removed a live holder's lock up to twice. Two builds of one venv remove
+    each other's work.
+  - *(s) alone.* Its Windows orphans, above.
+  - Three lighter changes to 0.38.9, each run once with threads (200 rounds, no fault). 0.38.9 itself, over five such
+    runs: 22 to 33 orphans, 98 to 154 give-ups, 91 to 119 removals, 22 to 43 writes over another's, 24 to 30 rounds
+    with two inside, a median wait of 23.5 to 24.1 ms.
+    - *An acquire whose `info` write failed removes nothing* (vkeep): no removals, but 18 orphans, 88 give-ups, 35
+      writes over another's and 35 rounds with two inside.
+    - *A steal that moved a dir without `info` removes it and loses the round* (vdrop): 7 orphans, 27 give-ups, 147
+      removals (1 of a live lock), 31 writes over another's, 33 rounds with two inside.
+    - *Both* (vkeepdrop): no orphan, give-up or removal, and 0.38.9's wait (23.7 ms). But 17 writes over another's
+      and 31 rounds with two inside, where (s) has none and 15 to 19. With processes (100 rounds, no fault): no
+      orphan, 39 writes over another's and 24 rounds with two inside, where (s) has none and 5 to 16, at 0.38.9's
+      wait (9.1 ms).
+    - None of them stops an acquire's write by path from landing in another provisioner's dir, which lets a second
+      provisioner in. That takes a dir that reaches the path with its `info` inside: (s). None was run on Windows.
+  - *Writing the `info` through a handle to the new dir.* No call makes a dir and opens it, so the open by path after
+    the `mkdir` keeps the moment, and `dir_fd` is not supported on Windows.
+  - *A rename that never replaces (`renameat2(RENAME_NOREPLACE)` on Linux, `renamex_np(RENAME_EXCL)` on macOS, through
+    ctypes).* It would close the mixed-version case on POSIX, at the cost of a call per platform in a leaf that must
+    import under a bare system Python.
+  - *Looking at the path again just before the rename.* A look closes nothing: the rename is the only step that
+    decides.
+  - *Dropping the grace at the path too.* An older version's dir in the middle of its acquire would be stolen by any
+    poll that lands in its window, not only by a steal that moved it by mistake.
+- **Checked:**
+  - The 9 new tests pass here, 10 runs of the file in 10. The three replays fail on 0.38.9 at their assertions, and
+    so does the one for (d), which fails on (s) alone too. The five on the staged acquire fail on 0.38.9, which has
+    none of it. They ran on Linux: the Windows Python used for the benches has no pytest.
+  - The replays against the lighter alternatives: vkeep fails all three; vdrop passes the orphan's and fails the
+    other two; vkeepdrop passes the orphan's and the removal's, and fails the write's.
+  - The worktree's `dirlock.py` is the code the benches ran as this release, docstrings and comments aside.
+  - On Linux, rename(2) of a dir onto an empty dir replaces it, and onto a dir holding a file refuses with ENOTEMPTY,
+    with the file open too. On Windows, the renames above.
+  - The full suite (3402 passed, 3 skipped), `check_donors_clean.py`, `validate_plugin.py` and `claude plugin validate
+    --strict`. The benches removed every temp dir they created, and the Windows bench dir was removed at the end.
+- **Pinned in:** `tests/test_fix_dirlock_acquire_window.py` (9 tests).

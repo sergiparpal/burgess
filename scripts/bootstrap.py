@@ -306,7 +306,7 @@ def venv_current(venv_dir: Path) -> bool:
 
 
 # --------------------------------------------------------------------------- #
-# Lock (atomic mkdir; steals abandoned locks)
+# Lock (a dir renamed into place with its owner's record; steals abandoned locks)
 # --------------------------------------------------------------------------- #
 # The implementation lives in the kg_engine.dirlock LEAF (review-r5): it was a second ~250-line
 # lock inside the installer, parallel-by-design to canon.LeaseLock and kept correct only by

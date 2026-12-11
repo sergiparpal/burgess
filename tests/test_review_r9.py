@@ -200,7 +200,7 @@ def test_l10_query_tokenizer_extracts_cyrillic_terms():
 
 def test_m6_fresh_infoless_lock_not_stealable(tmp_path: Path):
     lock = tmp_path / "lock"
-    lock.mkdir()  # a just-mkdir'd lock, before try_acquire writes its `info` record
+    lock.mkdir()  # a just-mkdir'd lock, before an older version's try_acquire writes its `info` record
     assert dirlock.is_stealable(lock, 1800) is False  # grace protects the mid-acquire window
 
 
