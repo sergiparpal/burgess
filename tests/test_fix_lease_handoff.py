@@ -26,19 +26,19 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
+
 from kg_engine import canon as canon_mod
 from kg_engine.canon import LOCK_NAME, LOCK_UNPARSEABLE_GRACE, Canon, LeaseLock
 from kg_engine.model import Node
 
 
-def _wave(vault: Path, *, ttl: float | None = None, n: int = 10) -> "tuple[float, list[str]]":
+def _wave(vault: Path, *, n: int = 10) -> "tuple[float, list[str]]":
     """Run one wave of `n` foreign-session writers; return its wall time and any errors."""
     canons = []
     for i in range(n):
         c = Canon(vault)
         c.lock.host = f"writer-host-{i}"
-        if ttl is not None:
-            c.lock.ttl = ttl
         c.lock_acquire_timeout = 30.0
         canons.append(c)
     start, errors = threading.Barrier(n), []
@@ -140,7 +140,7 @@ def test_a_wave_never_has_two_writers_inside_the_lease(tmp_path: Path, monkeypat
 
 def test_a_widened_handoff_never_leaves_a_lease_behind(tmp_path: Path, monkeypatch):
     # Widen the two windows the races need: the moment between O_EXCL and the record write, and the moment
-    # between moving a lock aside and putting it back. 0.14.2 stalled every such wave for one TTL.
+    # between moving a lock aside and putting it back. 0.14.2 left a lease behind in every such wave.
     def slow_create(self, now):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -159,14 +159,56 @@ def test_a_widened_handoff_never_leaves_a_lease_behind(tmp_path: Path, monkeypat
         if ".stale-" in Path(dst).name:
             time.sleep(0.05)
 
+    # A lease left behind is a lock record whose writer has gone: another writer reads it after its owner's
+    # release() returned. The test watches every read for one rather than timing the wave (2026-12-11). On
+    # Windows a wave can take seconds and leave nothing behind (a slow runner's ten `git` starts inside the
+    # lease, or a ticket that a sharing violation kept from being deleted, which costs the queue its 4 s stall
+    # valve), and the bound this test had, 4.8 s against a 6 s TTL, could not tell such a wave from a lease left
+    # behind. A lease left behind shows at the first read that finds it, whatever the TTL, so the lease keeps
+    # its default TTL, far above anything a writer spends in its turn by design.
+    # The stamps come from perf_counter, never monotonic: before Python 3.13, monotonic() on Windows is
+    # GetTickCount64, which moves in 15.6 ms steps, so a read begun just after a release took the same time and
+    # went unseen (the canary failed so on CI's Windows 3.12 leg). A tie is never counted, since the read may
+    # have begun first.
+    clock = time.perf_counter
+    released: dict[str, float] = {}                    # writer -> when its release() returned
+    left: list[str] = []                               # reads that found a released writer's record
+    real_release, real_read = LeaseLock.release, LeaseLock._read
+
+    def release(self):
+        real_release(self)
+        released[self.host] = clock()
+
+    def read(self):
+        began = clock()
+        rec = real_read(self)
+        owner = rec.get("host") if rec else None
+        gone = released.get(owner) if owner and owner != self.host else None
+        if gone is not None and gone < began:
+            left.append(f"{self.host} read {owner}'s record {began - gone:.3f}s after its release returned")
+            raise AssertionError(left[-1])             # it would wait out the TTL: stop this writer now
+        return rec
+
     monkeypatch.setattr(LeaseLock, "_try_exclusive_create", slow_create)
     monkeypatch.setattr(canon_mod, "_replace_lockfile", slow_replace)
-    ttl = 6.0                                          # headroom for a slow runner; a leak costs >= ttl
+    monkeypatch.setattr(LeaseLock, "release", release)
+    monkeypatch.setattr(LeaseLock, "_read", read)
+
+    # The watch is on the read acquire() makes: a record left by a writer that has released stops the next one.
+    canary = tmp_path / "canary" / LOCK_NAME
+    assert LeaseLock(canary, host="gone-host").acquire()
+    released["gone-host"] = clock()
+    with pytest.raises(AssertionError, match="read gone-host's record"):
+        LeaseLock(canary, host="next-host").acquire()
+    left.clear()
+
     for k in range(2):
         vault = tmp_path / f"wave-{k}"
         vault.mkdir()
-        wall, errors = _wave(vault, ttl=ttl)
+        released.clear()
+        wall, errors = _wave(vault)
+        assert not left, f"wave {k} left a lease behind (it took {wall:.2f}s): " + "; ".join(left[:3])
         assert not errors, errors
-        assert wall < ttl * 0.8, f"the wave took {wall:.2f}s: a lease was left behind for its TTL"
+        assert sorted(released) == sorted(f"writer-host-{i}" for i in range(10))   # every release was watched
         assert not (vault / LOCK_NAME).exists()
         assert {n.id for n in Canon(vault).all_nodes()} == {f"n{i}" for i in range(10)}
