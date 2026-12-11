@@ -639,27 +639,39 @@ def file_units(text: str) -> "list[tuple[PlannedSection, str, str]]":
     return [(s, u, unit_digest(u)) for s in plan_sections(text or "")[1] for u in section_units(s.text)]
 
 
+def section_was_read(read: "dict | None", s) -> bool:
+    """Whether a build has read section ``s`` of a file, by the ledger of sections read. It has when a record of the
+    file bears the section's title, or the title of the section it was cut from (0.36.0: a piece of a long section
+    counts as read when the section was read whole before it was cut). ``read`` is `read_units`' entry for the file.
+
+    This is 0.37.1's rule for new text (`unread_units`). Since 0.38.7 the build plan and `kg_section` use it too. A
+    covered section that the ledger records no read of, and none of whose units it holds, is
+    ``changed.never_built``, not a section whose text changed since it was built. Such a section counts as covered
+    only because a claim written elsewhere quotes it, such as a grounder's counter-edge. An extraction that read it
+    and recorded it as holding no edge left its record in the other ledger, of edgeless sections."""
+    titles = (read or {}).get("titles") or set()
+    return (s.title or "(whole file)") in titles or bool(s.parent and s.parent in titles)
+
+
 def unread_units(text: str, read: "dict | None", fresh: "Iterable[str]" = (),
                  units: "list[tuple[PlannedSection, str, str]] | None" = None
                  ) -> "list[tuple[PlannedSection, str]] | None":
     """The units of a file's text as it reads now that are new by the ledger of sections read, `(section, unit)` in
     source order (0.28.3, `KGEngine._new_text_view`; shared since 0.37.1). ``read`` is `read_units`' entry for the
     file. A unit is new when
-    - no record of the file holds it, in a section a build has read (one whose title, or the title of the section it
-      was cut from, a record of the file bears): text added or rewritten since that section was last read. A section
-      no build ever read is left out, since a build leaves some out for good (`skip_reason`: a reference list);
+    - no record of the file holds it, in a section a build has read (`section_was_read`: one whose title, or the
+      title of the section it was cut from, a record of the file bears): text added or rewritten since that section
+      was last read. A section no build ever read is left out, since a build leaves some out for good (`skip_reason`:
+      a reference list);
     - or it is one of ``fresh`` (`read_after`): text a build read first after the point a caller measures from.
     None when the ledger holds no unit of the file: nothing tells its new text from its old. ``units`` is
     `file_units(text)` when the caller keeps it."""
     held = (read or {}).get("units") or set()
     if not held:
         return None
-    titles = read.get("titles") or set()
     fresh = set(fresh)
     rows: "list[tuple[PlannedSection, str]]" = []
     for s, u, d in (units if units is not None else file_units(text)):
-        # 0.36.0: a piece of a long section counts as read when the section was read whole before it was cut
-        if d in fresh or (d not in held and ((s.title or "(whole file)") in titles
-                                             or bool(s.parent and s.parent in titles))):
+        if d in fresh or (d not in held and section_was_read(read, s)):
             rows.append((s, u))
     return rows

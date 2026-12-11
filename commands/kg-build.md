@@ -116,8 +116,9 @@ mode**, below.)
 
 - `files[]`, one per file to build, in source order. Each has its `sections[]` (`section` number, `title`,
   `chars`, `covered`, `edgeless` on a section recorded as holding no edge, `skipped` on one the plan leaves
-  out, and `changed` on a covered section whose text changed since its extraction, or, under `--again`, on a
-  section recorded as holding no edge, which then carries `changed.was_edgeless` instead of `edgeless`), its
+  out, and `changed` on a covered section whose text changed since its extraction, or that no build drew a claim
+  from (`changed.never_built`, 0.38.7), or, under `--again`, on a section recorded as holding no edge, which then
+  carries `changed.was_edgeless` instead of `edgeless`), its
   `covered_sections`, its `heading_level` and any `note`.
   - `covered_sections` (0.38.3) lists by number the covered sections with nothing new to read. They have no row
     in `sections[]`, so a row with `covered: true` always has `changed`. Through 0.38.2 each had a row, and the
@@ -140,9 +141,11 @@ mode**, below.)
 - `wave_size`, and `wave_size_from`: `argument`, `option` or `default`.
 - `sections_total`; `sections_covered` (0.38.4), the covered sections with nothing new to read, the ones the
   files' `covered_sections` list; `sections_uncovered`, the uncovered sections to extract; `sections_changed`
-  (0.26.0), the covered ones to extract again; `sections_edgeless`, the ones recorded as holding no edge;
-  `sections_skipped` (0.23.1), the ones the plan leaves out; and `waves`, the number of waves the sections to
-  extract need. Every section is in one of those five counts, so they add up to `sections_total`.
+  (0.26.0), the covered ones to extract again, and `sections_never_built` (0.38.7), how many of those are never
+  built (below); `sections_edgeless`, the ones recorded as holding no edge; `sections_skipped` (0.23.1), the ones
+  the plan leaves out; and `waves`, the number of waves the sections to extract need. Every section is in one of
+  those five counts, so they add up to `sections_total`. `sections_never_built` is part of `sections_changed`, not
+  a sixth.
 - `again: true` when the line began with `--again`.
 - `planned_at` (0.30.0), the time of this plan. Keep the first plan's as it came: every later `kg_build_plan` call
   of this build passes it as `since` (the progress probe, below), and only those calls list
@@ -165,7 +168,13 @@ its number, in `covered_sections`, already has span-present edges, from an earli
 text that no extraction read: skip it. A section with
 `changed` (0.26.0) was extracted before, and its text changed since: `changed.new_units` of its `changed.of`
 paragraphs, list items or table rows hold text no extraction read. Its extractor writes what is new, and nothing
-it already wrote.
+it already wrote. A section with `changed.never_built` (0.38.7) instead was never built: no build drew a claim from
+it, and it counts as covered only because a claim written elsewhere quotes it (a grounder's counter-edge, or a
+passage another section states too). Its text did not change, and `changed.units` counts its paragraphs, list
+items and table rows. Its extractor reads it whole and writes what the claims already written do not hold. Through
+0.38.6 such a section read as changed. In the first test project's build of 2026-12-11 the user was told that the
+text of a section had changed since its last reading and that only the new text was read. No one had touched that
+section: two extractions had recorded it as holding no edge, and a hub attack's counter-edge had quoted it since.
 Under `--again`, `changed.again` is true and the whole section is read again. A
 section with `edgeless` (0.14.0) was extracted before, and its
 extractor wrote no edge from it and recorded that (`edgeless.note` says why). Its text and the pack's types
@@ -227,8 +236,9 @@ pack's types can carry, it writes no edge and records the section with `kg_recor
 which takes it out of later plans. It records the section too when every relation the section states is an
 edge the canon already holds with a verdict, which `kg_write` quarantines (0.14.1). A changed section's extractor
 (0.26.0) gets from `kg_section` the text no extraction read (`changed.new`, or `changed.whole` when that is all
-of it, as under `--again`: the section's text, not sent twice, 0.34.1) and the claims already written from the
-section (`changed.written`), and writes only what is new. Its `kg_write` records the section's text as read,
+of it, as under `--again`: the section's text, not sent twice, 0.34.1; so does a section never built,
+`changed.never_built`, 0.38.7) and the claims already written from the section (`changed.written`), and writes only
+what is new. Its `kg_write` records the section's text as read,
 or, when the new text holds nothing new, its `kg_record_edgeless_section` does.
 
 **Only the extractor that read a section records it.** Never call `kg_record_edgeless_section` yourself, and
@@ -304,8 +314,9 @@ it returns is not the one above, say so in your report. Its known_nodes are node
 that your section names: reuse a known node's id only for the same concept, and never redeclare it in nodes[]
 unless it is marked untyped and your section defines it. Declare in nodes[] every other node your edges name.
 
-If kg_section returns `changed`, the section was extracted before and its text changed since (your contract, «A
-section read again»): write only the claims `changed.new` states (all of `text` when it says `changed.whole`),
+If kg_section returns `changed`, the section was extracted before and its text changed since, unless it says
+`changed.never_built`: then no build drew a claim from it, and its text did not change (your contract, «A section
+read again»). Either way, write only the claims `changed.new` states (all of `text` when it says `changed.whole`),
 reading `text` for their context, and leave out every claim `changed.written` already holds. When that new text
 states nothing new to write, record the section as below, with a note that says so.
 
@@ -352,7 +363,8 @@ launched so far has returned: a section whose extractor has not returned still r
 re-launched while that extractor runs. It reads the **canon** and
 the ledgers of edgeless and read sections (it never projects): a section that now carries a span-present edge
 and holds nothing new has left `sections[]` for `covered_sections`, `edgeless` marks the ones an extractor
-recorded as holding none, and `changed` the covered ones that still hold text no extraction read. Re-launch only
+recorded as holding none, and `changed` the covered ones that still hold text no extraction read, or that no
+build drew a claim from (`changed.never_built`). Re-launch only
 the sections still to extract (re-writes are idempotent anyway). Under `--again` every covered section stays `changed`, and so does every section recorded
 as holding no edge, so probe with the plan without `--again`, or count the extractors that reported back. A section stays to extract after its launch when its
 extractor wrote no span-present edge and recorded nothing (every edge REJECTED, or the record left out):
@@ -394,8 +406,11 @@ hand and told the user that 184 sections were already built, for 204 (0.38.4).
 - **Edgeless sections** — `sections_edgeless` from the last plan: the sections this build or an earlier one
   recorded as holding no edge, which no build extracts again until their text or the pack's types change, or
   `--again` names their file (0.34.0).
-- **Changed sections** (0.26.0) — how many built sections were read again because their text changed, and what
-  their extractors wrote from the new text. Under `--again`, how many of them were sections recorded as holding
+- **Changed sections** (0.26.0) — how many covered sections were read again (`sections_changed`), and what their
+  extractors wrote from the new text. A built section is read again because its text changed. When
+  `sections_never_built` (0.38.7) is above 0, that many of them were never built instead: claims written elsewhere
+  quote them, and no build had drawn a claim from them. For such a section, say what its extractor wrote, never that its
+  text changed. Under `--again`, how many of them were sections recorded as holding
   no edge (`changed.was_edgeless`), and what their extractors wrote, or that they recorded them again. Say so plainly when the plan laid a `baseline`, and name the claims
   of `spans_gone`, as in step 0.
 - **Dispositions** — summed across all section launches: ACCEPTED / DEMOTED / QUARANTINED / REJECTED, and for any

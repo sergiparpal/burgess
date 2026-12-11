@@ -112,7 +112,8 @@ def test_the_field_case_a_repeated_passage_lays_no_baseline(eng):
     for plan in (eng.kg_build_plan("", "", since=start["planned_at"]), eng.kg_build_plan("", "")):
         assert _pending(plan) == {2: "changed", 3: "uncovered"}           # through 0.38.1: {3: "uncovered"}
         row = _row(plan, 2)
-        assert row["covered"] is True and row["changed"]["new_units"] == row["changed"]["of"]
+        # 0.38.7: never built, since no build drew a claim from it (through 0.38.6: new_units == of, «changed»)
+        assert row["covered"] is True and row["changed"]["never_built"] is True and "new_units" not in row["changed"]
 
 
 def test_its_extractor_reads_it_whole_and_is_told_the_claim_is_written(eng):
@@ -120,6 +121,7 @@ def test_its_extractor_reads_it_whole_and_is_told_the_claim_is_written(eng):
     out = eng.kg_section(FILE, 2)
     changed = out["changed"]
     assert changed["whole"] is True and "new" not in changed               # every unit of it is unread
+    assert changed["never_built"] is True and changed["since"] is None    # 0.38.7: and its text did not change
     assert f"{LIMIT}." in out["text"]
     assert [w["id"] for w in changed["written"]] == [EID]                 # so it is not written again
 

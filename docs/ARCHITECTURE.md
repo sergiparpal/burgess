@@ -563,7 +563,10 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   out (0.23.1: a reference list, since 0.37.4 also a source register or a list of discarded sources, under an
   appendix's label too; a publisher's back matter; an empty section; `--all` plans them), the
   covered sections whose text changed since their extraction (0.26.0: `changed`, any paragraph, list item
-  or table row no record of the read-section ledger holds; `--again <file>` marks every covered section
+  or table row no record of the read-section ledger holds; a section never built though a claim quotes it (0.38.7:
+  `changed.never_built`, counted in `sections_never_built`, when the ledger holds none of its units and no record
+  bears its title or the title it was cut from, `buildplan.section_was_read`) is read whole and never called
+  changed; `--again <file>` marks every covered section
   of the file, and since 0.34.0 every section of it recorded as holding no edge that the plan does not
   leave out, read whole as a section never built (`was_edgeless`); a file built before the ledger gets a `baseline`, its current text taken as the text its
   extraction read, and since 0.38.2 a file's first record lays it on no passage a section it records also
@@ -579,7 +582,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   nodes the section names, so the extractor can reuse their ids, on request its pending leads
   with their spans, and for a changed section the units no extraction read and the claims already written
   from it (one it states again included, 0.37.7), or, 0.34.1, `whole` in place of those units when every one is
-  new, as under `--again`, so the section's text is sent once; the extraction's `kg_write` then records the read
+  new, as under `--again`, so the section's text is sent once, and since 0.38.7 `never_built` and no `since` on a
+  section no build drew a claim from; the extraction's `kg_write` then records the read
   by the passages it sent (0.37.7), and, 0.30.0, compares each node it creates
   with the nodes other writes added since the read, against the canon's ids the read kept), `kg_ground_plan` (the `/burgess:kg-ground`
   queue, every unverified edge and hypothesized node, as `{id, kind}` items in batches for parallel

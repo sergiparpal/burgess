@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.38.7 — 2026-12-11
+
+A section no build drew a claim from is no longer called changed. A section counts as built once any claim quotes it,
+and a claim written elsewhere can do that: a grounder's counter-edge, or a passage another section states too. No read
+of such a section was on record, so the build plan offered it as text that had changed since it was built. Twice in
+the first test project the user was told that a section nobody had touched had changed. Now the plan, the build's
+line and the extractor call it what it is: never built, though a claim cites it. It is still read whole, as before.
+
+### Fixed
+
+- **A covered section no build drew a claim from is `changed.never_built`.**
+  - Since 0.26.0 the plan offers a built section again once it holds a paragraph, list item or table row that the
+    ledger of read sections does not hold (`changed: {new_units, of, since}`). A section that counts as built only
+    because a claim written elsewhere quotes it has no read on record. So all of its text looked new, and `since` gave
+    the file's newest read.
+  - In the first test project, on 2026-12-10, a list of sources that every build had left out as a reference list was
+    quoted at 13:04Z by a hub attack's counter-edge. The next build offered it, and its report told the user that the
+    section had gone unread since 12-04.
+  - On 2026-12-11 it was the «Lagunas» section of another note. Two extractions had read it and recorded it as holding
+    no edge, and a hub attack's counter-edge had quoted it the day before.
+    - The build's line said «1 of them changed since it was built».
+    - Its report said that the text had changed since its last reading and that only the new text was read, and the
+      extractor's contract told the extractor the same.
+    - Not a word had changed. Its extractor wrote a claim the earlier extractions had not, and the next ground
+      grounded it.
+  - Now a covered section is `changed: {never_built: true, units}` when the ledger holds none of its units and no
+    record of its file bears its title, nor the title of the section it was cut from. This is the rule for new text
+    since 0.37.1 (`buildplan.section_was_read`), which hub reopening, re-examination flags and pin wakes already use.
+  - It is still offered, and its extractor reads it whole and leaves out what `changed.written` holds.
+- **The plan counts them, and the build's line says what they are.** `sections_never_built` counts these sections
+  among `sections_changed`, so the five counts still add up to `sections_total`. The line the build shows the user
+  says «cited by a claim but never built» for them, apart from the sections that changed since they were built.
+- **`kg_section` tells the extractor.** Its `changed` says `never_built: true`, with `whole` and no `since`. The
+  extractor's contract and `/burgess:kg-build`'s brief say that such a section's text did not change. The build's
+  report counts these sections apart and never says that their text changed.
+- **Checked** with the engine on copies of the first test project, with no model and with the read ledger cut to the
+  records before each build:
+  - «Lagunas», cut to before 2026-12-11 13:08Z: 0.38.6 gives `{new_units: 14, of: 14, since: 2026-12-04T23:15:50Z}`
+    and «1 section to extract (changed since it was built)». This release gives `{never_built: true, units: 14}` and
+    «1 section to extract (cited by a claim but never built)».
+  - The list of sources, cut to before 2026-12-10 20:03Z, is `never_built` with 6 units.
+  - The project as it stands now gets the same plan from both, with `sections_never_built: 0`.
+
+### Not changed
+
+- Which sections a build reads, and how. A never-built section is offered and read whole, as before.
+- A heading renamed together with a new paragraph is still changed, since one of its units is held. A built section
+  whose text was rewritten whole is still changed too, since its title is on record.
+- `--again`, which reads every covered section of its files whole.
+- A section recorded as holding no edge that no claim quotes: a build still skips it until its text or the pack's
+  types change.
+- The graph and every verdict.
+
 ## 0.38.6 — 2026-12-11
 
 An attacked hub no longer comes back because a long note shares three common words with it. A paragraph of the new

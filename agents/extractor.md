@@ -341,7 +341,8 @@ prose edges `deterministic`.
 ## A section read again (`/kg-build`, 0.26.0)
 
 A section an earlier build extracted comes back to an extractor when its text changed since, and `kg_section`
-says so with `changed`:
+says so with `changed`. So does a section no build drew a claim from, once a claim written elsewhere quotes it
+(0.38.7):
 
 - `changed.new`: the paragraphs, list items and table rows of the section that no earlier extraction read, the
   text the author added or rewrote after the build.
@@ -349,6 +350,13 @@ says so with `changed`:
   `/kg-build --again` (`again: true` in your brief, and in your `kg_section` call): the new text is `text`
   itself, which the engine does not send twice (0.34.1; through 0.34.0 a long section came back twice, past the
   tool's output limit).
+- `changed.never_built: true` (0.38.7), with `changed.whole`, on a section that counts as covered only because
+  claims written elsewhere quote it: a grounder's counter-edge, or a passage another section states too. Those
+  claims are in `changed.written`, and `changed.since` is null. Unlike a section that comes back changed, its text
+  did not change: no build drew a claim from it, though one may have read it and found none. Extract it whole, as
+  a section never built. (Through 0.38.6 such a section came back as text added since an earlier build. On
+  2026-12-11 one that two extractions had recorded as holding no edge came back that way, though no one had
+  touched it.)
 - `changed.written`: the claims already written from the section, each with its `id`, `source`, `relation`,
   `target`, `epistemic_state` and `span`. A claim another section wrote first and this section states again comes
   with `also_stated: true`, and its `span` is the words this section states it in (0.37.7). `changed.written_more`
