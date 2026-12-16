@@ -384,18 +384,22 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
     its two endpoint nodes (label, node_type, body), and `context`, the excerpt of the source section that holds
     the span (the paragraph and its neighbours, at most 3000 characters). A span that several sections repeat
     word for word comes in the one that names the edge's two nodes, and `context.also_in` lists the others, each
-    with its `excerpt` (0.38.5): see **A passage several sections repeat**.
+    with its `excerpt` (0.38.5): see **A passage several sections repeat**. An end's `body` is its first 600
+    characters at most, and `body_more` says how many more it has (0.38.12). When the edge turns on what a long end
+    claims, as an edge of a compression's star does, read that node whole before you judge:
+    `kg_ground_item(<its id>, kind="node")`.
   - For an edge with no span, a proposal (0.18.0): no `context`, and `shared_context` in its place. Its
     `sections` are the source sections where both ends are discussed, at most three, the nearest mentions
     first, each with its `excerpts`. An end is discussed where the span of one of its live edges lies.
     `sections_total` counts every such section, and `source_node_sections` / `target_node_sections` list
     where each end is discussed. A proposal from `/kg-perturb` may also carry `passage` (0.19.0): the span a
     second reading of the source wrote this edge from, `in_source`, and the `excerpt` around it.
-  - For a node: the node (with its body, where a `[diverge]` marker shows), its incident edges, and
+  - For a node: the node with its whole body, where a `[diverge]` marker shows, its incident edges, and
     `source_context` (0.20.2): the source sections that share the most of the node's words, each with the words
     it shares and an `excerpt`. A node has no span to locate its text by, so this is its evidence: judge what
     the node claims against those excerpts, and copy a `support_span` verbatim from one that states it. Through
-    0.20.1 a node came with no source text, and its grounder could only search the spans other edges cited.
+    0.20.1 a node came with no source text, and its grounder could only search the spans other edges cited. Through
+    0.38.11 its body stopped at 600 characters without saying so, so a long compression was judged on the part shown.
   - For an item your batch marks `re-examine` because a source changed after it was rejected (0.22.4):
     `reexamine`, with `reason` (why it was flagged), `files` (the sources whose changed text shares its words,
     each with its level and `usable`) and `context`, the usable sections of those files that share the most of

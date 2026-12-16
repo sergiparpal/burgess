@@ -1497,13 +1497,20 @@ under another, the relation already grounded, and the lead stayed pending, since
           "epistemic_state": "unverified", "confidence": "INFERRED", "confidence_score": 0.5,
           "source_file": "doc.md", "span": "El RADAR de Meta mide el riesgo de cada cambio", "notes": ""},
  "span_in_source": true,
- "source_node": {"id": "meta-radar", "label": "Meta RADAR", "node_type": "metric", "body": "…"},
- "target_node": {"id": "riesgo", "label": "riesgo", "node_type": "failure", "body": "…"},
+ "source_node": {"id": "meta-radar", "label": "Meta RADAR", "node_type": "metric", "body": "…", "body_more": 0},
+ "target_node": {"id": "riesgo", "label": "riesgo", "node_type": "failure", "body": "…", "body_more": 0},
  "context": {"source_file": "doc.md", "section": 1, "title": "Riesgo", "excerpt": "…"}}
 ```
 
 - `span_in_source` — the engine's own check, now: does the span still verify against its file? `false` is a
   stale or broken span; `null` for a span-less (hypothesized) edge. Registered external copies count (0.21.0).
+- `body_more` (0.38.12, `groundplan.cut_body`) — how many characters of a node's body its `body` leaves out, 0 when it
+  is whole. A body that is cut ends in `…`, between two words, and is scrubbed before it is cut.
+  - The node judged (`kind="node"`) comes whole, since its label and body are the claim. Only a body of more than 8000
+    characters (`NODE_BODY_CHARS`) is cut, at its end, where the notes of its latest verdicts are.
+  - Each end of an edge is context and stops at 600 characters (`END_BODY_CHARS`): a star repeats its node once per
+    edge. `kg_ground_item(<its id>, kind="node")` gives it whole.
+  - Through 0.38.11 all three stopped at 600 characters with no mark, and no other tool a grounder has returns a body.
 - `span_gone` (0.27.0, `KGEngine._span_gone_view`) — for a claim whose passage left its file (`span_in_source`
   false, its file among the sources) that is not failed: a live or obsolete one, or a rejected one judged again
   because its file changed (§1.21's `queue.reexaminable`): `{span, source_file, terms, sections,
@@ -1599,8 +1606,8 @@ under another, the relation already grounded, and the lead stayed pending, since
     here: its own `context` is that file's text now.
   - Through 0.22.3 a proposal re-checked this way came with the sections where its ends' spans lie, all in the
     notes it had been judged against, and nothing from the source that flagged it.
-- For `kind="node"`: `{node, edges, source_context, reexamine}`, the node with its body (where a `[diverge]` marker shows),
-  up to 20 incident edges, and `source_context` (0.20.2): `{terms, sections, sections_total}`.
+- For `kind="node"`: `{node, edges, source_context, reexamine}`, the node with its whole body (where a `[diverge]`
+  marker shows), up to 20 incident edges, and `source_context` (0.20.2): `{terms, sections, sections_total}`.
   - `terms` are the node's content words, from its label and body without its lineage lines (`[diverge] …`,
     `[cliche] …`) and verdict paragraphs.
   - `sections` holds up to 3 source sections, ranked by their best paragraph (a long table counts line by line):

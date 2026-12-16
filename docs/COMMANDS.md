@@ -448,9 +448,10 @@ still in your source, and the paragraph around it. A proposal has no quoted text
 passages where both of its ends are discussed instead, and, when no section discusses the two together,
 that fact itself. A proposed or pinned node has no quoted text either, so since 0.20.2 its grounder gets the
 sections of your sources that share the most of its words, rare words counting more. Before that it got no
-source text at all, and could only search the passages other claims already cited. Through 0.6.1 the orchestrator pulled the whole
-queue at once, and on a large graph read it back with scripts, which in auto mode stopped on
-permission prompts.
+source text at all, and could only search the passages other claims already cited. It judges the node on its whole
+text; through 0.38.11 it was shown the first 600 characters, with nothing to say there were more. Through 0.6.1
+the orchestrator pulled the whole queue at once, and on a large graph read it back with scripts, which in auto
+mode stopped on permission prompts.
 
 **A claim whose sentence you edited is judged again** (0.27.0). When you rewrite or delete the sentence a claim
 quotes, the next pass gives that claim to a grounder with the paragraphs of the file as they read now. If the

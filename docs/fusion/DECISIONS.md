@@ -7582,3 +7582,56 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_reexamine_waits_for_node.py` (19 tests). On 0.38.10, 17 fail. The other two pin what
   stays: `kg_ground` refuses the proposal the plan holds and takes the one it queues, and an edge with a span is queued
   and grounded whatever its node.
+
+## A grounder judges a node on its whole text, and a text that is cut says so (2026-12-16)
+
+- **What it answers:** the first pass that ran 0.38.11 in a test project, which the user ran on purpose to see its rule at
+  work. The grounder of a generated compression reported that «the body came back cut off partway through prediction (a),
+  so I did not see the rest». I offered the fix, and the user approved it («Sí, prepáralo»).
+  - `kg_ground_item` had cut every node body at 600 characters since 0.7.0, with no mark: the node judged
+    (`kind="node"`) and both ends of an edge alike. The reference and the contract spoke of «the node with its body».
+  - Nothing else shows it. On a copy of the first test project, `get_node`, `kg_context` and `kg_ground_plan` return no
+    part of a body, and a grounder has no tool to read a file.
+  - 11 of the 137 nodes judged as claims there say more than 600 characters (749 to 1,700), all of them generated
+    compressions, whose mechanism is followed by what they predict and what would refute them.
+- **Decision:**
+  - The node judged comes whole, up to `groundplan.NODE_BODY_CHARS` (8,000). It is the claim itself: «A passage grounds
+    the node only when it states all of that» (0.24.7) asks a grounder to judge a text it was not given.
+  - Each end of an edge stays at 600 (`END_BODY_CHARS`). It is context, and one read-only call gives it whole.
+  - Every node view carries `body_more`, the characters left out (`groundplan.cut_body`), and the contract says when to
+    ask for the rest of an end.
+  - The body is scrubbed before it is cut. Cut first, half a key matches no pattern of the scrub and went out as it was.
+- **No verdict is reopened.** I read the 12 long claims the test projects hold against their verdicts. In the 3 grounded
+  ones the cut falls in the predictions, and the passage states the mechanism before it. In the 9 rejected ones the label
+  and the part shown hold the thesis no passage states.
+- **The predictions, now shown whole, are not counted as claims.** One earlier grounder had listed a missing prediction
+  among its reasons, so I tried the new text before writing a rule for it: the real command, headless, on a fresh project
+  with the notes of two test projects and ten compressions of 730 to 1,025 characters.
+  - Six had their mechanism stated by a passage in their evidence and predictions no note states (two from the field, four
+    written for the test). All six were grounded.
+  - Four had none (from the field). All four were rejected, each for the mechanism.
+  - No note held a prediction against its node, so the contract gets no rule about predictions.
+- **The rule for an end, seen at work:** a second pass on that project judged 6 edges into two grounded compressions, with
+  neither node in the batch. One of them says only past the cut what its edge turns on. The grounder read both nodes whole
+  before its first verdict.
+- **Rejected alternatives:**
+  - (a) *The ends whole too.* Simpler, with no rule to follow. The 23 edges of the longest star would carry 64,000
+    characters of one text instead of 14,000, and a node is batched with its star (0.17.1), so its grounder has mostly
+    read it already.
+  - (b) *Only mark the cut.* The grounder would know it judges a part, with no way to the rest.
+  - (c) *A higher cut for all three, such as 2,000.* It moves the same defect to longer nodes, and more than triples what a
+    star carries.
+  - (d) *No cap on the node judged.* Every verdict adds its note to the body, so a node judged many times over would one
+    day bring an answer too long for a grounder to be shown. The cap takes the end, where the latest notes are, and the
+    claim comes first.
+  - (e) *The node without the notes of its earlier verdicts.* A node of fewer than 600 characters always came with them,
+    and so does an edge judged again because a source changed. Only a claim the user asks to have judged again comes
+    without (0.31.0), and that is an edge.
+- **Measured on the copy of the first test project:** the answers for the 20 nodes whose body passes 600 characters, the
+  notes of their verdicts included, grow by 10 %, and the longest goes from 25,800 to 27,400 characters. Both versions
+  answered for the 137 judged nodes and for 171 of the 1,025 edges: the 20 nodes now come whole, 26 ends are cut and
+  marked, and nothing else in any answer differs.
+- **Not changed:** a node's source sections are still ranked by the first 24 distinct words of its label and body
+  (`NODE_TERMS_MAX`), and by the words they share. One of the four rejections above is a compression grounded in the field
+  on a short table row, which shares two words with it and is not among the sections shown, with 24 words or with all.
+- **Pinned in:** `tests/test_fix_judged_node_whole_text.py` (17 tests; all fail on 0.38.11).

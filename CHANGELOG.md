@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.38.12 — 2026-12-16
+
+A grounder now judges a node on its whole text. A pinned idea, a cliché or a generated compression is judged as its label
+and its body, and a grounder reads no file, so what `kg_ground_item` gives it is all it has. Since 0.7.0 that body
+stopped at 600 characters, with nothing to say so, and no other tool a grounder has returns a body. In the first test
+project 11 of the 137 nodes judged as claims say more than that, all of them generated compressions, and their grounders
+ruled on the part shown. One noticed on 2026-12-16, in another test project: «The body came back cut off partway through
+prediction (a), so I did not see the rest».
+
+No verdict was found wrong for it, so none is queued again. The three long compressions that are grounded, two in the
+first test project and one in the other, were cut in their predictions, after the mechanism their passages state. The
+nine rejected ones fail on a thesis that their label and the part shown already hold.
+
+### Fixed
+
+- **`kg_ground_item(kind="node")` gives the node whole.**
+  - A pin's `[diverge] pinned` line closes its own text, and by it a grounder knows an idea the user chose and never
+    rejects it. A pin whose own text passed 600 characters would have come without it. The test projects hold none that
+    long.
+  - A body of more than 8,000 characters is still cut, since each verdict adds its note at the end of it. The claim comes
+    first, so what is left out is the latest notes. The longest body so far has 4,133, with four verdicts.
+- **A cut says so.** Each end of an edge still comes with at most the first 600 characters of its body. A star repeats
+  its node once per edge: with whole ends, the 23 edges of the longest star would carry 64,000 characters, not 14,000.
+  - `body_more`, in every node `kg_ground_item` returns, is how many characters its `body` leaves out, 0 when it is whole.
+    A cut falls between two words and ends in `…`.
+  - The grounder's contract says to read a long end whole, with `kg_ground_item(<its id>, kind="node")`, when the edge
+    turns on what it claims.
+- **A cut no longer lets half a secret out.** The body was cut first and scrubbed after, so a key the cut fell in matched
+  no pattern, and its first characters went to the grounder as they were. It is scrubbed first now. No long body in the
+  test projects holds anything the scrub redacts.
+
 ## 0.38.11 — 2026-12-16
 
 A rejected proposal is no longer sent back for a second look while a node it joins is judged not to stand. A proposal
