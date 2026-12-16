@@ -108,8 +108,9 @@ Find what is actually pending before spending any subagent budget.
      pins were re-judged on every pass until 0.20.1. A record made before 0.20.2 does not count, because its
      grounder saw no source text, so those pins come back once. `reexamine` (0.20.2) counts the rejected nodes
      queued again with `--reexamine`. `reexaminable` (0.22.4) counts the rejected items queued again because a
-     source changed after they were judged (Stage 0c), and `reexaminable_held` those held back because no
-     source that flagged them is usable. Each such item comes marked `"reexamine": true`: in a batch, list it as
+     source changed after they were judged (Stage 0c), `reexaminable_held` those held back because no
+     source that flagged them is usable, and `reexaminable_end_not_live` (0.38.11) the proposals that wait for a
+     node judged not to stand. Each item queued again comes marked `"reexamine": true`: in a batch, list it as
      `<id> (node, re-examine)` or `<id> (edge, re-examine)`. `spans_gone` (0.27.0) counts the claims whose passage
      left their file (Stage 0b), each marked `"span_gone": true`: list it as `<id> (edge, span gone)`.
      `obsolete_returned` counts the obsolete claims that come back, marked `"reexamine": true` like the others.
@@ -224,6 +225,11 @@ verdicted items on its own: these flags are how they come back up, and since 0.2
      `queue.reexaminable_held` counts it too: no source is usable under the project's policy, or (0.22.3)
      every source that flagged an item is one the policy does not accept now. No re-check could change those
      verdicts: say how many and why, with its `hint`.
+   - When `queue.reexaminable_end_not_live` is above 0 (0.38.11), that many flagged proposals wait: rejected edges
+     with no span of their own, such as a compression's star, into a node judged not to stand. A grounder could only
+     reject them again, so neither the plan's batches nor the advisory's list holds them. Say how many in that same
+     line. They come back once the node is live: if a grounder of this pass lifts it, the next progress probe lists
+     them.
    - A `failed` item is not queued: an adversarial grounder refuted it with a counter-edge, whose span a new
      source does not remove. Say how many there are, if any. They stay as they are.
 3. A grounder's new verdict on a re-examined item answers its flag, whatever the verdict (0.22.4). A confirmed

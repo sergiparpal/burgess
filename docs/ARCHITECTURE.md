@@ -309,7 +309,8 @@ while every one of them is unusable: the projector keeps the flags, and the faca
 the usable files to the reader. Since 0.22.4 a flag is answered by the item's next verdict, whatever it is: the flag
 stores the grounding audit log's size when it was raised (`audit_mark`), and a record for the item beyond it drops
 the flag at the next projection. `kg_ground_plan` queues the open flags on rejected items for grounders, marked
-`reexamine`, and `kg_ground_item` gives each the sections of the files that raised it. A node or span-less edge is
+`reexamine` (since 0.38.11 not one on a proposal into a node that is not live, which waits for that node, §3.5), and
+`kg_ground_item` gives each the sections of the files that raised it. A node or span-less edge is
 flagged only where a paragraph of the changed text shares `projector.BEARING_WORDS` (3, since 0.24.5; 2 from 0.22.4)
 of the words of what it claims (`Projector._bearing_files`, `groundplan.rank_units`: the rule its grounder's context
 is ranked by), so a flag stands only where its grounder will be shown such a passage. The same bar wakes an item
@@ -425,7 +426,11 @@ rejected items for a second look:
   paragraph of a changed file must share three of the words of what the item claims (two through 0.24.4), never its verdict notes. Self-clearing on the item's
   next verdict, whatever it is (0.22.4: a record in the grounding audit log beyond the flag's `audit_mark`;
   through 0.22.3 only when the item left the negative states); surfaced in `kg_context.advisory` and the
-  `GRAPH_REPORT`, and queued for grounders by `kg_ground_plan`. The divergence side mirrors it: `failed`-fated brief discards are surfaced as
+  `GRAPH_REPORT`, and queued for grounders by `kg_ground_plan`. Since 0.38.11 a flagged proposal (a rejected edge with
+  no span of its own) with an end that is not live waits for that node, as its promotion does (§3.4,
+  `model.stays_with_node`): a second look could only reject it again. The plan counts it
+  (`queue.reexaminable_end_not_live`), the advisory and the report leave it out and say how many wait, and its flag
+  stays open, so it is queued once the node is live. The divergence side mirrors it: `failed`-fated brief discards are surfaced as
   `reexaminable_discards` on a source change with an explicit un-seal lever (never auto-un-sealed).
 
 Staleness (`is_stale()`) is content-driven, independent of git state: a cheap canon-dir

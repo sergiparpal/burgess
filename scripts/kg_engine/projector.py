@@ -34,7 +34,7 @@ from .groundplan import claim_names, naming_index, node_terms, rank_units, text_
 from .harness import idf_seeds, node_specificity
 from .harness import specificity as _specificity_gate
 from .model import (Edge, EpistemicState, FAILURE_STATE_VALUES, NON_LIVE_STATE_VALUES, Node, Provenance,
-                    node_content_hash, normalize_text, slug, utcnow)
+                    node_content_hash, normalize_text, slug, stays_with_node, utcnow)
 from .sources import PlannedSection, plan_sections, section_corpus
 
 if TYPE_CHECKING:  # type-only; the projector duck-types .verifies/.concat at runtime
@@ -153,6 +153,9 @@ REEX_SPAN_FILE = "span-file-changed-since-judged"
 # beyond it, whatever its state, is the item judged again, and answers the flag (`_refilter_reexaminable`).
 # Kept in the stored flag and never shown: the advisory's entries keep their shape.
 REEX_MARK = "audit_mark"
+# What `kg_context` says of the flags it leaves out for a node judged not to stand (0.38.11, `split_waiting_flags`).
+REEX_WAITING_HINT = ("these are rejected proposals, edges with no span of their own, into a node judged not to stand, so "
+                     "re-checking them could change nothing while it stays so; each returns once its node is live")
 # How many of the words of what an item claims a paragraph of a changed source must share (all of them when it
 # claims fewer) to flag the item for re-examination (0.24.5, `_reexaminable_verdicts`), as it must to wake an
 # item waiting for a source (0.24.4, `KGEngine.WAKE_WORDS`). Through 0.24.4 two did: on the field's Spanish
@@ -266,6 +269,23 @@ def gate_ranking(gate_on: bool) -> "tuple[str, tuple[str, ...]]":
     if gate_on:
         return "spec_betweenness", ("spec_betweenness", "degree")
     return "structural_bridge", ("structural_bridge", "betweenness", "degree")
+
+
+def split_waiting_flags(flags: list, nodes: list, edges: list) -> "tuple[list, int]":
+    """The re-examination flags whose item a second look could judge differently, and how many wait instead (0.38.11):
+    those on a rejected proposal with an end judged not to stand (`model.stays_with_node`), which the grounding plan
+    leaves waiting for that node. Over the index's node and edge rows as dicts, for the two places that list the flags
+    to a reader, `kg_context`'s advisory and GRAPH_REPORT.md: through 0.38.10 a second look answered such a flag within
+    a pass, and with none it would stay listed for as long as its node is out. A refuted (`failed`) item is never
+    queued, whatever its ends, and stays listed as before."""
+    non_live = {n["id"] for n in nodes if n.get("epistemic_state") in NON_LIVE_STATE_VALUES}
+    if not flags or not non_live:
+        return flags, 0
+    waiting = {e["id"] for e in edges if e.get("epistemic_state") == EpistemicState.REJECTED.value
+               and stays_with_node(e.get("span"), e.get("source"), e.get("target"), non_live)}
+    kept = [f for f in flags
+            if not (isinstance(f, dict) and f.get("kind") == "edge" and f.get("item_id") in waiting)]
+    return kept, len(flags) - len(kept)
 
 
 # --------------------------------------------------------------------------- communities
@@ -2535,7 +2555,7 @@ class DerivedReader:
         return stale_verdicts[:_STALE_VERDICTS_CAP], len(stale_verdicts)
 
     @staticmethod
-    def _read_reexaminable_advisory(con, usable: "set | None" = None) -> "tuple[list, int, dict | None]":
+    def _read_reexaminable_advisory(con, usable: "set | None" = None) -> "tuple[list, int, dict | None, int]":
         """The R3-MIRROR re-examinable-verdicts advisory list (capped) + its true total + what it held back.
         Failed/rejected items (nodes and edges, span-less included) judged against a source set that has since
         changed — READ-ONLY; the verdict stays untouched until /kg-ground re-runs. Capped at
@@ -2546,12 +2566,21 @@ class DerivedReader:
         projector knows no policy; None = no filtering, as for the read-only hook). A flag whose ``files`` are
         all outside it was raised only by sources that can support nothing, so it is held back; a flag from
         before 0.22.3, with no ``files``, is held only when no file at all is usable (0.22.2's rule). Held flags
-        stay stored: they show again once one of their files counts."""
+        stay stored: they show again once one of their files counts.
+
+        Last comes the number of flags left out because their proposal waits for a node judged not to stand
+        (0.38.11, ``split_waiting_flags``). They are taken out first, as in the grounding plan, so ``held`` counts
+        only what a usable source would bring back."""
         rrow = con.execute("SELECT value FROM meta WHERE key='reexaminable_verdicts'").fetchone()
         try:
             reexaminable = json.loads(rrow[0]) if rrow and rrow[0] else []
         except (ValueError, TypeError):
             reexaminable = []
+        waiting = 0
+        if reexaminable:
+            reexaminable, waiting = split_waiting_flags(
+                reexaminable, [dict(r) for r in con.execute("SELECT id,epistemic_state FROM nodes")],
+                [dict(r) for r in con.execute("SELECT id,source,target,span,epistemic_state FROM edges")])
         held_info = None
         if usable is not None and reexaminable:
             def held(flag) -> bool:
@@ -2564,7 +2593,7 @@ class DerivedReader:
                 reexaminable = kept
         shown = [{k: v for k, v in f.items() if k != REEX_MARK} if isinstance(f, dict) else f
                  for f in reexaminable[:_REEXAMINABLE_CAP]]
-        return shown, len(reexaminable), held_info
+        return shown, len(reexaminable), held_info, waiting
 
     @staticmethod
     def _bridge_metric_block(con) -> dict:
@@ -2697,7 +2726,8 @@ class DerivedReader:
                 f"ORDER BY degree DESC, id ASC LIMIT {BRIDGE_LIMIT}")]
             bridge_metric = self._bridge_metric_block(con)
             stale_verdicts, stale_total = self._read_stale_advisory(con)
-            reexaminable, reexaminable_total, reexaminable_held = self._read_reexaminable_advisory(con, usable)
+            reexaminable, reexaminable_total, reexaminable_held, reexaminable_waiting = (
+                self._read_reexaminable_advisory(con, usable))
             out = {
                 "items": items,
                 "hypotheses": hypotheses,   # the SEPARATE hypothesized lane — proposals, NOT grounded content
@@ -2715,7 +2745,10 @@ class DerivedReader:
                              # a re-look candidate, never a verdict change (read-only).
                              "reexaminable_verdicts": reexaminable,
                              "reexaminable_verdicts_total": reexaminable_total,
-                             **({"reexaminable_held": reexaminable_held} if reexaminable_held else {})},
+                             **({"reexaminable_held": reexaminable_held} if reexaminable_held else {}),
+                             **({"reexaminable_end_not_live": {"total": reexaminable_waiting,
+                                                               "hint": REEX_WAITING_HINT}}
+                                if reexaminable_waiting else {})},
             }
             if terms is not None:
                 out["query_terms"] = terms  # the words the query was matched on (none: it matched nothing)

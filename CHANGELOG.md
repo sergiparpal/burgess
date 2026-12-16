@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.38.11 — 2026-12-16
+
+A rejected proposal is no longer sent back for a second look while a node it joins is judged not to stand. A proposal
+is an edge with no span of its own, such as one edge of a generated compression's star, and while its node is rejected
+a grounder can only reject it again: `kg_ground` refuses to promote a proposal into such a node (0.17.1). Through
+0.38.10 each one still came back whenever a source changed under it. In the first test project they were 37 of the 89
+automatic second looks from 2026-11-22 to 2026-12-11, none of which changed a verdict. With the last two notes added
+there added again to a copy, 13 of the 21 second looks they raise now wait, and the queue takes one grounder instead of
+three.
+
+What is left: the other 52 of the 89 still come back as before. They are rejected nodes (20), proposals between nodes
+that stand (14) and claims with a span of their own (18), and a changed source can still turn any of them.
+
+### Fixed
+
+- **The plan leaves such a proposal waiting for its node (`model.stays_with_node`).**
+  - `kg_ground_plan` counts it in `queue.reexaminable_end_not_live` and puts it in no batch. Its flag stays stored, so
+    the first plan after the node is live queues it. When a grounder lifts the node, that is the progress probe of the
+    same pass.
+  - An edge that quotes a span is still judged on its span, whatever its ends, as 0.17.1 decided. A refuted item was
+    never queued.
+- **The `kg_context` advisory and GRAPH_REPORT.md list only what a second look could change.** They leave the waiting
+  proposals out and say how many there are: `advisory.reexaminable_end_not_live` (`{total, hint}`, absent when there
+  are none) and a line under the report's list. Nothing answers their flags while they wait, so both would have listed
+  them for as long as their node stays out.
+- **`/burgess:kg-ground` says how many wait**, in the line that says how many items come back for a second look.
+
 ## 0.38.10 — 2026-12-11
 
 A provisioner's lock directory now reaches the lock path with its owner's record already inside, and a steal no longer
