@@ -608,7 +608,9 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   and the excerpt of the source around the span, a long table's rows under its header, so a grounder
   reads no file; for an edge with no span, a proposal, the source sections where both its ends are
   discussed, located by the spans of their live edges, 0.18.0, and for a `/burgess:kg-perturb` proposal the
-  passage a second reading wrote it from, with its excerpt, 0.19.0; for a node, the source sections that share
+  passage a second reading wrote it from, with its excerpt, 0.19.0; for a node, the node with its whole body,
+  since its label and body are the claim, while an edge's ends come with the start of theirs and a count of
+  what it leaves out, 0.38.12, and the source sections that share
   the most of its words, rare words weighing more, each with an excerpt, since a node has no span to locate
   its text by, 0.20.2), `query_graph` (every filter applies to nodes and edges alike; `text` finds nodes and
   edges by what they say, edgeless nodes included), `get_node`,

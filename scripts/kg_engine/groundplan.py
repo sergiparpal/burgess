@@ -240,6 +240,31 @@ NODE_SECTIONS = 3
 NODE_TERMS_MAX = 24
 
 
+# How much of a node's body `kg_ground_item` gives (0.38.12). A grounder reads no file and no other tool it has returns
+# a body, so the node it judges comes whole: its label and body ARE the claim. Through 0.38.11 that node and the two ends
+# of an edge were all cut at 600 characters, with no mark: 11 of the 137 nodes judged as claims in the first test project
+# say more than that, and a long pin's `[diverge] pinned` line, which closes its own text, would have been left out too.
+# The cap only keeps the answer readable for a node judged many times over, since each verdict adds its note at the end of
+# the body; the longest so far has 4,133 characters, four verdicts included.
+NODE_BODY_CHARS = 8000
+# An end of the edge judged is context, and a star repeats its node once per edge: whole, the 23 edges of the longest
+# star would carry 64,000 characters of one text. So it stays short, and says how much more there is.
+END_BODY_CHARS = 600
+
+
+def cut_body(body: "str | None", limit: int) -> "tuple[str, int]":
+    """`(text, more)`: `body` whole with 0 when it has at most `limit` characters; otherwise its start, cut between two
+    words and closed with `…`, and how many of its characters that leaves out."""
+    text = body or ""
+    if len(text) <= limit:
+        return text, 0
+    end = limit
+    while end > 0 and not text[end].isspace():   # back to the last space, so no word or ⟦CAT:N⟧ placeholder is split
+        end -= 1
+    shown = text[:end].rstrip() or text[:limit]
+    return shown + "…", len(text) - len(shown)
+
+
 def node_terms(label: "str | None", body: "str | None") -> "list[str]":
     """The content words of a node's label and body, first occurrence order, at most `NODE_TERMS_MAX`.
     Lineage and marker lines (`[diverge] pinned …`, `[cliche] …`) and verdict paragraphs (`verdict (…): …`)

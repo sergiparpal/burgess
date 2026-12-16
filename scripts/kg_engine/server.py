@@ -6368,7 +6368,10 @@ class KGEngine:
         both its ends are discussed, with excerpts, and the sections where each end is. A proposal whose notes
         open with a passage (0.19.0: an ensemble edge a second construction read from the source, recorded by
         kg_propose) also gets `passage` (``_passage_view``): that span, `in_source`, and the excerpt around it;
-        every other edge gets `passage: null`. For a node: the node and its incident edges. An item flagged for
+        every other edge gets `passage: null`. For a node: the node with its whole body, since its label and body
+        are the claim judged (0.38.12, up to `groundplan.NODE_BODY_CHARS`), and its incident edges. An edge's end
+        is context and comes with the start of its body (`END_BODY_CHARS`). `body_more` says how many characters
+        a node's `body` leaves out. An item flagged for
         re-examination that no verdict has answered gets `reexamine` (0.22.4, `_reexamine_view`): the sections
         of the sources that flagged it. A claim whose passage left its file, unless it is failed, gets `span_gone`
         (0.27.0, `_span_gone_view`): its old span, the sections of its file now that share the most of its words,
@@ -6390,12 +6393,16 @@ class KGEngine:
         def scrub(text: "str | None") -> "str | None":
             return self.kg_scrub(text)["scrubbed"] if text else text
 
-        def view(n) -> "dict | None":
+        from .groundplan import END_BODY_CHARS, NODE_BODY_CHARS, cut_body
+
+        def view(n, limit: int = END_BODY_CHARS) -> "dict | None":
             if n is None:
                 return None
+            # Scrubbed, then cut (0.38.12): cut first, half a key matches no pattern and goes out as it is.
+            body, more = cut_body(scrub(n.body), limit)
             return {"id": n.id, "label": scrub(n.label), "node_type": n.node_type,
                     "provenance": n.provenance.value, "epistemic_state": n.epistemic_state.value,
-                    "body": scrub((n.body or "")[:600])}
+                    "body": body, "body_more": more}
 
         if kind == "node":
             n = nodes.get(target_id) or nodes.get(slug(target_id or ""))
@@ -6405,7 +6412,7 @@ class KGEngine:
                          "epistemic_state": e.epistemic_state.value}
                         for m in nodes.values() for e in m.edges
                         if n.id in (slug(e.source), slug(e.target))][:20]
-            out = {"ok": True, "kind": "node", "node": view(n), "edges": incident,
+            out = {"ok": True, "kind": "node", "node": view(n, NODE_BODY_CHARS), "edges": incident,
                    "source_context": self._node_source_context(n, scrub),
                    "reexamine": self._reexamine_view("node", n, scrub)}
             if n.epistemic_state == EpistemicState.GROUNDED and self._promoted(n):
@@ -8865,16 +8872,17 @@ def _register(mcp, engine: KGEngine) -> None:
     def kg_ground_item(target_id: str, kind: str = "edge", terms: str = "", known_nodes: bool = False) -> dict:
         """Everything needed to judge ONE queued item, so a grounder never reads a file. Your contract (the
         grounder's prompt) says how to judge by each view; this lists them. For an edge: its fields and span,
-        `span_in_source` (does the span still verify now), its two endpoint nodes, and `context`, the excerpt of
-        the source section that holds the span. A passage that several sections repeat word for word (0.38.5) is
+        `span_in_source` (does the span still verify now), its two endpoint nodes (a long `body` is cut, and
+        `body_more` counts the characters left out), and `context`, the excerpt of the source section that
+        holds the span. A passage that several sections repeat word for word (0.38.5) is
         shown in the one that names the edge's nodes, and `context.also_in` gives the others, each with its
         excerpt. An edge with no span (a proposal) gets
         `shared_context` instead: up to 3 source sections where both its ends are discussed, with excerpts
         (`sections`, nearest pair first), and where each end is
         (`source_node_sections`, `target_node_sections`); a proposal a second reading wrote may carry `passage`,
-        with `in_source` and its section and excerpt. For a node (`kind="node"`): the node, its incident edges,
-        and `source_context`, the source sections that share the most of its `terms`, each with an excerpt; a
-        node's support_span is copied verbatim from one of them.
+        with `in_source` and its section and excerpt. For a node (`kind="node"`): the node with its whole body,
+        its incident edges, and `source_context`, the source sections that share the most of its `terms`, each
+        with an excerpt; a node's support_span is copied verbatim from one of them.
         Every excerpt carries `source`: the notes or a registered external source, with its `level` and whether
         it is `usable` under the project's policy; an unusable one cannot support. `span_source` and
         `support_source` say where an edge's span and its best support lie, and `support_context` gives usable
