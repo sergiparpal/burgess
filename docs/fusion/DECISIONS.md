@@ -7514,3 +7514,71 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - The full suite (3402 passed, 3 skipped), `check_donors_clean.py`, `validate_plugin.py` and `claude plugin validate
     --strict`. The benches removed every temp dir they created, and the Windows bench dir was removed at the end.
 - **Pinned in:** `tests/test_fix_dirlock_acquire_window.py` (9 tests).
+
+## A rejected proposal waits for a node judged not to stand, instead of coming back on every source change (2026-12-16)
+
+- **What it answers:** the second looks of the first test project. Asked which of the small fixes noted and not done I
+  would do first, I measured them on the project's audit log and recommended this one, and the user approved it
+  («Sí, prepáralo»).
+  - Since 0.22.4 the plan queues every rejected item a source changed under. From 2026-11-22 to 2026-12-11 that was 89
+    second looks, and none changed a verdict.
+  - 37 of them were on a proposal, an edge with no span of its own, with an end judged not to stand. Counting from
+    0.37.2, when the flags began to read new text only, it is 23 of 41. On 2026-12-11 it is 13 of 20, 10 of them the
+    star of one generated compression.
+  - A grounder can only reject such an edge again. `kg_ground` refuses to promote a proposal into a rejected, failed or
+    obsolete node (`hypothesis-into-non-live-node`, 0.17.1), and the grounder's contract says to reject it, because
+    what it reduces to does not stand.
+  - Three of the five grounders of the 2026-12-11 pass judged nothing but second looks, and took 309K of the pass's
+    480K new input tokens.
+  - On 2026-12-11 I had blamed the three-word bar of the flags. That was not it: a quarter of the claim's words as well,
+    which a wake asks for since 0.37.4, would have kept 20 of 35 flags, since these claims are short (7 to 16 words).
+- **Decision:**
+  - `kg_ground_plan` does not queue a flagged rejected proposal while an end of it is a node in a non-live state. It
+    counts it in `queue.reexaminable_end_not_live`, in the focus like any item. The rule is `model.stays_with_node`.
+  - The flag is not touched. It stays in the index until a verdict answers it, so the first plan after the node is live
+    queues the edge, with the sources that raised the flag. The plan reads the canon and never projects, so when a
+    grounder lifts the node the next progress probe lists its star.
+  - `kg_context`'s advisory and GRAPH_REPORT.md leave those edges out and say how many wait
+    (`projector.split_waiting_flags`, over the index). Through 0.38.10 a second look answered such a flag within a pass;
+    with none, both would list it for as long as the node stays out.
+  - The proposals are taken out before the policy is looked at, in the plan and in the advisory, so `reexaminable_held`
+    counts only what a usable source would bring back, as its hint says.
+- **Why «no span of its own», and not `provenance: hypothesized`:** the contract calls an edge with no span a proposal,
+  and it was 37 of 37, against 35. The other two were one edge, the field edge of 0.17.1 itself. It was promoted on an
+  outside citation, so it has been `inferred` since, and was rejected with its node. It came back twice, and both notes
+  open with the compression staying rejected. `kg_ground`'s refusal reads the provenance, so it would have accepted a
+  grounding there: the edge into a rejected node that 0.17.1 set out to prevent.
+- **Why not every edge with such an end, as `kg_rejudge` has it (`end-not-live`, 0.32.0):** an edge with a span states
+  its relation in the source, and 0.17.1 decided that one into a rejected node puts the node's verdict in question, not
+  the span's. Its own file changed, so that file may state it now. `kg_rejudge` answers a request by id, and tells the
+  user at once why it takes none; a pass would only show a count. No rejected edge with a span has such an end on the
+  field graph.
+- **Rejected alternatives:**
+  - (a) *Raise no flag on such an edge.* A flag is raised by the projection that sees the new text, once. Not raised
+    then, nothing would bring the edge back when its node is lifted.
+  - (b) *Let the node's verdict answer its star's flags.* It records a second look nobody gave, and the edge would not
+    come back either.
+  - (c) *Queue the star when its node is queued too, in the node's batch.* It saves a wave when the grounder lifts the
+    node. In the field no automatic second look lifted a node (0 of 20), so the star would be judged for nothing every
+    time.
+  - (d) *A share of the words, as a wake asks for.* Above: it keeps 20 of 35. It also picks by how many words match, not
+    by whether the verdict can change.
+- **Accepted trade-off:** when a grounder lifts a node, its flagged star is judged in the next wave, not in the same
+  batch.
+- **Not changed:**
+  - An unverified proposal into such a node is queued as before: it has no verdict yet, and its grounder gives it one.
+  - A star edge no source change has flagged stays rejected when its node is lifted.
+  - `kg_ground` still refuses by provenance, so a verdict given outside a pass may ground an `inferred` edge with no span
+    into such a node.
+- **Checked on field data:** a copy of the first test project as it stood after 2026-12-11, projected without that day's
+  two new notes and again with them.
+  - Both engines flag 21 items: the 20 that came back that day, and a claim that pass rejected.
+  - 0.38.10 queues the 21, with the canon's 2 unverified edges, in batches of 4, 12 and 7. This release queues 8 of them
+    in one batch of 10 and counts 13 waiting: the 13 edges into rejected nodes judged again that day.
+  - The advisory and the report list the same 8. The hubs, the ideas to attack and the rest of the plan are identical.
+  - With the compression grounded on the copy, the next plan queues the 10 edges of its star without a projection, and
+    3 go on waiting for theirs.
+  - A `kg_context` read of that graph (1,293 nodes) takes 24 ms with one engine and 25 with the other.
+- **Pinned in:** `tests/test_fix_reexamine_waits_for_node.py` (19 tests). On 0.38.10, 17 fail. The other two pin what
+  stays: `kg_ground` refuses the proposal the plan holds and takes the one it queues, and an edge with a span is queued
+  and grounded whatever its node.

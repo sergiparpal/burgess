@@ -684,7 +684,12 @@ the true total across both.
   and, for a flag with `files`, while every one of them is unusable (reason `raised-by-unusable-source`, 0.22.3),
   such as an unfiltered page, a retracted source, or a preprint under a policy requiring level 1. A flag from
   before 0.22.3 has no `files` and is held only when nothing is usable. Held flags stay stored and return as soon
-  as one of their sources counts. The read-only hook, which knows no policy, filters nothing.
+  as one of their sources counts. The read-only hook, which knows no policy, holds nothing back for it.
+  Since 0.38.11 a flag on a rejected proposal, an edge with no span of its own, with an end judged not to stand is
+  left out too, counted in `advisory.reexaminable_end_not_live` — `{total, hint}`: the only verdict it could get is
+  the one it has (`model.stays_with_node`; §1.21). It is left out before the policy is looked at, so
+  `reexaminable_held` counts only what a usable source would bring back. Its flag stays stored and returns once the
+  node is live. A `failed` one stays listed, as every failed item does.
   Since 0.22.4 a flag lasts until its item is judged again, whatever the verdict: a verdict recorded in the
   grounding audit log after the flag was raised answers it, and a later change that bears on the item flags it
   anew. A fresh flag for an item already flagged adds the files that raised it. A node or span-less edge is
@@ -1336,7 +1341,13 @@ was saved to a file, and was read with scripts that auto mode stopped on permiss
   reexamine: true}`, in the focus like any item. A flag a verdict has answered since is left out, so the progress
   probe drops an item once a grounder has judged it again, whatever the verdict; the plan reads the audit log
   for that, and still never projects. One held back, because every file that flagged it is unusable or nothing
-  is, is counted in `queue.reexaminable_held`. A `failed` item is not queued: an adversarial grounder refuted it
+  is, is counted in `queue.reexaminable_held`. One on a proposal (an edge with no span of its own) with an end that
+  is rejected, failed or obsolete is counted in `queue.reexaminable_end_not_live` instead (0.38.11): `kg_ground`
+  refuses to promote it (`hypothesis-into-non-live-node`, §1.4) and the grounder's contract rejects it, so it waits
+  for that node, and the first plan after the node is live queues it. Through 0.38.10 it came back on every source
+  change that bore on it, 37 of the 89 automatic second looks on the field graph up to 2026-12-11, none of which
+  changed a verdict. An edge with a span is judged on it, whatever its ends. A `failed` item is not queued: an
+  adversarial grounder refuted it
   with a counter-edge, whose span a new source does not remove. Through 0.22.3 the command's Stage 0c asked the
   orchestrator, which never calls `kg_ground`, to re-check these items itself.
 - **`pin_attacks` (0.25.0)**, counted in `queue.pin_attacks`: the live `[diverge]` pins (unverified or grounded) that
@@ -1415,7 +1426,8 @@ was saved to a file, and was read with scripts that auto mode stopped on permiss
 {"ok": true, "focus": null,
  "queue": {"edges": 168, "weak_edges": 7, "nodes": 0, "spans_gone": 0, "obsolete_returned": 0, "rejudge": 0,
            "reexamine": 0,
-           "reexaminable": 0, "reexaminable_held": 0, "confirm": 0, "pin_attacks": 0,
+           "reexaminable": 0, "reexaminable_held": 0, "reexaminable_end_not_live": 0,
+           "confirm": 0, "pin_attacks": 0,
            "extractor_nodes_not_queued": 399, "unsupported_waiting": 0, "leads_pending": 0},
  "batch_size": 12, "wave_size": 6, "wave_size_from": "default",
  "batches": [[{"id": "e_meta-radar__approximates__riesgo", "kind": "edge"}]],

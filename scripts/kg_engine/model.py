@@ -92,6 +92,18 @@ FAILURE_STATE_VALUES = frozenset(s.value for s in FAILURE_STATES)
 # a silent disagreement that generate._live_undirected's own docstring claimed was impossible. One home,
 # so the two can never drift again (review-r11).
 NON_LIVE_STATE_VALUES = FAILURE_STATE_VALUES | {EpistemicState.OBSOLETE.value}
+
+
+def stays_with_node(span: "str | None", source: str, target: str, non_live) -> bool:
+    """Whether an edge is a proposal, one with no span of its own, with an end judged not to stand (`non_live`: the
+    ids of the nodes in a NON_LIVE_STATE_VALUES state). Such an edge stays with that node (0.17.1): what it proposes
+    does not stand, `kg_ground` refuses to promote it (`hypothesis-into-non-live-node`), and the grounder's contract
+    rejects it. So a rejected one is not judged again while the node stays so (0.38.11): the only verdict it could get
+    is the one it has. An edge with a span is judged on that span, whatever its ends. One home for the rule, read by
+    the grounding plan over the canon and by the advisory and GRAPH_REPORT.md over the index, so the three agree."""
+    return not (span and span.strip()) and (source in non_live or target in non_live)
+
+
 UNDECLARED_TYPE = "undeclared-type"
 # The two boundary numbers server.py needs at import time — single-homed HERE (not boundary.py, their
 # original home) since review-r6: importing them from boundary made the read-only PreToolUse hook pay

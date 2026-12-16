@@ -26,7 +26,7 @@ from pathlib import Path
 from . import __version__
 from .atomicio import atomic_write_text as _atomic_write
 from .model import FAILURE_STATE_VALUES, NON_LIVE_STATE_VALUES
-from .projector import BRIDGE_LIMIT
+from .projector import BRIDGE_LIMIT, split_waiting_flags
 from .templates.graph_html import HTML_TEMPLATE
 
 _FAILURE = FAILURE_STATE_VALUES  # the single-homed negative-memory vocabulary (review-r5)
@@ -367,10 +367,12 @@ def _stale_lines(stale: list) -> list:
     return lines
 
 
-def _reexaminable_lines(items: list) -> list:
+def _reexaminable_lines(items: list, waiting: int = 0) -> list:
     """The ``## Re-examinable verdicts`` section (R3-mirror — source set changed since judged). Lists
     failed/rejected items (nodes AND edges, span-less included) worth a grounder re-look; READ-ONLY —
-    the verdict is never mutated here, re-grounding stays a `/kg-ground` decision."""
+    the verdict is never mutated here, re-grounding stays a `/kg-ground` decision. ``waiting`` (0.38.11) is how
+    many rejected proposals the list leaves out because a node judged not to stand keeps them from changing
+    (``projector.split_waiting_flags``), said in a line of its own."""
     lines: list = []
     lines.append("")
     lines.append("## Re-examinable verdicts (R3-mirror — source set changed since judged): "
@@ -382,6 +384,10 @@ def _reexaminable_lines(items: list) -> list:
         lines += _remainder_line(len(items))
     else:
         lines.append("_(none)_")
+    if waiting:
+        lines.append("")
+        lines.append(f"_{waiting} more rejected proposal(s) not listed: each joins a node judged not to stand, so a "
+                     "second look could change nothing, and each comes back once that node is live._")
     return lines
 
 
@@ -413,7 +419,7 @@ def _report_md(metrics: dict, nodes: list, edges: list, stale: list, gate_on: in
     lines += _community_lines(nodes, edges)
     lines += _falsification_lines(edges)
     lines += _stale_lines(stale)
-    lines += _reexaminable_lines(reexaminable or [])
+    lines += _reexaminable_lines(*split_waiting_flags(reexaminable or [], nodes, edges))
     lines += _source_file_lines(edges)
     return "\n".join(lines)
 

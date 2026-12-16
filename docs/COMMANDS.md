@@ -612,6 +612,8 @@ Two advisories may surface, both strictly read-only — neither ever changes a v
   grounders, with those passages; the next verdict settles
   each one, even when it keeps the rejection. Until then a
   re-check that kept a rejection left the claim on the list for every later pass.
+  Since 0.38.11 a rejected proposed edge waits while a node it joins is rejected, refuted or obsolete: it could
+  only be rejected again. The pass says how many wait, and they come back once that node stands.
 
 Materialized `/burgess:kg-diverge` pins are grounded **first** — a purely ordering preference, since you
 selected them by hand. A pin is a *node*, and routinely has no incident edge; it is still fully

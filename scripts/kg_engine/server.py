@@ -46,6 +46,7 @@ from .model import (
     edge_id,
     normalize_text,
     slug,
+    stays_with_node,
     utcnow,
 )
 from .projector import BEARING_WORDS, Projector
@@ -4386,7 +4387,9 @@ class KGEngine:
         Every pass also queues the REJECTED items a source changed under since they were judged (0.22.4,
         `_open_reexaminations`): the projector's re-examination flags, all of them, after everything new, each
         marked `"reexamine": true` and counted in `queue.reexaminable`, in the focus like any item. A flag no
-        usable file raised is held back, counted in `queue.reexaminable_held`, as `kg_context` holds it. A flag
+        usable file raised is held back, counted in `queue.reexaminable_held`, as `kg_context` holds it. So is one
+        on a proposal into a node judged not to stand (0.38.11, `model.stays_with_node`), counted in
+        `queue.reexaminable_end_not_live`: it can only be rejected again until that node is live. A flag
         a verdict has answered since is left out, read from the grounding audit log without projecting, so
         the progress probe drops an item once a grounder has judged it again, whatever the verdict. A failed
         item is not queued: its refutation stands on a counter-edge's span, which a new source does not
@@ -4605,12 +4608,17 @@ class KGEngine:
         # Stage 0c left them to the orchestrator, which never calls kg_ground, and a confirmed rejection kept
         # its flag. One held back (every file that flagged it unusable, or nothing usable at all) is counted,
         # not queued. A failed item is not queued: it was refuted by a counter-edge whose span still stands.
-        reexaminable = reexaminable_held = 0
+        # A proposal into a node judged not to stand waits for that node (0.38.11, `model.stays_with_node`), counted
+        # apart: through 0.38.10 it came back on every source change that bore on it, for a grounder to reject it
+        # again (37 of the first test project's 89 second looks, 13 of one pass's 20). Its flag stays open, so the
+        # probe after its node is lifted queues it.
+        reexaminable = reexaminable_held = reexaminable_end_not_live = 0
         flags = self._open_reexaminations()
         if flags:
             usable_now = set(self._usable_files())
             edge_of = {e.id: e for n in nodes for e in n.edges}
             node_of = {n.id: n for n in nodes}
+            non_live = {n.id for n in nodes if n.epistemic_state.value in NON_LIVE_STATE_VALUES}
             queued_ids = {i for _, i, _ in items}
             for flag in flags:
                 item_id, kind = flag.get("item_id"), flag.get("kind")
@@ -4625,6 +4633,9 @@ class KGEngine:
                     if focus and slug(item.source) not in in_focus and slug(item.target) not in in_focus:
                         continue
                 elif item_id not in in_focus:
+                    continue
+                if kind == "edge" and stays_with_node(item.span, slug(item.source), slug(item.target), non_live):
+                    reexaminable_end_not_live += 1
                     continue
                 files = [f for f in (flag.get("files") or []) if f]
                 if not (set(files) & usable_now if files else usable_now):
@@ -4759,6 +4770,8 @@ class KGEngine:
                       # rejected items a source changed under since they were judged, queued to be judged
                       # again (0.22.4), and those held back because no file that flagged them is usable
                       "reexaminable": reexaminable, "reexaminable_held": reexaminable_held,
+                      # rejected proposals a source changed under that wait for a node judged not to stand (0.38.11)
+                      "reexaminable_end_not_live": reexaminable_end_not_live,
                       # grounded verdicts held because their support came after the grounder's own search
                       # (0.24.6), queued last for a second grounder to confirm or decline
                       "confirm": len(confirm_rows),
@@ -8827,7 +8840,9 @@ def _register(mcp, engine: KGEngine) -> None:
         source text. With a focus it also queues the GROUNDED nodes a promotion grounded that the focus names
         (0.24.7), to have their grounding judged again; never without a focus. Every pass also queues, after everything new and marked `"reexamine": true`, the rejected
         items a source changed under since they were judged (`queue.reexaminable`, the flags kg_context lists,
-        all of them), leaving out those no usable source flagged (`queue.reexaminable_held`). A grounder's new
+        all of them), leaving out those no usable source flagged (`queue.reexaminable_held`) and the proposals, edges
+        with no span, that wait for a node judged not to stand (`queue.reexaminable_end_not_live`): each could only
+        be rejected again, and is queued once that node is live. A grounder's new
         verdict on such an item, whatever it is, answers its flag, so the item leaves the plan. Last come the
         items with a grounded verdict held for a second grounder (0.24.6: the support came after the grounder's
         own search), in batches of their own, each item marked `"confirm": true` and counted in
@@ -9285,7 +9300,9 @@ def _register(mcp, engine: KGEngine) -> None:
         `items_total`/`hypotheses_total` count every edge that qualified: more than the lane holds means the
         budget left the rest out (raise `budget`, up to 100000, or narrow the query). While no source is usable
         under the project's evidence policy, `advisory.reexaminable_verdicts` comes back empty and
-        `advisory.reexaminable_held` says how many items it holds back and why: none could change. A flag in
+        `advisory.reexaminable_held` says how many items it holds back and why: none could change. Nor could a
+        rejected proposal into a node judged not to stand: `advisory.reexaminable_end_not_live` counts those, left
+        out until their node is live. A flag in
         that list lasts until its item's next verdict, whatever it is; `kg_ground_plan` queues the rejected
         ones for grounders, so a reader of this list re-verdicts nothing itself."""
         return engine.kg_context(query, budget)
