@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -198,9 +199,13 @@ def test_l10_query_tokenizer_extracts_cyrillic_terms():
 # M6 / L5 — dirlock: info-less-window not stealable; unwritable FS fails cleanly
 # ===========================================================================
 
-def test_m6_fresh_infoless_lock_not_stealable(tmp_path: Path):
+def test_m6_fresh_infoless_lock_not_stealable(tmp_path: Path, monkeypatch):
     lock = tmp_path / "lock"
     lock.mkdir()  # a just-mkdir'd lock, before an older version's try_acquire writes its `info` record
+    # Judged a second after its mkdir, however long this machine takes to get here: a stall past the 5 s grace
+    # made it an orphan, and failed the test (2026-12-16, DECISIONS.md).
+    made = lock.stat().st_mtime
+    monkeypatch.setattr(dirlock, "time", SimpleNamespace(time=lambda: made + 1.0))
     assert dirlock.is_stealable(lock, 1800) is False  # grace protects the mid-acquire window
 
 
