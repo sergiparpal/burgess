@@ -35,7 +35,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .config import ConfigError, require_sklearn
+from .config import ConfigError, does_not_load, is_missing, require_sklearn
 
 ENV_VAR = "KG_DIVERGE_EMBEDDER"
 DEFAULT_PROVIDER = "static"
@@ -112,7 +112,7 @@ class HashingEmbedder(Embedder):
     name = "hash"
 
     def __init__(self, dim: int = HASH_DIM):
-        require_sklearn("hash embedder")  # actionable ConfigError instead of a raw ModuleNotFoundError
+        require_sklearn("hash embedder")  # actionable ConfigError instead of a raw import error
         from sklearn.feature_extraction.text import HashingVectorizer
 
         self.dim = dim
@@ -180,12 +180,20 @@ class StaticEmbedder(LazyModelEmbedder):
         try:
             from model2vec import StaticModel
         except ImportError as exc:
-            raise ConfigError(
-                "divergence embedder unavailable: the 'model2vec' package is "
-                "not installed in the engine venv. Re-run provisioning (the "
-                "SessionStart hook, or `python scripts/bootstrap.py`), or set "
-                "KG_DIVERGE_EMBEDDER=hash for the deterministic offline "
-                "embedder. Convergence (kg_*) tools are unaffected."
+            if is_missing(exc, "model2vec"):
+                raise ConfigError(
+                    "divergence embedder unavailable: the 'model2vec' package is "
+                    "not installed in the engine venv. Re-run provisioning (the "
+                    "SessionStart hook, or `python scripts/bootstrap.py`), or set "
+                    "KG_DIVERGE_EMBEDDER=hash for the deterministic offline "
+                    "embedder. Convergence (kg_*) tools are unaffected."
+                ) from exc
+            raise does_not_load(
+                "embedder", "model2vec", exc, retry="later",
+                meanwhile="Meanwhile KG_DIVERGE_EMBEDDER=hash (the deterministic "
+                          "offline embedder) works only where no vectors are stored "
+                          "yet, such as a new idea project or session: vectors of "
+                          "different sizes cannot be mixed. ",
             ) from exc
         try:
             model = StaticModel.from_pretrained(self.model_name)

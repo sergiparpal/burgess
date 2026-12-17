@@ -472,9 +472,12 @@ def _soft_probe(py: Path, snippet: str, parent_fail_msg: str, timeout_msg: str |
     import. The first import of numpy/scikit-learn/model2vec into a fresh venv on Windows took 28.5 s in
     one measured run and passed the 60 s timeout in two others, with every dep installed and fine; the
     generic message then announced them "unavailable" (0.4.3)."""
+    # The snippet quotes a loader's error, whose text is in the system's language, and the log's code page
+    # may not hold it. Escape what does not fit, or the whole line is lost (0.38.13).
+    encoding = os.environ.get("PYTHONIOENCODING", "").partition(":")[0]  # none: the child's own default
+    env = {**_engine_env(), "PYTHONIOENCODING": f"{encoding}:backslashreplace"}
     try:
-        subprocess.run([str(py), "-c", snippet], check=False, env=_engine_env(),
-                       timeout=PROBE_TIMEOUT_SECS)
+        subprocess.run([str(py), "-c", snippet], check=False, env=env, timeout=PROBE_TIMEOUT_SECS)
     except Exception as exc:  # noqa: BLE001 — an optional/blocked dep must never abort provisioning
         if timeout_msg is not None and isinstance(exc, subprocess.TimeoutExpired):
             print(timeout_msg.format(secs=PROBE_TIMEOUT_SECS), flush=True)
@@ -517,17 +520,33 @@ def probe_divergence(py: Path) -> None:
     scikit-learn is left out since 0.19.3: the default path no longer imports it (the open-axis
     k-means is numpy-only), only the offline ``hash`` embedder does, and importing it is what
     Windows Application Control was seen to block.
+
+    A package that is missing and one that is installed but does not load get different lines
+    (0.38.13), told apart as ``divergence.config.is_missing`` does: by the error's type and the name in it.
+    Only a missing one is worth provisioning again. On 2026-12-16 Smart App Control refused model2vec's
+    native library on the field machine, and this line said /burgess:kg-diverge would fail "until
+    provisioned".
     """
     _soft_probe(py, (
         "try:\n"
         "    import numpy, model2vec\n"
         "    print('[bootstrap] divergence deps OK (numpy/model2vec)')\n"
         "except Exception as e:\n"
-        "    print('[bootstrap] divergence deps unavailable (' + type(e).__name__ + ': '\n"
-        "          + str(e) + '); /burgess:kg-diverge will raise a clear error until provisioned;'\n"
-        "          + ' convergence (kg_*) tools are unaffected (I9)')\n"
-    ), "[bootstrap] divergence deps unavailable ({exc}); "
-       "/burgess:kg-diverge degraded until provisioned; kg_* tools unaffected (I9)",
+        "    why = type(e).__name__ + ': ' + str(e)\n"
+        "    if isinstance(e, ModuleNotFoundError) and e.name in ('numpy', 'model2vec'):\n"
+        "        print('[bootstrap] divergence deps unavailable (' + why\n"
+        "              + '); /burgess:kg-diverge will raise a clear error until provisioned;'\n"
+        "              + ' convergence (kg_*) tools are unaffected (I9)')\n"
+        "    else:\n"
+        "        print('[bootstrap] divergence deps: one is installed but does not load (' + why\n"
+        "              + '); on Windows the usual cause is Smart App Control, which refuses unsigned'\n"
+        "              + ' files on and off, so /burgess:kg-diverge may work later; provisioning again'\n"
+        "              + ' does not fix it; KG_DIVERGE_EMBEDDER=hash does without model2vec meanwhile,'\n"
+        "              + ' in a new idea project or session only;'\n"
+        "              + ' convergence (kg_*) tools are unaffected (I9)')\n"
+    ), "[bootstrap] divergence deps: the import probe could not run ({exc}), so this says nothing "
+       "about them; /burgess:kg-diverge reports it if they do not load. kg_* tools are unaffected "
+       "either way (I9)",
        "[bootstrap] divergence deps: no answer from the import probe within {secs:g}s. A first "
        "import on a cold machine can take that long, so this alone does not mean they are missing; "
        "/burgess:kg-diverge reports it if they are. kg_* tools are unaffected either way (I9)")

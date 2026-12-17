@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.38.13 — 2026-12-17
+
+A package that is installed but does not load is no longer reported as missing. `/burgess:kg-diverge` compares ideas
+with model2vec, whose Rust backend is a native file without a signature, a kind Smart App Control on Windows refuses on
+and off. On 2026-12-16 it was refusing this one on the Windows install, and a `kg_diverge_*` call that needs the
+embedder answered «the 'model2vec' package is not installed in the engine venv. Re-run provisioning». The package was
+there, and provisioning again does nothing when the venv is up to date. scikit-learn, which only the offline `hash`
+embedder needs, had the same message.
+
+What is left: the block itself. While it lasts, `/burgess:kg-diverge` cannot use model2vec. On that day it went away
+within 40 minutes of the last refusal.
+
+### Fixed
+
+- **The embedder's error tells the two cases apart.**
+  - For a package that does not load, it says so and quotes the original error. It says that on Windows the usual cause
+    is Smart App Control, so a later try may work, that provisioning again does not fix it, and that the `kg_*` tools
+    are unaffected.
+  - For model2vec it also says where `KG_DIVERGE_EMBEDDER=hash` serves meanwhile: in a new idea project or session,
+    where no vectors are stored yet. The vectors of the two embedders have different sizes and cannot be mixed.
+  - The type of the error decides, because Windows gives this refusal no code and words it in its own language. The
+    messages for a missing package stay as they were.
+- **scikit-learn, and the SciPy it stands on, follow the same rule.**
+  - A check that refused each of the 90 compiled files behind the `hash` embedder in turn found 30 reported as a
+    package that is not installed. The other 60 gave the loader's error alone, with nothing on what to do. Now all 90
+    get the new message.
+  - SciPy and scikit-learn answer some refusals with a text of their own that says to install again. The message quotes
+    the loader's error instead.
+  - It says to try later in a new Claude Code session, because two of those files leave SciPy half loaded in the
+    current one.
+- **`/burgess:kg-generate` and the provisioning log say it too.**
+  - The optional ordering of `kg_generate` uses the same embedder and quotes its error in `note`. The candidates still
+    come, in the usual order.
+  - The log's line on these packages said that `/burgess:kg-diverge` would fail «until provisioned». Now it says so only
+    of a package that is missing.
+  - A text of the system that the log's encoding cannot hold no longer takes the whole line with it: what does not fit
+    is escaped.
+- **`/burgess:kg-diverge` relays the error and waits for the user.** Its instructions took every such error for an
+  install still running.
+
+### Upgrading
+
+- The engine's venv is rebuilt once, in the first session after the update. Since 0.38.12 `pyproject.toml` has raised
+  the minimum versions of two dependencies: model2vec to 0.12.1, and anthropic, used only by the backend extra, to
+  2.20.0. That first session takes a little longer to connect. model2vec gives any text of up to 3,584 characters the
+  same vector as 0.11, bit for bit. Ideas are far shorter, so a saved idea project needs nothing.
+- On Windows with Smart App Control, the update can take `/burgess:kg-diverge` away for a while. The rebuild brings a new
+  native file for model2vec, and each file is refused or let through on its own: on 2026-12-16 the new one was still
+  refused when the old one loaded again, and so it was the next morning. The graph tools work without it.
+- A session opened before the update keeps the old engine, so open a new one.
+
 ## 0.38.12 — 2026-12-16
 
 A grounder now judges a node on its whole text. A pinned idea, a cliché or a generated compression is judged as its label
