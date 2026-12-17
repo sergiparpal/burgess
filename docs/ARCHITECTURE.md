@@ -750,7 +750,12 @@ resubmission is not a collision — dedup drops it as a no-op. Without both guar
 acquires another idea's text/coords/embedding, and dedup cannot see it: dedup compares text, not ids.
 
 **Locking** (all three are the same best-effort atomic-`mkdir` lock, which proceeds unlocked on
-timeout rather than deadlock — a divergence command must never hang):
+timeout rather than deadlock — a divergence command must never hang). The lock is a dir,
+`<target>.lock`. Since 0.38.15 its holder keeps an empty file in it, the token, under a name that is
+never used again. A steal and a release start by removing the token they know, so neither can remove a
+lock that another process has taken since. A lock whose dir has not changed for 60 s is abandoned, and
+the next process takes it over where it is. An attempt that fails for any reason, a steal included, is
+one more wait against the 10 s timeout:
 
 | Lock | Guards |
 |---|---|

@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.38.15 — 2026-12-17
+
+A lock that a dead process left behind can no longer stop the whole Burgess server. The idea engine, which serves
+`/burgess:kg-diverge`, holds a small lock directory while it reads or writes its saved state. When a process dies
+inside, the next one takes the lock over after a minute, and a call that cannot have the lock goes on without it after
+10 seconds. But a takeover that something stopped was tried again at once, without end. The server answers one call at a
+time, so no tool answered meanwhile, the graph's included. That lasted until the server's own watchdog ended it, after
+328 seconds when measured.
+
+Two things could stop a takeover: a directory that an earlier one had set aside and could not delete, and on Windows
+another program with the lock directory open. Nobody is known to have met either. The defect was found by reading the
+code.
+
+The same lock had two more defects, rarer still. Each could let two sessions into one idea project at the same time,
+where the one that saves last undoes what the other saved.
+
+### Fixed
+
+- **A wait for the idea engine's lock always ends.** A takeover that does not work is one more wait, so the call goes on
+  without the lock after 10 seconds, as it already did when another process was using it. The line in the server's log
+  now says what was in the way.
+- **On Windows, an abandoned lock is taken over even while another program has its directory open.** The directory stays
+  where it is, and only what is inside it changes hands.
+- **A takeover removes only the lock it found abandoned.** When two processes had found the same one, the second could
+  remove the lock that the first had just taken.
+- **A process that leaves removes only its own lock.** One that stays inside for more than a minute, because the laptop
+  was suspended, for example, loses its lock to the next one, as intended. On its way out it removed the next one's.
+
+### Upgrading
+
+- Nothing to do. A session opened before the update keeps the old engine, so open a new one. While both are open, each
+  still waits for the other's lock.
+- An update from 0.38.12 or earlier also brings what 0.38.13 says about the engine's venv, which is rebuilt once.
+
+### Tests
+
+- `tests/fusion/divergence/test_fix_state_lock.py` (22 tests). On 0.38.14, 18 fail, each at its own assertion, on Linux
+  and on Windows. The other four hold the new lock to what the old one already did: an older version's lock is waited
+  for, and the age of a lock that was taken over starts again. Their clock is their own, so the endless loop fails them
+  instead of hanging the suite.
+
 ## 0.38.14 — 2026-12-17
 
 A release of the provision lock no longer leaves its own directory behind when two names come out the same. The

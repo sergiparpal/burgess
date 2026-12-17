@@ -133,21 +133,60 @@ def _atomic_write(path: Path, text: str, *, durable: bool = True) -> None:
     atomic_write_text(path, text, durable=durable)
 
 
-def _steal_stale_lock(lock: Path) -> None:
-    """Atomically reclaim a presumed-abandoned lock dir.
+def _take_lock(lock: Path) -> str | None:
+    """One attempt at the lock: its token once it is ours, None while another process has it.
 
-    ``os.replace`` of a directory is atomic, so exactly one racer wins the rename
-    and removes it; the losers get an ``OSError`` and simply re-attempt the
-    ``mkdir``. This avoids the stat-then-``rmdir`` TOCTOU where two processes both
-    observe the lock as stale, both delete it, and both proceed — one possibly
-    deleting a *fresh* lock a third process just created.
+    Whoever has the lock keeps an empty file in its dir, the token, under a name that is never
+    used again. So a steal and a release remove the lock they are about and no other: if another
+    process has taken it since, their token is not there, the unlink fails, and they stop.
+    ``rmdir`` takes an empty dir only, never one that holds a token.
+
+    Through 0.38.14 the dir was empty, and both went by its path alone (2026-12-17,
+    DECISIONS.md). A steal moved aside whatever was there by then, also a lock taken since it
+    had judged the old one, and a holder that had stayed past ``_LOCK_STALE`` removed the lock
+    of whoever had stolen its own.
+
+    An ``OSError`` says what else was in the way: another process that took the abandoned lock
+    first, say, or on Windows a name that is still being deleted, which answers with an access
+    error. The caller waits, as it does for a lock that is held.
     """
-    sidelined = lock.with_name(f"{lock.name}.stale-{os.getpid()}")
     try:
-        os.replace(lock, sidelined)
-    except OSError:
-        return  # another racer won the steal (or it vanished); just retry mkdir
-    shutil.rmtree(sidelined, ignore_errors=True)
+        os.mkdir(lock)
+    except FileExistsError:
+        # The names first, the age second. The other way round, the names could be those of a lock
+        # taken after the old one was judged. Names that are out of date only stop the steal.
+        # Sorted, a file the system adds on its own (below) goes before the token it belongs to.
+        names = sorted(os.listdir(lock))
+        if time.time() - os.stat(lock).st_mtime <= _LOCK_STALE:
+            return None
+        # An abandoned lock is taken over where it is: on Windows its dir can neither move nor go
+        # while another program has it open. Its date starts again before the token is in, because
+        # not every file system renews it when something changes inside (FAT), and the next process
+        # would find this lock abandoned too. Where the date cannot be set, the steal goes on.
+        for name in names:
+            os.unlink(lock / name)
+        with contextlib.suppress(OSError):
+            os.utime(lock)
+    # Until the token is in, the dir is empty and nobody's yet. Two processes can take over an
+    # abandoned lock that has no token, and an rmdir that comes late (of a process that stopped
+    # right after it removed its own token) can take the dir away: the token then finds none, or
+    # lands in one that a third process has just made. So the last step is a look. A token that is
+    # not alone goes away again, and of two that meet, the second always sees the first.
+    #
+    # Names with a dot do not count: macOS adds ``._<name>`` files on a volume without extended
+    # attributes. And every attempt has a token of its own, or a steal that stopped after it judged
+    # an earlier one would remove it here.
+    token, alone = os.urandom(4).hex(), False
+    try:
+        (lock / token).touch(exist_ok=False)
+        alone = [n for n in os.listdir(lock) if not n.startswith(".")] == [token]
+    finally:
+        if not alone:
+            with contextlib.suppress(OSError):
+                os.unlink(lock / token)
+            with contextlib.suppress(OSError):
+                os.rmdir(lock)
+    return token if alone else None
 
 
 @contextlib.contextmanager
@@ -159,45 +198,36 @@ def _file_lock(target: Path, timeout: float = _LOCK_TIMEOUT):
     holder). If the lock can't be acquired within ``timeout`` we proceed anyway
     rather than deadlock — the protected section is then no worse than the
     historical unlocked behavior (and is logged at WARNING for diagnosis).
+
+    Every attempt that does not take the lock looks at the deadline and sleeps, whatever
+    stopped it. Through 0.38.14 a steal that could not land was tried again at once, for as
+    long as its obstacle was there. The MCP server runs its tools on the thread that answers
+    every call, so it answered none meanwhile, the graph's included (2026-12-17, DECISIONS.md).
     """
     lock = target.parent / (target.name + ".lock")
     lock.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + max(0.0, timeout)
-    acquired = False
+    token = None
     while True:
+        trouble: object = f"another process has it, or left it less than {_LOCK_STALE:.0f}s ago"
         try:
-            lock.mkdir()
-            acquired = True
+            token = _take_lock(lock)
+        except OSError as exc:
+            trouble = exc
+        if token is not None:
             break
-        except FileExistsError:
-            try:
-                age = time.time() - lock.stat().st_mtime
-            except OSError:
-                age = 0.0
-            if age > _LOCK_STALE:
-                _steal_stale_lock(lock)
-                continue
-            if time.monotonic() >= deadline:
-                _log.warning("lock not acquired within %.1fs; proceeding "
-                             "unlocked on %s", timeout, target)
-                break  # give up; proceed unlocked
-            time.sleep(_LOCK_POLL)
-        except OSError:
-            # A transient FS error rather than "already held": on Windows a name
-            # that another racer is mid-rmdir on can report a sharing/pending-delete
-            # error instead of FileExistsError. Back off briefly and retry rather
-            # than letting the read-modify-write crash.
-            if time.monotonic() >= deadline:
-                _log.warning("lock unavailable (transient FS errors); proceeding "
-                             "unlocked on %s", target)
-                break
-            time.sleep(_LOCK_POLL)
+        if time.monotonic() >= deadline:
+            _log.warning("lock not acquired within %.1fs (%s); proceeding unlocked on %s",
+                         timeout, trouble, target)
+            break  # give up; proceed unlocked
+        time.sleep(_LOCK_POLL)
     try:
         yield
     finally:
-        if acquired:
+        if token is not None:
             with contextlib.suppress(OSError):
-                lock.rmdir()
+                os.unlink(lock / token)  # gone if the lock was stolen: then the dir is not ours
+                os.rmdir(lock)
 
 
 class State:
