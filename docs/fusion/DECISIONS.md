@@ -7847,3 +7847,90 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - The 17 tests of this lock in `tests/test_bootstrap.py`, the one with real provisioner processes among them: 20 runs
     of each on Windows with both Pythons, without a failure.
 - **Pinned in:** `tests/test_fix_dirlock_aside_names.py` (3 tests).
+
+## A wait for the idea engine's lock ends, and nobody removes another's lock (2026-12-17)
+
+- **What it answers:** a defect found by reading while 0.38.14 was being prepared, and given a change of its own. The
+  lock is `divergence/state._file_lock`, a dir `<target>.lock` beside the state it guards, and it came with the port. No
+  field case is known.
+  - A waiter goes on without the lock after 10 s (`_LOCK_TIMEOUT`). But in front of an abandoned lock, older than 60 s
+    (`_LOCK_STALE`), the loop called `_steal_stale_lock` and started again, with no look at the deadline and no sleep.
+    While the steal could not move the dir aside, the loop did not end.
+  - Two things stop that move. One is a dir with the name it moves to: every steal of a process gave the same one,
+    `<lock>.stale-<pid>`, and one that moved its dir and could not delete it left it there. The other, on Windows, is
+    another program that has the lock dir open.
+  - The MCP server runs its tools on the thread that answers every call, so none of them answered, the graph's included.
+    After 300 s the server's watchdog ends the process. The CLI has no watchdog.
+- **Two races of the same lock,** which the task asked to look at as well:
+  - (a) A steal moved aside whatever was at the path by then. Of two processes that had judged one abandoned lock, the
+    second could take the lock that the first had just made, and both were inside.
+  - (b) A release removed the dir at the path, whoever's it was. A holder that had stayed past 60 s, with the laptop
+    suspended, say, removed the lock of the process that had stolen its own, and let a third one in beside it.
+- **Reproduced** on 0.38.13, whose `state.py` is 0.38.14's too:
+  - In the real server, over an abandoned lock and a leftover with the steal's name, `kg_diverge_metrics` did not answer
+    in 20 s, nor `kg_status` after it in 10 s. Left alone, the watchdog ended the server after 328 s.
+  - On Windows, with a program whose current directory was the abandoned dir, a wait with a timeout of 1 s was still
+    going after 8 s.
+  - Each race by a replay of its steps, and both under load (see Checked).
+- **Decision:** the holder marks its lock, and every step that removes a lock starts with the mark it knows.
+  - The mark, the token, is an empty file in the dir, under a random name that is never used again. A release removes
+    its token and then the dir. If the token is not there, the lock was stolen, and the dir is left alone.
+  - An abandoned lock is taken over where it is. The steal reads the names in the dir and then the dir's age, removes
+    those names, renews the dir's date and puts its own token. If a name is gone by then, another process was first, and
+    the steal stops. On Windows this also works while another program has the dir open, which can then neither move nor
+    go. The date is renewed because not every file system does it when something changes inside a dir (FAT). Where it
+    cannot be set, the steal goes on.
+  - Once its token is in, a process looks at the dir again. If another token is there, it removes its own and waits. The
+    dir is empty for a moment before its token is in, and then a second steal can enter, or a late `rmdir` take it.
+  - Every attempt that fails is one more wait: it looks at the deadline and sleeps `_LOCK_POLL`. The log says what was
+    in the way.
+  - The task asked for the dirs set aside to have names that never repeat, as 0.38.14 gives the provision lock's.
+    Nothing is set aside any more, so there is nothing to name.
+- **Three details carry the weight.** Undoing any of them lets two processes in (see Checked):
+  - The names are read before the age. The other way round they can be those of a lock taken in between, and the steal
+    would remove a live one.
+  - Each attempt has a token of its own. With one token for a whole wait, a steal that judged it and then stopped could
+    remove it from a later attempt. My first version had this one.
+  - The look at the end.
+- **Rejected alternatives:**
+  - (a) *Only the deadline and the names.* It ends the loop and leaves both races. On Windows, an abandoned lock that
+    another program has open would cost every call its 10 s.
+  - (b) *Move the dir aside, look whether it is the one that was judged, and put it back if not,* as the engine's other
+    two locks do. Meanwhile the path is free, and a third process gets in. Under load, a simple version of it let two in
+    at once in 21 rounds of 600, against 94 for (a), and left the lock behind in 12. Closing what that leaves open took
+    those two locks three releases (0.38.8 to 0.38.10).
+  - (c) *Make the dir with its token beside the path and move it there,* as `dirlock` does since 0.38.10. On POSIX the
+    move replaces an empty dir, and that is what the live lock of an earlier version is. A process that dies while it
+    waits leaves a dir behind.
+  - (d) *Remove the abandoned dir and make a new one.* It is as safe, but on Windows the dir does not go while another
+    program has it open. By then the steal has removed the dead token, so what stays is an empty dir that looks new, and
+    everybody waits another 60 s for it.
+  - (e) *OS file locks.* Rejected for the canon lease (0.14.3), and the reasons hold here.
+  - (f) *Use `dirlock`.* I3 lets `divergence/` import only `atomicio` and `envconfig`.
+- **What stays as it was:**
+  - The lock is best-effort. After 10 s a call goes on without it, and a holder that stays past 60 s can lose it. There
+    is no heartbeat.
+  - A session that still runs an earlier version. Its lock is an empty dir, which is respected for 60 s as before, and
+    its release cannot remove a dir that holds a token. Its steal still takes whatever is at the path.
+  - An empty dir can stay at the path with nobody inside: when another program on Windows has it open as its holder
+    leaves, or when a steal stops for more than 60 s between two of its steps. Every call waits its 10 s then, until the
+    dir is 60 s old. The release through 0.38.14 could leave one too.
+- **Checked:**
+  - Every order of the steps, by a search over a model of the lock in which it can go stale at any moment: 3 processes
+    with 2 attempts each, one of which can die at any point (72,006 states), 3 with 3 attempts (216,495), 4 with one
+    (97,097), and 3 on a file system that does not renew a dir's date when something changes inside (65,983). Never two
+    inside, nor a live lock removed, other than one that had gone stale under its holder. The same search finds race (a)
+    in the old lock, and two inside with any of the three details undone.
+  - Five processes over one lock. With a fifth of the lock's file-system calls held back up to 5 ms, the old lock let
+    two in at once in 96 rounds of 600 on Linux and 2 of 150 on Windows. With a holder that outstays the stale age, in
+    57 of 60 and 23 of 25. With neither, over an abandoned lock, in 6 of 2,400 on Linux. The new one in none of 3,360
+    rounds on Linux and 1,240 on Windows, and it left no lock behind.
+  - The new tests catch each of 19 variants of the lock with one detail undone.
+  - In the real server, the two calls of «Reproduced» answer in 0.01 s each. With an obstacle that stays, a dir inside
+    the lock dir, the first answers after its 10 s and the second at once.
+  - On Windows, with the program still in the abandoned dir, the wait gets in at once. Taking and leaving the lock takes
+    2.2 ms there, 1.2 ms more than before.
+- **Pinned in:** `tests/fusion/divergence/test_fix_state_lock.py` (22 tests). On 0.38.14, 18 fail on Linux and on
+  Windows with Python 3.12 and 3.14. The other four hold the new lock to what the old one already did: an earlier
+  version's lock is waited for, the age of a lock that was taken over starts again, and a date that cannot be set does
+  not stop a steal.
