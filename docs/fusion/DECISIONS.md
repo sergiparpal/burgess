@@ -7635,3 +7635,88 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   (`NODE_TERMS_MAX`), and by the words they share. One of the four rejections above is a compression grounded in the field
   on a short table row, which shares two words with it and is not among the sections shown, with 24 words or with all.
 - **Pinned in:** `tests/test_fix_judged_node_whole_text.py` (17 tests; all fail on 0.38.11).
+
+## The provision lock's tests go by its steps, not by seconds (2026-12-16)
+
+- **What it answers:** on 2026-12-16 a full run of the suite, on a machine at a load of 30 to 40, failed
+  `test_fix_dirlock_acquire_window.py::test_a_new_lock_dir_moved_aside_before_its_info_never_comes_back_ownerless` on
+  `assert results["b"] is False`. Alone it passed, and so did the next full run. The test replays a race with threads
+  put in order by waits of 5 s at most, and a wait that ran out let its thread go on with the steps out of order.
+- **What measuring found:** that cause and five more. Three of the six need no stall.
+  - *The waits.* A thread 6 s late fails the replays as reported. One 20 s late also meets the 15 s `_run` gave each
+    thread, which fails the two replays of `test_fix_dirlock_steal_race.py` too.
+  - *A release too soon* (no stall). In the first replay A released its lock once B's move had landed, not once B was
+    done. A release that takes the dir from B's sideline before B looks at it leaves B nothing live to put back, and B
+    goes in, as it should. It is the assertion that failed on 2026-12-16; which cause that run had, its log cannot say.
+  - *A look at the path in two reads* (no stall). B waited for A's new dir with `lock.is_dir()` and then
+    `parse_info(lock)`. A moving the dead dir aside between the two read as a new dir at the path: B moved an empty path
+    and lost the round. C then waited out its 5 s and found A's lock held («this test replays nothing»), and the first
+    replay passed after 5 s without having replayed anything.
+  - *The lock's own budget.* dirlock looks again, and tries a move again, within 2 s (`_REPLACE_TIMEOUT`) of the
+    machine's clock. A stall inside it ends a release after its first look, and counts as a wait of dirlock's where a
+    test times one. It fails eight tests that have no threads, three of them in `tests/test_bootstrap.py`.
+  - *The age of a new dir.* dirlock spares a dir without `info` for 5 s (`_INFO_GRACE_SECS`), as an acquire in flight.
+    `test_review_r9.py::test_m6_fresh_infoless_lock_not_stealable` made one and had it judged by the machine's clock, so
+    a stall in between made it an orphan.
+  - *One name for two sidelines* (no stall). dirlock names them by pid and `time.time_ns()`, which moves in steps of up
+    to 15.6 ms on Windows before Python 3.13, and CI's Windows leg runs 3.12. The threads that play processes shared one
+    pid, and so could share a name, which two processes cannot. One release can also take one name twice, and that is a
+    defect of dirlock itself («Not done»).
+  - How often the tests failed as they were:
+    - Linux, no delay: 7 of 1000 runs of the first replay and 2 of 1000 of the second. On two CPUs shared with eight
+      busy loops, 29 of 300 of the first.
+    - Windows, each of the 17 tests of the two dirlock files 200 times: 100 of 3400 on Python 3.12 and 44 of 3400 on
+      3.14.
+    - One thread stalled for 6 s at each line it passes, in `dirlock.py` or in the tests: 583 of 2814 stalls in those 17
+      tests, and 117 of 254 in the four of the other two files.
+- **Decision:** a test waits for a step, and times dirlock by dirlock's own sleeps.
+  - `_hold_until(*steps)` holds a thread until one of the steps is taken. A wait names the end of the attempt that would
+    take its step as well, so a step an implementation never takes holds nobody. Once another thread has raised, or past
+    `HANG_SECS` (120 s), it fails the test instead of going on.
+  - `_run` plays the functions in threads of their names and fails with the first thing any of them raised.
+  - A's dir reaching the path is a step of A's own, marked by its `os.rename` into place, or by its `mkdir` at the path
+    through 0.38.9. Nothing is read off the lock dir any more.
+  - B's put-back waits for A and C whichever call makes it: `os.rename`, or `os.replace` through 0.38.8.
+  - In the first replay A releases once B's attempt is over, so `results["b"] is False` says that B never gets in while
+    A holds the lock. The test also asserts that B's move landed.
+  - C reads whose dir is at the path itself, while it holds the lock and once A's and B's attempts are over.
+  - `clock` gives dirlock a `time` whose monotonic clock moves by dirlock's own sleeps, and by 1 ms a reading. The
+    budget still runs out when dirlock waits too long, and no longer when the machine stalls. Its `time_ns()` never
+    gives one value twice. `tests/test_bootstrap.py` takes the fixture from `tests/test_fix_dirlock_steal_race.py`.
+  - The test of the new dir says how old the dir is when dirlock judges it, one second, whatever the machine takes.
+  - `as_process` gives each thread its pid in the names of the dirs too, not only in their info.
+- **Checked:**
+  - No failure, with the tests as they are now, in:
+    - 1000 runs of each of the five replays, on Linux and on Windows with Python 3.12 and 3.14;
+    - 200 runs of each of the 21 tests on Windows with both, and on Linux with `time_ns()` in steps of 1 ms, in steps of
+      15.6 ms and standing still;
+    - each thread of each replay 6 s and 20 s late, two runs of each;
+    - one thread stalled for 6 s at each line it passes, on Linux (3392 stalls) and on Windows with both (3391 each),
+      and the whole process, on Linux (3395).
+  - The other tests of this lock in `tests/test_bootstrap.py` and `tests/test_review_r9.py` stay as they were, and no
+    stall of 6 s failed any of them: 1390 stalls in 15 tests on Linux, and 895 in the one with real provisioner
+    processes (`test_concurrent_provisioners_run_one_build_and_none_starve`), one of them stalled, on Linux and Windows.
+  - On 0.38.9 (`git archive`, its `scripts/` on PYTHONPATH) the three replays of the acquire still fail at their own
+    assertions, with no delay and with each thread 6 s and 20 s late. They fail at each of 1009 stalls too, one of them
+    for having replayed nothing. On 0.38.8 so do the two of the steal, at each of 556 stalls.
+  - On 11 versions of dirlock, 20 runs of each of the 17 tests: 0.38.8, 0.38.9, today's, and eight with part of their
+    fixes or with a lighter one (the entries of 2026-12-11). Each test now fails all 20 or none, and every version it
+    caught before it still catches. Before, on 0.38.8 the first replay failed 8 of 20, and the other two of that file
+    failed 27 of 40 for having replayed nothing. On Windows, with both Pythons, 0.38.8 and 0.38.9 fail the same tests
+    as on Linux, all 20.
+  - The four tests of the other two files still catch what they were written for, and fail there as they did before: on
+    the code before each of their two fixes, and on today's with one of the behaviours they guard broken (seven ways).
+    On Windows with Python 3.12 the one of the new dir caught a grace of zero in 37 of 200 runs, and now does in all.
+- **Rejected alternative:** *longer waits alone.* They would answer the late threads, and none of the causes that need
+  no stall.
+- **Not done:**
+  - *The name a release takes twice.* A release that moved a successor's dir aside and could not put it back, and then
+    finds its own dir within the same step of the clock, gives both moves one name. The second fails, and its own dir
+    stays where a steal has it, which may put it back at the path after the release. It takes a steal, a successor and a
+    put-back that fails inside one release, and the pid probe reclaims the dir once the process exits. A counter in the
+    names would answer it. That changes dirlock, so it is left for a release of its own: `_Clock.time_ns` keeps it out
+    of these tests until then, and goes with it.
+  - Tests only: no version bump, no release.
+- **Pinned in:** the replays of `tests/test_fix_dirlock_acquire_window.py` (3) and
+  `tests/test_fix_dirlock_steal_race.py` (2); the eight tests without threads that take `clock`, five in those two files
+  and three in `tests/test_bootstrap.py`; and `tests/test_review_r9.py::test_m6_fresh_infoless_lock_not_stealable`.

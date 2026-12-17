@@ -29,66 +29,74 @@ import time
 from pathlib import Path
 
 from kg_engine import dirlock
-from test_fix_dirlock_steal_race import LOCK, STALE_SECS, _aside, _run, _stale_lock, as_process
-
-
-def _wait_until(predicate, timeout: float = 5.0) -> None:
-    deadline = time.monotonic() + timeout
-    while not predicate() and time.monotonic() < deadline:
-        time.sleep(0.001)
+from test_fix_dirlock_steal_race import LOCK, STALE_SECS, _aside, _hold_until, _run, _stale_lock, as_process, clock
 
 
 def _choreography(lock: Path, monkeypatch, *, a_writes_after_c: bool = False) -> dict:
     """The steps above, held in order with threads named a, b and c. Every hold is on a step one implementation
-    takes; one that a fix never reaches just never holds.
+    takes; one that a fix never reaches just never holds. It ends when another thread marks the step it waits for,
+    never on a look at the lock dir: B used to look for A's new dir in two reads of the path, and the dead dir in the
+    first with an empty path in the second passed for it (2026-12-16, DECISIONS.md).
 
-    - B is held at its move of the path until a dir other than the dead holder's sits there (A's new dir).
-    - A is held at its `info` record while its new dir sits at the path without `info`, until B's move has landed.
+    - B is held at its move of the path until A's new dir has reached it.
+    - A is held at its `info` record once its new dir has gone to the path without `info`, until B's move has landed.
     - A's `rmtree` of the path, if its write fails, is held until C has made its attempt.
     - C makes its attempt once B's move has landed and A's attempt is past its `info` write; with
       `a_writes_after_c`, A's write waits for C's attempt instead.
     - B's put-back is held until A's attempt and C's have returned.
     """
-    ev = {name: threading.Event() for name in ("b_at_move", "b_moved", "a_at_rmtree", "a_done", "c_tried")}
-    real_replace, real_rename, real_rmtree = os.replace, os.rename, shutil.rmtree
+    ev = {name: threading.Event() for name in ("b_at_move", "a_at_path", "b_moved", "a_at_rmtree", "a_done", "b_done",
+                                               "c_tried")}
+    real_replace, real_rename, real_mkdir, real_rmtree = os.replace, os.rename, Path.mkdir, shutil.rmtree
     record = dirlock._info_record                                    # as_process's
 
     def me() -> str:
         return threading.current_thread().name
 
-    def new_dir_at_path() -> bool:
-        return lock.is_dir() and dirlock.parse_info(lock).get("token") != "dead"
+    def hold_put_back(dst) -> None:
+        if me() == "b" and Path(dst) == lock:                        # B puts back the dir it moved
+            _hold_until(ev["a_done"])
+            _hold_until(ev["c_tried"])
 
     def replace(src, dst, *a, **k):
         if me() == "b" and Path(src) == lock and not ev["b_at_move"].is_set():
             ev["b_at_move"].set()                                    # B has judged the dead holder's dir stale
-            _wait_until(new_dir_at_path)
+            _hold_until(ev["a_at_path"], ev["a_done"])
             out = real_replace(src, dst, *a, **k)
             ev["b_moved"].set()
             return out
+        hold_put_back(dst)                                           # through 0.38.8
         return real_replace(src, dst, *a, **k)
 
     def rename(src, dst, *a, **k):
-        if me() == "b" and Path(dst) == lock:                        # B puts back the dir it moved
-            ev["a_done"].wait(5)
-            ev["c_tried"].wait(5)
-        return real_rename(src, dst, *a, **k)
+        hold_put_back(dst)                                           # since 0.38.9
+        out = real_rename(src, dst, *a, **k)
+        if me() == "a" and Path(dst) == lock:
+            ev["a_at_path"].set()                                    # A's new dir, its info inside (since 0.38.10)
+        return out
+
+    def mkdir(self, *a, **k):
+        out = real_mkdir(self, *a, **k)
+        if me() == "a" and self == lock:
+            ev["a_at_path"].set()                                    # A's new dir, its info to come (through 0.38.9)
+        return out
 
     def info_record(token: str) -> str:
-        if me() == "a" and lock.is_dir() and not dirlock.parse_info(lock):
-            ev["b_moved"].wait(5)                                    # A's new dir is at the path without its info
+        if me() == "a" and ev["a_at_path"].is_set():                 # A's new dir is at the path without its info
+            _hold_until(ev["b_moved"], ev["b_done"])
             if a_writes_after_c:
-                ev["c_tried"].wait(5)
+                _hold_until(ev["c_tried"])
         return record(token)
 
     def rmtree(path, *a, **k):
         if me() == "a" and Path(path) == lock:                       # A's write failed: it removes the path
             ev["a_at_rmtree"].set()
-            ev["c_tried"].wait(5)
+            _hold_until(ev["c_tried"])
         return real_rmtree(path, *a, **k)
 
     monkeypatch.setattr(dirlock.os, "replace", replace)
     monkeypatch.setattr(dirlock.os, "rename", rename)
+    monkeypatch.setattr(Path, "mkdir", mkdir)
     monkeypatch.setattr(dirlock, "_info_record", info_record)
     monkeypatch.setattr(dirlock.shutil, "rmtree", rmtree)
     return ev
@@ -103,21 +111,27 @@ def test_a_new_lock_dir_moved_aside_before_its_info_never_comes_back_ownerless(t
 
     def a() -> None:
         as_process(1001, "a-host")
-        ev["b_at_move"].wait(5)
+        _hold_until(ev["b_at_move"], ev["b_done"])
         try:
             results["a"] = dirlock.try_acquire(lock, STALE_SECS)
         finally:
             ev["a_done"].set()
         if results["a"]:
-            ev["b_moved"].wait(5)                                    # B has moved our dir, and puts it back
+            # B has moved our dir and puts it back. Released before B looks at the dir it moved, ours would be gone by
+            # then, and B would go in: as it should, but after nothing this test is about.
+            _hold_until(ev["b_done"])
             dirlock.release(lock)
 
     def b() -> None:
         as_process(1002, "b-host")
-        results["b"] = dirlock.try_acquire(lock, STALE_SECS)
+        try:
+            results["b"] = dirlock.try_acquire(lock, STALE_SECS)
+        finally:
+            ev["b_done"].set()
 
-    _run(threading.Thread(target=a, name="a"), threading.Thread(target=b, name="b"))
+    _run(a=a, b=b)
     monkeypatch.undo()
+    assert ev["b_moved"].is_set(), "B's move never landed on A's new dir: this test replays nothing"
     assert results["b"] is False
     assert not (lock.is_dir() and not dirlock.parse_info(lock)), "a lock dir nobody holds, without info, is at the path"
     as_process(1003, "c-host")
@@ -135,48 +149,44 @@ def _third_provisioner(tmp_path, monkeypatch, as_process, *, a_writes_after_c: b
 
     def a() -> None:
         as_process(1001, "a-host")
-        ev["b_at_move"].wait(5)
+        _hold_until(ev["b_at_move"], ev["b_done"])
         try:
             results["a"] = dirlock.try_acquire(lock, STALE_SECS)
         finally:
             ev["a_done"].set()
-        checked.wait(5)
+        _hold_until(checked)
         if results["a"]:
             dirlock.release(lock)
 
     def b() -> None:
         as_process(1002, "b-host")
-        results["b"] = dirlock.try_acquire(lock, STALE_SECS)
+        try:
+            results["b"] = dirlock.try_acquire(lock, STALE_SECS)
+        finally:
+            ev["b_done"].set()
 
     def c() -> None:
         as_process(1003, "c-host")
-        ev["b_moved"].wait(5)
+        _hold_until(ev["b_moved"], ev["b_done"])
         if not a_writes_after_c:
-            _wait_until(lambda: ev["a_at_rmtree"].is_set() or ev["a_done"].is_set())
+            _hold_until(ev["a_at_rmtree"], ev["a_done"])
         try:
             results["c"] = dirlock.try_acquire(lock, STALE_SECS)
         finally:
             ev["c_tried"].set()
-        checked.wait(5)
+        _hold_until(ev["a_done"])                                    # A has made its attempt
+        _hold_until(ev["b_done"])                                    # and B has put its dir back, or failed to
+        results["at_path"] = dirlock.parse_info(lock).get("host")
+        checked.set()
         if results["c"]:
             dirlock.release(lock)
 
-    threads = [threading.Thread(target=f, name=f.__name__) for f in (a, b, c)]
-    for t in threads:
-        t.start()
-    threads[1].join(15)                                              # B has put its dir back, or failed to
-    ev["a_done"].wait(5)
-    ev["c_tried"].wait(5)                                            # and A and C have made their attempts
-    at_path = dirlock.parse_info(lock).get("host") if results.get("c") else None
-    checked.set()
-    for t in threads:
-        t.join(15)
-    assert not any(t.is_alive() for t in threads)
+    _run(a=a, b=b, c=c)
     monkeypatch.undo()
     assert results["b"] is False
     assert results["c"] is True, "the third provisioner never got in: this test replays nothing"
     left = [p.name for p in ([lock] if lock.exists() else []) + _aside(lock)]
-    return at_path, left
+    return results["at_path"], left
 
 
 def test_a_failed_acquire_never_removes_a_third_provisioners_lock_dir(tmp_path, monkeypatch, as_process):
@@ -298,7 +308,7 @@ def test_an_acquire_whose_info_cannot_be_written_touches_nothing_at_the_path(tmp
     assert not lock.exists() and not _staged(lock)
 
 
-def test_an_acquire_retries_a_sharing_violation_on_its_own_dir(tmp_path, monkeypatch):
+def test_an_acquire_retries_a_sharing_violation_on_its_own_dir(tmp_path, monkeypatch, clock):
     # Windows: a scanner may hold the info just written, and the rename of our own dir meets a sharing violation.
     # Retrying it can only move our dir, so it is retried, as the release's moves are.
     lock = tmp_path / LOCK

@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from kg_engine import dirlock  # the lock's home since review-r5 (bootstrap wraps it)
+from test_fix_dirlock_steal_race import clock  # a fixture: dirlock's time, moved by its own sleeps
 
 _BOOT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "bootstrap.py"
 
@@ -1057,6 +1058,9 @@ def test_default_wait_outlasts_stale_lock(tmp_path, monkeypatch):
 # PermissionError (ERROR_SHARING_VIOLATION). These pins inject exactly that error, so the
 # regression fails on EVERY platform rather than occasionally on the Windows CI leg — the
 # flake that found it passed on a rerun of the identical commit.
+#
+# A pin that counts on the retry budget (2 s) takes `clock`, which dirlock's own sleeps move: on the
+# machine's clock a stall used the budget up, and failed the pin (2026-12-16, DECISIONS.md).
 # --------------------------------------------------------------------------- #
 class _FlakyReplace:
     """os.replace that raises the Windows sharing violation for its first ``n`` calls."""
@@ -1084,7 +1088,7 @@ def flaky_replace(monkeypatch):
     return install
 
 
-def test_release_survives_a_transient_sharing_violation(tmp_path, flaky_replace):
+def test_release_survives_a_transient_sharing_violation(tmp_path, flaky_replace, clock):
     """THE flake. A peer holding `lock/info` open made release()'s rename fail; the OSError was
     read as "already reclaimed", the token dropped, and the lock dir outlived its owner."""
     lock = tmp_path / "provision.lock"
@@ -1099,7 +1103,7 @@ def test_release_survives_a_transient_sharing_violation(tmp_path, flaky_replace)
     assert str(lock) not in dirlock._OWNED_TOKENS
 
 
-def test_release_still_degrades_when_the_violation_never_clears(tmp_path, flaky_replace):
+def test_release_still_degrades_when_the_violation_never_clears(tmp_path, flaky_replace, clock):
     """The budget is bounded, so a PERSISTENT violation must still return quietly rather than
     raise out of a release running in bootstrap's `finally`. The lock leaks, exactly as before —
     reclaimable by the next acquirer's pid probe. The retry narrows the window, it does not
@@ -1108,16 +1112,16 @@ def test_release_still_degrades_when_the_violation_never_clears(tmp_path, flaky_
     assert dirlock.try_acquire(lock, stale_secs=1800)
     flaky = flaky_replace(10**6)
 
-    start = time.monotonic()
+    start = clock.monotonic()
     dirlock.release(lock)  # must not raise
-    elapsed = time.monotonic() - start
+    elapsed = clock.monotonic() - start
 
     assert lock.exists(), "a permanent violation cannot be renamed away — the leak is the fallback"
     assert elapsed < dirlock._REPLACE_TIMEOUT * 3, f"release stalled {elapsed:.1f}s at exit"
     assert flaky.calls > 1, "the deadline must buy more than one attempt"
 
 
-def test_a_lost_race_is_not_slowed_by_the_retry_budget(tmp_path, monkeypatch):
+def test_a_lost_race_is_not_slowed_by_the_retry_budget(tmp_path, monkeypatch, clock):
     """Only PermissionError is retried. A genuinely lost race surfaces as FileNotFoundError —
     another racer already moved the dir — and must back off NOW rather than sleep out a budget
     waiting for a directory that is gone."""
@@ -1130,9 +1134,9 @@ def test_a_lost_race_is_not_slowed_by_the_retry_budget(tmp_path, monkeypatch):
         raise FileNotFoundError(2, "No such file or directory")
 
     monkeypatch.setattr(dirlock.os, "replace", vanished)
-    start = time.monotonic()
+    start = clock.monotonic()
     assert dirlock._steal(lock, stale_secs=0.0) is False
-    elapsed = time.monotonic() - start
+    elapsed = clock.monotonic() - start
 
     assert calls["n"] == 1, "FileNotFoundError must not be retried"
     assert elapsed < dirlock._REPLACE_TIMEOUT / 2, f"a lost race waited {elapsed:.2f}s"
