@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.38.14 — 2026-12-17
+
+A release of the provision lock no longer leaves its own directory behind when two names come out the same. The
+provision lock is the directory `bootstrap.py` holds while it builds the engine's venv. One release can have to set two
+directories aside: another provisioner's, moved by mistake and not put back, and then its own. Each name was made of the
+process id and the time, and on Windows before Python 3.13 the time moves in steps of up to 15.6 ms, so the two could be
+one. The second move then failed, and the release returned with its directory still at the lock path, or where a steal
+could bring it back from.
+
+The effect was small. It took a steal, another provisioner and a failed put-back inside one release. The directory then
+stayed until the next provisioner with a build to do found that the released one's process had exited, which for
+`bootstrap.py` is right after its release, or for 30 minutes if that process id still looked alive. Nobody is known to
+have met it: the lock's own tests did on 2026-12-16, on Windows with Python 3.12.
+
+### Fixed
+
+- **Every directory a provisioner sets aside has a name of its own (`dirlock._aside_path`).**
+  - Each name now ends in a number that the process never gives twice: `.kg-provision.lock.release-<pid>-<ns>-<n>`. The
+    same goes for the directories a steal moves aside (`.stale-*`) and the ones an acquire makes (`.acquire-*`).
+  - On Windows the failed move also took 2 s. A name in use gives the same error there as a file somebody has open, so
+    the release tried again until its time ran out.
+  - What an older version left aside is still found and swept, since both go by how a name starts.
+
+### Upgrading
+
+- Nothing to do. An update from 0.38.12 or earlier also brings what 0.38.13 says about the engine's venv, which is
+  rebuilt once.
+
+### Tests
+
+- `tests/test_fix_dirlock_aside_names.py` (3 tests), each failing on 0.38.13 at its assertion with the clock standing
+  still: a release that had to leave another provisioner's directory aside still removes its own, from where a steal
+  had moved it and from the lock path; and no two names of one process are the same, and the sweep finds them all.
+- The clock that `tests/test_fix_dirlock_steal_race.py` gives `dirlock` no longer makes up times that never repeat,
+  which kept this defect out of the other tests.
+
 ## 0.38.13 — 2026-12-17
 
 A package that is installed but does not load is no longer reported as missing. `/burgess:kg-diverge` compares ideas

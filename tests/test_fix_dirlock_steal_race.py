@@ -95,7 +95,7 @@ class _Clock:
     a millisecond, so a loop that only watches it still ends."""
 
     def __init__(self) -> None:
-        self.now, self.last_ns = 0.0, 0
+        self.now = 0.0
 
     def monotonic(self) -> float:
         self.now += 0.001
@@ -105,15 +105,8 @@ class _Clock:
         time.sleep(secs)                                             # a sharing violation (Windows) clears in real time
         self.now += secs
 
-    def time_ns(self) -> int:
-        # Never one value twice, which dirlock's sideline names count on. The machine's moves in steps of up to 15.6 ms
-        # on Windows before Python 3.13, and two sidelines of one release can share a name there: a defect of its own,
-        # found here and left for its own change (DECISIONS.md).
-        self.last_ns = max(self.last_ns + 1, time.time_ns())
-        return self.last_ns
-
     def __getattr__(self, name: str):
-        return getattr(time, name)                                   # time() stays the machine's
+        return getattr(time, name)                                   # time() and time_ns() stay the machine's
 
 
 @pytest.fixture
