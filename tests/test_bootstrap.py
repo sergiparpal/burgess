@@ -652,7 +652,7 @@ def test_fresh_but_long_lock_is_not_stolen(tmp_path):
 def test_orphan_sideline_does_not_block_steal(tmp_path):
     # F24: a crash between os.replace() and rmtree() in the steal path orphans a non-empty
     # ``.kg-provision.lock.stale-<...>`` dir. A later stealer must not be wedged by it: the steal target
-    # is collision-proof (PID + time_ns), and a GENUINELY STALE orphan (mtime older than STALE_LOCK_SECS)
+    # is collision-proof (dirlock._aside_path), and a GENUINELY STALE orphan (mtime older than STALE_LOCK_SECS)
     # is reaped first, so the steal succeeds AND the leftover is cleaned. (A FRESH orphan — possibly a
     # concurrent racer's in-flight sideline — is intentionally spared; see test_fresh_orphan_is_spared.)
     venv_dir = tmp_path / "venv"
@@ -684,7 +684,7 @@ def test_orphan_sideline_does_not_block_steal(tmp_path):
 
 def test_fresh_orphan_is_spared(tmp_path):
     # The orphan-sweep must NOT reap a FRESH ``*.stale-*`` dir: it may be the in-flight sideline of a
-    # CONCURRENT stealer/releaser (unique pid+time_ns name). rmtree-ing it out from under that racer
+    # CONCURRENT stealer/releaser (names are unique, dirlock._aside_path). rmtree-ing it out from under that racer
     # would make its own re-validation see the dir "vanished" and STEAL a lock it meant to RESTORE,
     # destroying a live holder. The steal still succeeds despite the fresh orphan (collision-proof
     # naming); the orphan is simply left to age out, not clobbered mid-flight.

@@ -7716,6 +7716,7 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
     put-back that fails inside one release, and the pid probe reclaims the dir once the process exits. A counter in the
     names would answer it. That changes dirlock, so it is left for a release of its own: `_Clock.time_ns` keeps it out
     of these tests until then, and goes with it.
+    - Addendum (2026-12-17): done in 0.38.14, see the entry of that date.
   - Tests only: no version bump, no release.
 - **Pinned in:** the replays of `tests/test_fix_dirlock_acquire_window.py` (3) and
   `tests/test_fix_dirlock_steal_race.py` (2); the eight tests without threads that take `clock`, five in those two files
@@ -7784,3 +7785,65 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/fusion/test_fix_embedder_does_not_load.py` (22 tests). On 0.38.12, 16 fail. The other six pin
   what stays: the two messages and the probe's line for a missing package, the probe's line when both packages load, a
   later try in the same session, and the `hash` embedder, refused where vectors are stored and taken in a new session.
+
+## No two dirs the provision lock sets aside share a name (2026-12-17)
+
+- **What it answers:** the first «Not done» of «The provision lock's tests go by its steps, not by seconds
+  (2026-12-16)»: one release could give two dirs one name. It was proposed as a change of its own, and the user started
+  it.
+  - `dirlock` named each dir it makes or moves aside `<lock>.<kind>-<pid>-<time_ns>`: a steal's `.stale-*`, an acquire's
+    `.acquire-*`, a release's `.release-*`. Within a process only the time told two names apart, and the clock moves in
+    steps, on Windows before Python 3.13 of up to 15.6 ms. CI's Windows leg runs 3.12.
+  - The sequence. Between a release's read of the path and its move, a steal moves its live dir aside and a successor
+    takes the path, so the move takes the successor's dir. The path is taken again before the put-back, and that dir
+    stays in the release's sideline, for its holder's release (0.38.9). The release looks for its own dir again, finds
+    it in the steal's sideline or back at the path, and moves it aside. Within the same step of the clock, that move got
+    the name of the first one.
+  - A dir is never moved onto one that holds files. The move failed, with ENOTEMPTY on POSIX, and on Windows with
+    PermissionError, which `_replace_with_retry` takes for a sharing violation and retries for 2 s. Either way the
+    release took its dir for one that will not move and returned, leaving it at the path, or in the steal's sideline,
+    from where the steal puts it back.
+  - What that costs is what any dir left behind costs (0.38.9's entry): a waiter with a build to do steals it at its
+    next poll once the holder's process has exited, or after 30 minutes if that pid still probes alive. No field case is
+    known.
+- **Reproduced** on 0.38.13 with the two older tests that play that sequence,
+  `test_a_release_never_deletes_a_foreign_dir_it_could_not_put_back` and
+  `test_a_release_never_waits_out_its_budget_against_its_own_dir`, once `_Clock.time_ns` no longer kept it out of them:
+  - on Linux, with `time_ns()` standing still, 50 and 50 runs of 50 failed; in steps of 15.6 ms, 45 and 35; on the
+    machine's own clock, none;
+  - on Windows with Python 3.12, in steps of 15.6 ms, 49 and 36 runs of 200 failed. On its own clock none of 200 did,
+    nor with Python 3.14: that day it moved in steps of 1 ms, as it does while some program asks for a finer timer, and
+    there a release asks for its two names some 10 ms apart.
+- **Decision:** no name repeats within a process.
+  - `_aside_path(lock, kind)` makes the four names, `<lock>.<kind>-<pid>-<ns>-<n>`. `n` comes from one counter of the
+    process (`itertools.count`).
+  - The pid and the time stay, each for its own part. The pid tells apart two processes alive at once, and the time two
+    that had one pid one after the other, since a crash leaves its dirs behind.
+  - The count goes last. The sweep (`_reap_stale_orphans`) and the search (`_drop_own_sidelined`) go by the start of a
+    name, so this version finds the dirs of an older one and an older one finds this version's, when the two provision
+    one venv during an update.
+  - Only a release could meet it in practice. A steal and an acquire name one dir each per attempt, and
+    `bootstrap.py` makes its attempts 2 s apart. They share the function so that no name counts on the caller's pace.
+- **Rejected alternatives:**
+  - (a) *A random part instead of the count,* as in the token. It would do as well. It is longer, and the names of two
+    leftovers of one step would no longer say which came first.
+  - (b) *Another name when the move fails.* On Windows a name in use and a file held open raise the same error, so each
+    failed move would need a look at the disk to tell which it was.
+  - (c) *The pid and the count alone.* A process that is given a dead one's pid counts from the same number, and would
+    meet what that one left.
+- **Not changed:** the canon lease. `LeaseLock` names its sidelines by pid and millisecond, so one release of it can
+  repeat a name too. It moves files, and there the second move replaces the first one's file instead of failing: our
+  record is dropped, as it should be, and the successor's, set aside for its own release, is lost with it. Replayed with
+  the clock standing still and Windows' renames, that costs nothing: a record set aside keeps nobody out, the
+  successor's heartbeat and release go through without it, and the next writer gets in.
+- **Checked:**
+  - On 0.38.13 each of the three new tests fails at its own assertion, on Linux and on Windows with Python 3.12 and
+    3.14.
+  - They catch each of the four names put back to its old form, the count dropped or started again for every name, and
+    each of the sweep's three patterns removed.
+  - 200 runs of each of the 20 tests of the three `tests/test_fix_dirlock_*.py` files, without a failure: on Linux on
+    the machine's clock, with `time_ns()` in steps of 1 ms and of 15.6 ms, and standing still; and on Windows on its own
+    clock with Python 3.12 and 3.14, and in steps of 15.6 ms with 3.12.
+  - The 17 tests of this lock in `tests/test_bootstrap.py`, the one with real provisioner processes among them: 20 runs
+    of each on Windows with both Pythons, without a failure.
+- **Pinned in:** `tests/test_fix_dirlock_aside_names.py` (3 tests).

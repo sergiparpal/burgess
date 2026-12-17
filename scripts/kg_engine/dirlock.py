@@ -36,6 +36,7 @@ it beside the venv, so a half-built venv can never shadow its own lock).
 """
 from __future__ import annotations
 
+import itertools
 import os
 import shutil
 import socket
@@ -95,9 +96,26 @@ _REPLACE_BACKOFF_MAX = 0.2
 # canon.LOCK_RELEASE_RELOOK is its twin (0.38.8).
 _RELEASE_RELOOK = 0.01
 
+# Numbers the names this process gives to the dirs it makes or moves aside (0.38.14, `_aside_path`).
+_ASIDE_COUNT = itertools.count()
+
 
 def _new_token() -> str:
     return uuid.uuid4().hex
+
+
+def _aside_path(lock: Path, kind: str) -> Path:
+    """A path beside the lock for a dir made or moved aside: ``<lock>.<kind>-<pid>-<ns>-<n>``, a name no other
+    dir has. A move onto a dir that holds files fails: with ENOTEMPTY on POSIX, and on Windows with
+    PermissionError, which ``_replace_with_retry`` takes for a sharing violation and waits out.
+
+    The pid tells apart the dirs of two processes alive at once; the time, those of two that had one pid one
+    after the other, since a crash leaves its dirs behind; and the count, those of one process (0.38.14).
+    Through 0.38.13 the time did that last part too, and the clock moves in steps, of up to 15.6 ms on Windows
+    before Python 3.13. A release that had left a successor's dir aside (``_put_back``) and found its own
+    within the same step gave both moves one name: the second failed, and the release returned with its own
+    dir where a steal had it, or back at the path (2026-12-17, DECISIONS.md)."""
+    return lock.parent / f"{lock.name}.{kind}-{os.getpid()}-{time.time_ns()}-{next(_ASIDE_COUNT)}"
 
 
 def _replace_with_retry(src: Path, dst: Path, move=None) -> None:
@@ -336,7 +354,7 @@ def _reap_stale_orphans(lock: Path, stale_secs: float) -> None:
     ``<lock>.acquire-*`` dirs an acquire made aside and never renamed into place (0.38.10).
 
     Reap only STALE orphans (mtime older than ``stale_secs``). A FRESH sideline may be the
-    IN-FLIGHT dir of a CONCURRENT stealer/releaser (names are unique by pid+time_ns, so a
+    IN-FLIGHT dir of a CONCURRENT stealer/releaser (names are unique, ``_aside_path``, so a
     fresh one isn't ours and isn't a crash orphan yet). rmtree-ing it out from under that
     racer would make its own re-validation see the dir "vanished" and STEAL a lock it meant
     to RESTORE — destroying a live holder. Gating on age spares the live racer while still
@@ -358,7 +376,7 @@ def _steal(lock: Path, stale_secs: float) -> bool:
 
     Renaming a directory is atomic, so exactly one racer moves the stale lock aside (the
     loser finds it already gone and backs off) — rmtree+mkdir alone is not atomic together.
-    The sideline name is collision-proof (pid + time_ns): a crash between os.replace() and
+    The sideline name is collision-proof (``_aside_path``): a crash between os.replace() and
     rmtree() orphans a non-empty sideline, and a reused name would hit ENOTEMPTY on
     os.replace (masked as a lost race) and never reclaim; ``_reap_stale_orphans`` sweeps the
     genuinely-old ones first. After the move, RE-VALIDATE the exact dir we moved: if the
@@ -367,7 +385,7 @@ def _steal(lock: Path, stale_secs: float) -> bool:
     (closes the reclaim TOCTOU, mirroring LeaseLock._reclaim_stale).
     """
     _reap_stale_orphans(lock, stale_secs)
-    sidelined = lock.parent / f"{lock.name}.stale-{os.getpid()}-{time.time_ns()}"
+    sidelined = _aside_path(lock, "stale")
     try:
         # ONE move, never retried (0.38.9). A rename moves whatever sits at the path when it lands, not
         # the dir judged stale. Through 0.38.8 a sharing violation (Windows: a peer reading `lock/info` as
@@ -424,7 +442,7 @@ def try_acquire(lock: Path, stale_secs: float) -> bool:
     seeded heartbeat, and ``release`` becomes able to prove ownership. On any contention or
     hiccup, False — the caller re-loops/waits.
 
-    The dir is made aside, as ``<lock>.acquire-<pid>-<ns>``, with its ``info`` and heartbeat inside,
+    The dir is made aside, as ``<lock>.acquire-*`` (``_aside_path``), with its ``info`` and heartbeat inside,
     and renamed to the path (0.38.10). The rename is the acquire. It never lands on a dir that holds
     files (Windows never renames onto a dir, POSIX only onto an empty one), so a dir at the path names
     its holder from the moment it is there, and nothing an acquire writes reaches another provisioner's
@@ -458,7 +476,7 @@ def try_acquire(lock: Path, stale_secs: float) -> bool:
         if not _steal(lock, stale_secs):
             return False
     token = _new_token()
-    staged = lock.parent / f"{lock.name}.acquire-{os.getpid()}-{time.time_ns()}"
+    staged = _aside_path(lock, "acquire")
     try:
         staged.mkdir()
         (staged / "info").write_text(_info_record(token), "utf-8")
@@ -537,7 +555,7 @@ def _release_at_path(lock: Path, token: str) -> bool:
     steal's sideline, and the steal puts it back at the path. Nothing we check before the removal can see
     that, and ``shutil.rmtree`` ignores the entries that vanish under it: a residual, measured only with
     injected deschedules (2026-12-11, DECISIONS.md)."""
-    sidelined = lock.parent / f"{lock.name}.release-{os.getpid()}-{time.time_ns()}"
+    sidelined = _aside_path(lock, "release")
     try:
         # THE leak site. A bare os.replace here made the release a no-op whenever a peer had
         # `lock/info` open on Windows: the OSError was read as "already reclaimed", the token was
@@ -585,7 +603,7 @@ def _drop_own_sidelined(lock: Path, token: str) -> bool | None:
     for p in aside:
         if parse_info(p).get("token") != token:
             continue
-        ours = lock.parent / f"{lock.name}.release-{os.getpid()}-{time.time_ns()}"
+        ours = _aside_path(lock, "release")
         try:
             _replace_with_retry(p, ours)  # a sharing violation while its mover re-validates it
         except FileNotFoundError:
