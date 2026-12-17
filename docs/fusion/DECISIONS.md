@@ -7720,3 +7720,67 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** the replays of `tests/test_fix_dirlock_acquire_window.py` (3) and
   `tests/test_fix_dirlock_steal_race.py` (2); the eight tests without threads that take `clock`, five in those two files
   and three in `tests/test_bootstrap.py`; and `tests/test_review_r9.py::test_m6_fresh_infoless_lock_not_stealable`.
+
+## A package that does not load is not reported as missing (2026-12-16)
+
+- **What it answers:** the update to model2vec 0.12.1 (PR #221), tried on the user's Windows before it was merged.
+  Smart App Control refused the library's native file, `model2vec_rs.pyd`, in the new version and in the installed one
+  alike. No session had met it yet. I proposed the fix, and the user started it.
+  - The embedder answered «the 'model2vec' package is not installed in the engine venv. Re-run provisioning», and the
+    bootstrap probe's line said that `/burgess:kg-diverge` would fail «until provisioned».
+  - The package was there, and a provision does nothing. With the file refused, `bootstrap.py --check` exits 0: the
+    venv's stamp covers the dependencies asked for, not whether each one loads.
+- **Decision:** the type of the error decides (`divergence.config.is_missing`).
+  - A `ModuleNotFoundError` under the name `model2vec` is a missing package, and keeps its message word for word.
+  - Any other `ImportError` comes from something that was found, and gets the new message (`config.does_not_load`).
+    Nothing else tells the refusal apart: its `winerror` is None, and its text is in the language of Windows.
+  - That includes a library model2vec needs and does not find, its native file deleted by an antivirus, say. That can
+    be a `ModuleNotFoundError` too, under another name. A provision does nothing for it either, and the error quoted
+    names it.
+  - The message quotes the error last. The session reads it through the egress scrub (§1.9), which takes a Windows path
+    and all that follows it on its line, so an error that names a path would have taken the advice with it.
+  - `KG_DIVERGE_EMBEDDER=hash` is offered «only where no vectors are stored yet, such as a new idea project or
+    session». `pipeline._guard_embedding_dim` refuses its 512-wide vectors beside the 256-wide ones stored, and a new
+    session of the same project starts with none (I10).
+- **scikit-learn follows the same rule.** Only the `hash` embedder needs it, the one the new message points to. I told
+  the user it had the same defect, and they had it added here («Sí, añádelo»).
+  - Its guard, `config.require_sklearn`, imported `sklearn` alone. I refused in turn each of the 90 compiled files behind
+    that embedder, 80 of them SciPy's, with the text Windows gives. 30 came out as «not installed». The other 60 load
+    with the submodule the embedder uses, so their error went past the guard as it was. The guard imports that submodule
+    now, and all 90 give the new message.
+  - SciPy and scikit-learn catch some of these errors and raise their own, which says to install again. The message
+    quotes the deepest `ImportError` of the chain, which is the loader's.
+  - Once let through, 88 of the 90 load in the same process. The other two belong to SciPy's own start-up and leave it
+    half loaded, so this message says to try later in a new Claude Code session. model2vec's says only «later»: its
+    files load on the next try.
+  - There is no field case. The scikit-learn file Smart App Control refused on 2026-11-18 is not one of the 90.
+- **The bootstrap probe draws the same line, in its own words.** It is a snippet the venv's interpreter runs, and
+  `bootstrap.py` runs before there is a venv, so neither takes its text from the engine.
+  - When that interpreter does not start at all, its line says that the probe could not run. It used to call the
+    packages unavailable.
+  - Both soft probes, leidenalg's too, now escape what the log's encoding cannot hold. The loader's text comes in the
+    display language of Windows, and the log is written in the system's code page. A text that did not fit raised an
+    error of its own, and the whole line was lost.
+- **`advisory_geometry.py` does not change.** It lets the embedder's error rise, and `kg_generate` quotes it in `note`
+  and keeps the donor ordering. It misled only by what it quoted.
+- **Rejected alternatives:**
+  - (a) *Recognise the refusal by its code, 4551, or by its text.* The code is there when Windows refuses a program
+    (`bootstrap._failure_line`, 0.19.2). The error of a library it refuses carries none, and its text changes with the
+    language.
+  - (b) *Fall back to `hash` by itself.* A static model that is not available never degrades in silence: `hash` compares
+    sequences of letters, not meaning, and its vectors do not mix with the ones stored.
+  - (c) *Avoid the block,* with another version of the library or another library. The refusals come and go file by file:
+    on that day model2vec-rs 0.6.0 loaded, and 0.5.1 and 0.6.1 did not.
+  - (d) *Point from scikit-learn back to the default embedder.* Whoever uses `hash` is there because model2vec does not
+    load or its model cannot be downloaded, so each message would send the reader to the other.
+- **Measured** on the user's Windows, in the plugin's venv and without writing to it, while the file was refused:
+  - 0.38.12 gives both false texts. With the change, `kg_diverge_ingest`, the `note` of `kg_generate` and the probe's
+    line, in a log written in the system's code page, all say what happened.
+  - With `KG_DIVERGE_EMBEDDER=hash`, a new idea session gets its slate, and `kg_generate` its optional ordering.
+  - The new tests pass there too, where Windows itself refuses their stand-in for the native file.
+  - The installed file loaded again that afternoon, 40 minutes after its last refusal (16:08), so «try again later» held.
+    The new version's was still refused at that moment, and at 09:26 the next day. The rebuild this release brings can
+    therefore take away an embedder that works, and the changelog says so.
+- **Pinned in:** `tests/fusion/test_fix_embedder_does_not_load.py` (22 tests). On 0.38.12, 16 fail. The other six pin
+  what stays: the two messages and the probe's line for a missing package, the probe's line when both packages load, a
+  later try in the same session, and the `hash` embedder, refused where vectors are stored and taken in a new session.

@@ -18,8 +18,9 @@ user materializes their pins).
 
 The engine runs inside the plugin's MCP server as the `kg_diverge_*` tools. There is no
 interpreter to locate and no hand-off files to write — the tools take JSON directly. If a
-`kg_diverge_*` tool errors with a provisioning message (engine deps still installing), relay
-it verbatim and wait; convergence tools are unaffected by design (I9).
+`kg_diverge_*` tool errors because the embedder is unavailable (its packages are missing, or are
+installed but do not load), relay the message verbatim, since it says which and what helps, and
+wait for the user; convergence tools are unaffected by design (I9).
 
 **Files: Read tool only, never Bash.** The references this command names are plugin files at fixed
 paths: `${CLAUDE_PLUGIN_ROOT}/skills/burgess/references/operators.md`, `axis_inference.md` and

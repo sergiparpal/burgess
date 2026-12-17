@@ -2316,8 +2316,8 @@ The divergence engine (`scripts/kg_engine/divergence/` — embedder, MAP-Elites 
 slates, anti-collapse monitor) runs inside the same MCP server as eight tools. They sit **below the
 grounding boundary**: geometry affects what is proposed and in what order, never what is true (I5); nothing
 under `divergence/` can set or upgrade an epistemic state (I3, import-firewalled); and every `kg_*` graph
-tool keeps working when the divergence deps are blocked (I9) — a `kg_diverge_*` call then returns a
-provisioning error to relay verbatim.
+tool keeps working when the divergence deps are blocked (I9) — a `kg_diverge_*` call that needs the
+embedder then returns an error to relay verbatim.
 
 **State layout** — project-local under `.kg/diverge/<project-slug>/` (base dir: `$KG_DIVERGE_HOME` if set,
 else `$KG_PROJECT_DIR`, else cwd):
@@ -2532,7 +2532,11 @@ run that took ten permission prompts and about two hours).
   `$KG_DATA/models` when unset); `hash` = deterministic 512-dim char-n-gram vectorizer (tests/offline
   escape hatch — an unavailable static model raises with instructions, it never silently degrades);
   `local` = sentence-transformers `BAAI/bge-small-en-v1.5` (384-dim, needs torch). Embedding widths may
-  not mix within a project.
+  not mix within a project, so a change of embedder waits for a new session, whose vectors start empty.
+  Since 0.38.13 the error tells a package that is missing (model2vec, or the scikit-learn `hash` needs),
+  where it points to provisioning, from one that is installed but does not load, which provisioning again
+  does not fix: on Windows that is usually Smart App Control refusing a native file for a while, and a
+  later try may load it.
 - **Geometry:** k-NN novelty `k=5`; near-duplicate cosine tau per embedder (static 0.93, hash 0.92,
   local 0.94); DPP pool cap 200; novelty-reference cap 500; open-axis Voronoi niches 24, partition frozen
   once 2×24 = 48 mechanisms accumulate; continuous axes bin 5 by default.

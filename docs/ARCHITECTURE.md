@@ -694,7 +694,15 @@ anti-collapse monitor reading every round.
   `local` = sentence-transformers `bge-small-en-v1.5` (384-dim, needs torch). All embedders
   return L2-normalized vectors; widths may not mix within a project. The embedder never shares
   lineage with the generator (Claude), so the geometry can't just agree with the model that made
-  the ideas.
+  the ideas. When model2vec, or the scikit-learn `hash` needs, cannot be imported, the error says
+  which of two things happened (0.38.13, `config.is_missing` and `config.does_not_load`). Missing is
+  a `ModuleNotFoundError` under the package's own name, and the message points to provisioning. Any
+  other `ImportError` is a package that is there and does not load, where provisioning again changes
+  nothing: on Windows usually Smart App Control refusing a native file for a while, with no error
+  code and in the system's language, so only the type tells. The message quotes the loader's error,
+  since SciPy and scikit-learn wrap it in a text that says to install again. The bootstrap's
+  divergence probe draws the same line in `provision.log` for numpy and model2vec, and
+  `/burgess:kg-generate`'s advisory ordering quotes the embedder's error in its `note`.
 - **Archive** (`archive.py`): MAP-Elites over the resolved descriptor axes — categorical axes
   bucket by value, continuous axes bin over their range (default 5 bins), and the one `open`
   (mechanism) axis is niched geometrically by a frozen-Voronoi partition: 24 cells, k-means

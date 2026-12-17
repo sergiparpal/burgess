@@ -41,22 +41,56 @@ class ConfigError(ValueError):
     """Raised when an axes spec is malformed. Message is user-facing."""
 
 
+def is_missing(exc: ImportError, module: str) -> bool:
+    """Whether ``module`` is not installed, rather than installed and not loading (0.38.13). Only the
+    type tells the two apart: when Smart App Control refuses a native file, the error carries no Windows
+    code, and its text is in the system's language."""
+    return isinstance(exc, ModuleNotFoundError) and exc.name == module
+
+
+def does_not_load(what: str, package: str, exc: ImportError, *, retry: str, meanwhile: str = "") -> ConfigError:
+    """The error for a package that is installed and does not load (0.38.13). The field case is Smart App
+    Control refusing model2vec's native library. Provisioning cannot help: the venv is current, so it does
+    nothing, and a rebuild would install the same file.
+
+    It quotes the loader's error. SciPy and scikit-learn catch that one and raise a text of their own,
+    which says to install again, so the quote is the deepest ``ImportError`` of the chain. A
+    ``ModuleNotFoundError`` down there does not count: it can be an optional module that was tried first.
+    The quote comes last, because the egress scrub (§1.9) drops all that follows a Windows path on its line."""
+    quoted, link = exc, exc
+    while link is not None:
+        if isinstance(link, ImportError) and not isinstance(link, ModuleNotFoundError):
+            quoted = link
+        link = link.__cause__ or link.__context__
+    return ConfigError(
+        f"divergence {what} unavailable: the {package!r} package is installed in the engine venv but does "
+        f"not load. On Windows the usual cause is Smart App Control, which refuses unsigned files on and "
+        f"off, so try again {retry}. Re-running provisioning does not fix it. {meanwhile}Convergence (kg_*) "
+        f"tools are unaffected. The error was {type(quoted).__name__}: {quoted}"
+    )
+
+
 def require_sklearn(what: str) -> None:
     """Raise an actionable ``ConfigError`` (mirroring ``StaticEmbedder``'s model2vec guard, I9) when
-    scikit-learn — the dep behind the ``hash`` embedder's ``HashingVectorizer`` — is absent, instead of
-    leaking a raw ``ModuleNotFoundError``. ONE home for the message. (The open-axis nicher used sklearn's
+    scikit-learn — the dep behind the ``hash`` embedder's ``HashingVectorizer`` — is absent or does not load,
+    instead of leaking a raw import error. ONE home for the message. (The open-axis nicher used sklearn's
     ``KMeans`` too until 0.19.3; it now runs ``archive.kmeans`` on numpy alone, see its docstring.) The caller imports the specific submodule after this returns; convergence (``kg_*``)
     tools import no sklearn, so the graceful-degradation invariant is untouched — this only upgrades a
     divergence-side message. Deliberately does NOT suggest ``KG_DIVERGE_EMBEDDER=hash``: the hash embedder
-    itself needs sklearn, so re-provisioning is the only real remedy."""
+    itself needs sklearn, so re-provisioning is the only real remedy when it is absent."""
     try:
-        import sklearn  # noqa: F401 — presence probe; the caller imports the specific submodule next
+        # The submodule the caller uses, not ``sklearn`` alone (0.38.13): 60 of the 90 compiled files
+        # behind it, SciPy's most of them, load only here, and their errors went past this guard.
+        import sklearn.feature_extraction.text  # noqa: F401 — presence probe; the caller imports it next
     except ImportError as exc:
-        raise ConfigError(
-            f"divergence {what} unavailable: the 'scikit-learn' package is not installed in the engine "
-            f"venv. Re-run provisioning (the SessionStart hook, or `python scripts/bootstrap.py`). "
-            f"Convergence (kg_*) tools are unaffected."
-        ) from exc
+        if is_missing(exc, "sklearn"):
+            raise ConfigError(
+                f"divergence {what} unavailable: the 'scikit-learn' package is not installed in the engine "
+                f"venv. Re-run provisioning (the SessionStart hook, or `python scripts/bootstrap.py`). "
+                f"Convergence (kg_*) tools are unaffected."
+            ) from exc
+        # In a new session: two of those files, refused, leave SciPy half loaded in this one.
+        raise does_not_load(what, "scikit-learn", exc, retry="later in a new Claude Code session") from exc
 
 
 def debug_enabled() -> bool:
