@@ -423,7 +423,9 @@ rejected items for a second look:
   only when the change bears on it, too: its span left the file, new text lies in its span's section, or new
   text shares three of the words of what it claims. Nodes and
   span-less items keep the source-set rule (`source-set-changed-since-judged`), since 0.22.4 by paragraph: a
-  paragraph of a changed file must share three of the words of what the item claims (two through 0.24.4), never its verdict notes. Self-clearing on the item's
+  paragraph of a changed file must share three of the words of what the item claims (two through 0.24.4), never its verdict notes. Such a flag stores the
+  digests of the new units that raised it (`new_units`, at most six a file, never shown), and its grounder is shown the new paragraphs that raised it (0.38.17,
+  `kg_ground_item`'s `reexamine.new_text`), not only the sections of the whole file that share its words. Self-clearing on the item's
   next verdict, whatever it is (0.22.4: a record in the grounding audit log beyond the flag's `audit_mark`;
   through 0.22.3 only when the item left the negative states); surfaced in `kg_context.advisory` and the
   `GRAPH_REPORT`, and queued for grounders by `kg_ground_plan`. Since 0.38.11 a flagged proposal (a rejected edge with

@@ -153,6 +153,13 @@ REEX_SPAN_FILE = "span-file-changed-since-judged"
 # beyond it, whatever its state, is the item judged again, and answers the flag (`_refilter_reexaminable`).
 # Kept in the stored flag and never shown: the advisory's entries keep their shape.
 REEX_MARK = "audit_mark"
+# The new units of each file that raised a source-set flag (0.38.17): ``{basename: [unit digest]}``, the units of
+# `_new_source_units` that share `BEARING_WORDS` of the item's words, best first, at most `REEX_UNITS_MAX` a file.
+# What `kg_ground_item`'s ``reexamine.new_text`` shows, found again by digest in the file as it reads now. Kept in
+# the stored flag and never shown, as the mark is. A flag raised before 0.38.17, or by a file whose new text could
+# not be told from its old (read whole), names none.
+REEX_UNITS = "new_units"
+REEX_UNITS_MAX = 6
 # What `kg_context` says of the flags it leaves out for a node judged not to stand (0.38.11, `split_waiting_flags`).
 REEX_WAITING_HINT = ("these are rejected proposals, edges with no span of their own, into a node judged not to stand, so "
                      "re-checking them could change nothing while it stays so; each returns once its node is live")
@@ -817,6 +824,10 @@ class Projector:
                     reexaminable.append(r)
                 elif carried.get("files") and r.get("files"):
                     carried["files"] = sorted(set(carried["files"]) | set(r["files"]))
+                    # and the paragraphs that raised it, the newest first (0.38.17)
+                    units = self.merge_flag_units(r.get(REEX_UNITS), carried.get(REEX_UNITS))
+                    if units:
+                        carried[REEX_UNITS] = units
         else:
             reexaminable = self._refilter_reexaminable(prior_reexaminable, nodes, sources, audit, prior_written)
 
@@ -1524,6 +1535,33 @@ class Projector:
                 out.append(name)
         return out
 
+    @staticmethod
+    def _bearing_units(words, files, new_units, cache: dict) -> "dict[str, list[str]]":
+        """The new units that raised a source-set flag (0.38.17, stored as ``REEX_UNITS``): for each of ``files``
+        whose new units are known (``new_units``, `_new_source_units`), the digests of those that share
+        `BEARING_WORDS` of ``words``, best first, at most `REEX_UNITS_MAX`. A file read whole (None) gives none: its
+        old text and its new cannot be told apart, and its grounder is shown its sections (``reexamine.context``).
+        Every file `_bearing_files` names with known units gives at least one: a unit holds every word of the
+        paragraphs `groundplan.text_units` cuts it into. ``cache`` keeps each file's unit forms for one pass."""
+        out: "dict[str, list[str]]" = {}
+        for name in files:
+            rows = (new_units or {}).get(name)
+            if not rows:
+                continue
+            key = ("units", name)
+            if key not in cache:
+                cache[key] = [text_forms(u) for _a, _b, u in rows]
+            digests: "list[str]" = []
+            for _score, i, _matched in rank_units(cache[key], words, BEARING_WORDS):
+                d = unit_digest(rows[i][2])
+                if d not in digests:
+                    digests.append(d)
+                if len(digests) >= REEX_UNITS_MAX:
+                    break
+            if digests:
+                out[name] = digests
+        return out
+
     def _retest_before_0_22_4(self, entry, item, kind, by_id, sources, audit, cache) -> "tuple[bool, list | None]":
         """`(keep, files)` for a flag stored before 0.22.4 (no ``REEX_MARK``), tested once by the 0.22.4 rule
         (`_bearing_files`). A 0.22.3 flag is tested against the files it names, as they read now; one from
@@ -1570,14 +1608,15 @@ class Projector:
         return (False, None) if certain else (True, entry.get("files"))
 
     @staticmethod
-    def _reexaminable_entry(item_id, kind, state, reason=None, files=None, mark=None) -> dict:
+    def _reexaminable_entry(item_id, kind, state, reason=None, files=None, mark=None, units=None) -> dict:
         """The advisory record for one re-examinable item — one shape for the full scan and the refilter.
         ``kind`` is ``"node"``/``"edge"``; ``state`` is the current ``failed``/``rejected`` value; ``reason``
         is ``REEX_SPAN_FILE`` for a span-backed edge whose own file changed (0.14.4), else
         ``REEX_SOURCE_SET``. ``files`` (0.22.3) are the changed files whose text bears on the item, so a reader
         that knows the evidence policy can hold back a flag only unusable files raised; a flag from before
         0.22.3 has none. ``mark`` (0.22.4, stored as ``REEX_MARK``) is the point of the grounding audit log
-        where the flag was raised: a verdict recorded beyond it answers the flag."""
+        where the flag was raised: a verdict recorded beyond it answers the flag. ``units`` (0.38.17, stored as
+        ``REEX_UNITS``) are the digests of the new units that raised it, per file of ``files``."""
         out = {"item_id": item_id, "kind": kind,
                "state": state.value if isinstance(state, EpistemicState) else state,
                "reason": reason or REEX_SOURCE_SET}
@@ -1586,7 +1625,25 @@ class Projector:
             out["files"] = names
         if isinstance(mark, int) and mark >= 0:
             out[REEX_MARK] = mark
+        kept = {name: [d for d in digests if isinstance(d, str)][:REEX_UNITS_MAX]
+                for name, digests in (units or {}).items()
+                if name in names and isinstance(digests, list)} if isinstance(units, dict) else {}
+        kept = {name: digests for name, digests in kept.items() if digests}
+        if kept:
+            out[REEX_UNITS] = kept
         return out
+
+    @staticmethod
+    def merge_flag_units(first, second) -> "dict[str, list[str]]":
+        """The ``REEX_UNITS`` of two flags on one item, ``first``'s units first in each file, each digest once and at
+        most `REEX_UNITS_MAX` a file (0.38.17): a fresh flag for an item already flagged adds the paragraphs that
+        raised it, as it adds its files."""
+        out: "dict[str, list[str]]" = {}
+        for units in (first, second):
+            for name, digests in (units or {}).items() if isinstance(units, dict) else ():
+                row = out.setdefault(name, [])
+                row += [d for d in (digests if isinstance(digests, list) else []) if isinstance(d, str) and d not in row]
+        return {name: row[:REEX_UNITS_MAX] for name, row in out.items() if row}
 
     def _full_note_for_terms(self, n):
         """Re-read a candidate note from canon so the term-overlap filter sees the FULL body + edge
@@ -1661,20 +1718,23 @@ class Projector:
             # 0.22.3 any one word of its label, body or notes anywhere in the changed text, the grounders' English
             # verdict notes included.
             if node_is_candidate:
-                files = self._bearing_files(self._claim_words(full, "node", by_id), bearing, forms_cache,
-                                            need=BEARING_WORDS)
+                words = self._claim_words(full, "node", by_id)
+                files = self._bearing_files(words, bearing, forms_cache, need=BEARING_WORDS)
                 if files:
-                    out.append(self._reexaminable_entry(n.id, "node", n.epistemic_state, files=files, mark=mark))
+                    out.append(self._reexaminable_entry(
+                        n.id, "node", n.epistemic_state, files=files, mark=mark,
+                        units=self._bearing_units(words, files, new_units, forms_cache)))
             for e in full.edges:
                 if e.epistemic_state not in _REEXAMINABLE_STATES:
                     continue
                 own = self._span_file(e, configured)
                 if own is None:
-                    files = self._bearing_files(self._claim_words(e, "edge", by_id), bearing, forms_cache,
-                                                need=BEARING_WORDS)
+                    words = self._claim_words(e, "edge", by_id)
+                    files = self._bearing_files(words, bearing, forms_cache, need=BEARING_WORDS)
                     if files:
-                        out.append(self._reexaminable_entry(e.id, "edge", e.epistemic_state, files=files,
-                                                            mark=mark))
+                        out.append(self._reexaminable_entry(
+                            e.id, "edge", e.epistemic_state, files=files, mark=mark,
+                            units=self._bearing_units(words, files, new_units, forms_cache)))
                 elif own in per_file:
                     bears = (bool(self._edge_terms(e, by_id) & file_terms[own]) if new_units is None
                              else self._span_file_bears(e, own, per_file[own], new_units.get(own), by_id,
@@ -1744,7 +1804,7 @@ class Projector:
                     continue
             if audit.judged_since(audit_key(kind, item_id), mark):
                 continue   # judged again since the flag was raised (0.22.4): the flag is answered
-            out.append(self._reexaminable_entry(item_id, kind, state, reason, files, mark))
+            out.append(self._reexaminable_entry(item_id, kind, state, reason, files, mark, entry.get(REEX_UNITS)))
         return out
 
     def _save_meta(self, con, head, hashes, gate_on=0, source_hash="", stale_verdicts=None, topo_sig="",
@@ -2591,7 +2651,7 @@ class DerivedReader:
                 held_info = {"total": len(reexaminable) - len(kept),
                              "reason": "no-usable-source" if not usable else "raised-by-unusable-source"}
                 reexaminable = kept
-        shown = [{k: v for k, v in f.items() if k != REEX_MARK} if isinstance(f, dict) else f
+        shown = [{k: v for k, v in f.items() if k not in (REEX_MARK, REEX_UNITS)} if isinstance(f, dict) else f
                  for f in reexaminable[:_REEXAMINABLE_CAP]]
         return shown, len(reexaminable), held_info, waiting
 

@@ -4861,12 +4861,13 @@ class KGEngine:
     def _reexamine_view(self, kind: str, item, scrub) -> "dict | None":
         """What `kg_ground_item` adds for an item flagged for re-examination that no verdict has answered yet
         (0.22.4), or None: `reason` (why it was flagged), `files` (the sources whose changed text bears on it,
-        each with its level and `usable`; empty for a flag made before 0.22.3, which names none), and
-        `context`, the usable sections of those files that share the most of the item's words (of every usable
-        source for a flag that names none). An edge flagged because its own span's file changed has no
-        `context` here: its own `context` is that file's text now. Through 0.22.3 a proposal re-checked this way
-        came with the sections where its ends' spans lie, all in the notes it had been judged against, and
-        nothing from the source that flagged it."""
+        each with its level and `usable`; empty for a flag made before 0.22.3, which names none),
+        `new_text` with `new_text_total` (0.38.17, `_flag_new_text`), the new paragraphs of those files that raised
+        the flag, and `context`, the usable sections of those files that share the most of the item's words (of
+        every usable source for a flag that names none), old text and new. An edge flagged because its own span's
+        file changed has no `context` here: its own `context` is that file's text now. Through 0.22.3 a proposal
+        re-checked this way came with the sections where its ends' spans lie, all in the notes it had been judged
+        against, and nothing from the source that flagged it."""
         from .groundplan import node_terms
         from .projector import REEX_SPAN_FILE
         flag = next((f for f in self._open_reexaminations()
@@ -4875,7 +4876,8 @@ class KGEngine:
             return None
         vs = self.verify_set()
         names = [f for f in (flag.get("files") or []) if f]
-        out = {"reason": flag.get("reason"), "files": [self._source_side(f, vs) for f in names], "context": None}
+        out = {"reason": flag.get("reason"), "files": [self._source_side(f, vs) for f in names],
+               "new_text": None, "new_text_total": 0, "context": None}
         if flag.get("reason") == REEX_SPAN_FILE:
             return out
         if kind == "node":
@@ -4886,8 +4888,51 @@ class KGEngine:
             words = " ".join(x for x in ((src.label if src else item.source), (tgt.label if tgt else item.target)) if x)
             terms = node_terms(words, item.span or "")
         usable = [f for f in names if self._usable_file(f, vs)]
+        out["new_text"], out["new_text_total"] = self._flag_new_text(flag, usable, terms, scrub, vs)
         out["context"] = self._ranked_context(terms, scrub, files=set(usable) if names else None)
         return out
+
+    def _flag_new_text(self, flag: dict, usable: "list[str]", terms: "list[str]", scrub,
+                       vs: "SourceSet") -> "tuple[list[dict] | None, int]":
+        """The new paragraphs that raised a source-set flag (0.38.17), `(entries, total)`: the units the projector
+        stored with it (`projector.REEX_UNITS`, the new units of each file that share `BEARING_WORDS` of the
+        item's words), found by digest in the usable files of ``usable`` as they read now, ranked by the view's
+        ``terms`` and then in source order, at most `NEW_TEXT_MAX`, each `NEW_TEXT_CHARS` long at most. `(None, 0)`
+        when the flag names none (raised before 0.38.17, or by a file read whole) or none is in its file any more.
+        Through 0.38.16 the grounder was shown only `context`, the sections of the whole file ranked by the item's
+        words, which may rank old text above the paragraph that raised the flag: in the field ground of
+        2026-12-06 it happened to show the rewritten passage, which ranked high."""
+        from .groundplan import rank_units, text_forms
+        from .projector import REEX_UNITS
+        stored = flag.get(REEX_UNITS)
+        if not isinstance(stored, dict):
+            return None, 0
+        rows: "list[tuple[str, object, str]]" = []
+        for fname in usable:
+            want = {d for d in (stored.get(fname) or []) if isinstance(d, str)}
+            if not want:
+                continue
+            text = vs.for_file(fname)
+            ranges = Projector._section_ranges(text)
+            for a, _b, u in Projector._units_of(text):
+                d = unit_digest(u)
+                if d in want:
+                    want.discard(d)   # a paragraph the file repeats is shown once
+                    sec = next((s for sa, sb, s in ranges if sa <= a < sb), None)
+                    rows.append((fname, sec, u))
+        if not rows:
+            return None, 0
+        ranked = (rank_units([text_forms(u) for _f, _s, u in rows], terms, need=0) if terms
+                  else [(0.0, i, []) for i in range(len(rows))])
+        entries = []
+        for _score, i, matched in ranked[:self.NEW_TEXT_MAX]:
+            fname, sec, u = rows[i]
+            entries.append({"source_file": fname, "section": sec.index if sec else None,
+                            "title": (scrub(sec.title) if sec.title else "(whole file)") if sec
+                            else "(before the first section)",
+                            "matched": [scrub(t) for t in matched],
+                            "excerpt": scrub(u[:self.NEW_TEXT_CHARS]), "source": self._source_side(fname, vs)})
+        return entries, len(rows)
 
     # The unit digests a build read first after a verdict (0.27.0; `buildplan.read_after` since 0.37.1, where the
     # projector reaches it too).
@@ -8888,7 +8933,7 @@ def _register(mcp, engine: KGEngine) -> None:
         `support_source` say where an edge's span and its best support lie, and `support_context` gives usable
         sections to copy a support_span from when its own support is not usable.
         Views that are null or absent when they do not apply: an item flagged because a source changed after it
-        was rejected gets `reexamine` (`reason`, `files`, `context`); `search_context`, the sections of a source a
+        was rejected gets `reexamine` (`reason`, `files`, `new_text`, `context`); `search_context`, the sections of a source a
         scout found for the item, ranked by the scout's words; `against_context`, a source found against it;
         `grounded_on`, what a promoted node was grounded on; `span_gone`, for a claim whose passage left its file
         (the sections of that file now, `elsewhere`, `also_present`, `new_text`); `rejudge`, for a claim judged

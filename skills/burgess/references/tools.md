@@ -1597,13 +1597,21 @@ under another, the relation already grounded, and the lead stayed pending, since
   check, now). `null` for every other edge. The grounder judges it as it judges an extractor's span and may
   copy it as `support_span`; `shared_context` still comes with it.
 - `reexamine` (0.22.4) — for a rejected or failed item flagged because a source changed after it was judged
-  (§1.11), and not judged again since: `{reason, files, context}`. `null` for every other item.
+  (§1.11), and not judged again since: `{reason, files, new_text, new_text_total, context}`. `null` for every
+  other item.
   - `files` are the sources whose changed text shares the item's words, each with its label (`usable` among
     them). A flag made before 0.22.3 names none, and `files` is then empty.
+  - `new_text` (0.38.17), the new paragraphs of those files that raised the flag: the projector stores with a
+    flag the digests of the new units that share three of the item's words (at most six a file, never shown in
+    the advisory), and the view finds them in the usable files as they read now, ranked by the item's words, each
+    `{source_file, section, title, matched, excerpt, source}`; `new_text_total` counts them. `null` (and `0`)
+    for a flag raised before 0.38.17, one raised by a file read whole (no units stored and no ledger to tell its
+    new text from its old), or one whose paragraphs are no longer in their file. Through 0.38.16 the grounder had
+    only `context`, where old text sharing more of the item's words could outrank the paragraph that raised it.
   - `context` is `{terms, sections, sections_total}`, ranked as a node's `source_context` is, over the usable
-    sections of those files, or of every usable source when the flag names none.
-  - An edge flagged because its own span's file changed (`span-file-changed-since-judged`) has `context: null`
-    here: its own `context` is that file's text now.
+    sections of those files, or of every usable source when the flag names none: old text and new.
+  - An edge flagged because its own span's file changed (`span-file-changed-since-judged`) has `new_text: null`
+    and `context: null` here: its own `context` is that file's text now.
   - Through 0.22.3 a proposal re-checked this way came with the sections where its ends' spans lie, all in the
     notes it had been judged against, and nothing from the source that flagged it.
 - For `kind="node"`: `{node, edges, source_context, reexamine}`, the node with its whole body (where a `[diverge]`
