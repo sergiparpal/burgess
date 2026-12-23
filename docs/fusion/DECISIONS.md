@@ -8245,3 +8245,37 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   has judged a periphery slate in this order, and the 2026-12-10 run advised against `all` on that project.
 - **Pinned in:** `tests/test_fix_periphery_ties.py` (9 tests). On 0.38.21, 7 fail.
 
+## The stall valve's baseline moves for a ticket the first listing missed (2026-12-23)
+
+- **What it answers:** the seventh and last of the small fixes the user asked to do one by one on 2026-12-23, found
+  during the lease test's diagnosis of 2026-12-11 («A lease test watches the writers' reads…», «Found on the way»).
+  `Canon._acquire_lease_blocking` compared a waiter's place with the best place it had seen, and went to the unfair
+  loop after `LOCK_QUEUE_STALL_SECS` (4 s) without beating it. A first listing can miss tickets stamped before the
+  waiter's own whose `_atomic_write` has not renamed them into the queue yet: it shows a better place than the real
+  one. All 8 unfair-loop entries in those 300 loaded Windows waves were this (a first place of 1 or 2, then 5 to 7,
+  then steady progress, the valve 4 s after the first listing). It cost the order of the writes and some handoff
+  time, never a lease.
+- **Replayed** step by step on a simulated clock (`tests/test_fix_queue_stall_valve.py`): one ticket listed first,
+  five with earlier stamps 50 ms later, then one leaving every 0.9 s. On 0.38.22 the valve fires at 4.01 s; now the
+  waiter is served in its turn at 5.46 s.
+- **Decision:**
+  - `queue_position(…, ahead=list)` hands back the names the listing put ahead (stale ones included).
+  - A name ahead that the waiter had not listed before, seen within `LOCK_QUEUE_STALL_SECS` of its first listing,
+    moves the baseline to the place listed then and restarts the count. A first listing with no one ahead is a
+    listing too.
+  - Outside that window a new name ahead changes nothing. On one clock a ticket stamped before ours is listed within
+    its write time; across hosts a clock that is behind keeps queueing tickets ahead for as long as its skew, and
+    the window caps what that can do to the valve at one more `LOCK_QUEUE_STALL_SECS`.
+- **Rejected alternatives:**
+  - *Count any ticket ahead that leaves as progress.* Under a skewed host's stream of tickets jumping ahead, the
+    waiter's place never improves but tickets keep leaving; the valve would never fire and the write could spend its
+    whole budget.
+  - *Reset only for tickets of this host.* The waves that showed it run every writer under its own host name in one
+    process, and a host name is not a clock.
+  - *Ignore the first listings for a fixed settling time.* Any time chosen is a guess at the write latency of a
+    loaded machine; the window above only bounds what a late ticket may do.
+- **Not done:** not measured in loaded waves on Windows, where it was seen; the replay is the case those 8 entries
+  showed.
+- **Pinned in:** `tests/test_fix_queue_stall_valve.py` (7 tests). On 0.38.22, 4 fail; the 3 that pass pin a wedged
+  queue, a late ticket outside the window and a moving queue with none.
+

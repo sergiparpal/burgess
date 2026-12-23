@@ -104,6 +104,15 @@ LOCK_QUEUE_DEQUEUE_RETRY = 0.05  # brief retry so the common Windows unlink coll
 # ahead runs long (fairness is moot: the wait is real work) or the queue is genuinely wedged. Chosen on
 # measurement: under a synthetic filesystem where EVERY ticket unlink fails, 15s and 8s still spent the
 # budget and failed writes, while this drains the same 10-writer wave in ~6s with none lost.
+#
+# Its baseline (0.38.23): a waiter's first listing can miss tickets stamped before its own that are still being
+# written (`_atomic_write`'s rename has not landed), so it shows a better place than the real one. Through 0.38.22
+# the moves up that followed never beat that place, and the valve fired on a queue that was moving: all 8 of the
+# unfair-loop entries in 300 loaded Windows waves (2026-12-11) were a first place of 1 or 2, then 5 to 7, then
+# steady progress. A ticket ahead that the waiter had not listed before, appearing within this many seconds of
+# its first listing, now moves the baseline to the place listed then. Outside that window a new ticket ahead (a
+# host whose clock is behind keeps queueing ahead for as long as its skew) leaves the valve as before, so a skew
+# can delay the valve by at most this long.
 LOCK_QUEUE_STALL_SECS = 4.0
 # Bounded retry budget for the lease file's renames and unlinks that must land: release()'s rename-aside,
 # putting back a lock moved aside by mistake (LeaseLock._put_back), and a release dropping its record from a
@@ -594,7 +603,8 @@ class LeaseLock:
         return sorted(p.name for p in self.queue_dir.iterdir()
                       if p.name.endswith(".json") and not p.name.startswith(".tmp-"))
 
-    def queue_position(self, ticket: Path, now: float | None = None, *, probe: bool = True) -> int:
+    def queue_position(self, ticket: Path, now: float | None = None, *, probe: bool = True,
+                       ahead: "list | None" = None) -> int:
         """How many waiters sit ahead of `ticket` — 0 means it is our turn to attempt the lease — or
         -1 when our own ticket is gone (reaped while we stalled) and the caller must rejoin.
 
@@ -616,7 +626,11 @@ class LeaseLock:
         above, or a corrupt record — is respected as live rather than reaped, because reaping it would
         push a healthy waiter to the BACK of the queue (it re-enqueues on -1), which is a starvation
         amplifier strictly worse than the unfairness this queue exists to remove. Such a ticket is
-        still reclaimed once it ages past the TTL, judged by mtime since we cannot read its record."""
+        still reclaimed once it ages past the TTL, judged by mtime since we cannot read its record.
+
+        `ahead` (0.38.23), when given, is extended with the names the listing put ahead of `ticket`, the stale
+        ones included: the blocking acquire tells by them a ticket it had not listed before (see
+        LOCK_QUEUE_STALL_SECS)."""
         now = time.time() if now is None else now
         try:
             names = self._ticket_names()
@@ -625,6 +639,8 @@ class LeaseLock:
         if ticket.name not in names:
             return -1
         ahead_names = names[:names.index(ticket.name)]
+        if ahead is not None:
+            ahead.extend(ahead_names)
         if not probe:
             return len(ahead_names)
         ahead = 0
@@ -961,22 +977,30 @@ class Canon:
                         # No queue available (read-only vault, permissions): fall back to the unfair
                         # backoff loop rather than fail a write over a fairness optimization.
                         return self._acquire_lease_unfair(deadline)
-                    last_hb = last_probe = last_progress = time.monotonic()
+                    last_hb = last_probe = last_progress = first_listed = time.monotonic()
                     best_pos = -1
+                    seen_ahead: "set | None" = None  # the names listed ahead of us so far; None before a listing
                 # Re-validate the tickets ahead only about once a second; the rest of the time the
                 # position comes from the listing alone. See queue_position: opening a ticket blocks
                 # its owner's own dequeue on Windows, and the front ticket is the one every waiter
                 # would otherwise re-read on every poll.
                 probe = (time.monotonic() - last_probe) >= LOCK_QUEUE_PROBE_SECS
-                pos = self.lock.queue_position(ticket, probe=probe)
+                listed: list = []
+                pos = self.lock.queue_position(ticket, probe=probe, ahead=listed)
                 if probe:
                     last_probe = time.monotonic()
                 if pos < 0:
                     ticket = None  # reaped under us (a stall past our TTL) — rejoin at the back
                     continue
-                if best_pos < 0 or pos < best_pos:
-                    best_pos, last_progress = pos, time.monotonic()
-                elif (time.monotonic() - last_progress) > LOCK_QUEUE_STALL_SECS:
+                now = time.monotonic()
+                # A ticket ahead we had not listed, soon after our first listing, was being written when we
+                # listed: the place we took as the baseline was better than the real one (0.38.23).
+                late = seen_ahead is not None and (now - first_listed) <= LOCK_QUEUE_STALL_SECS and \
+                    any(name not in seen_ahead for name in listed)
+                seen_ahead = (seen_ahead or set()) | set(listed)
+                if best_pos < 0 or pos < best_pos or late:
+                    best_pos, last_progress = pos, now
+                elif (now - last_progress) > LOCK_QUEUE_STALL_SECS:
                     return self._acquire_lease_unfair(deadline)  # queue wedged — see LOCK_QUEUE_STALL_SECS
                 if pos == 0:
                     try:
