@@ -7934,3 +7934,44 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   Windows with Python 3.12 and 3.14. The other four hold the new lock to what the old one already did: an earlier
   version's lock is waited for, the age of a lock that was taken over starts again, and a date that cannot be set does
   not stop a steal.
+
+## Two lines in the adversarial grounder's contract: no space in a glob, no link inside one document (2026-12-23)
+
+- **What it answers:** two items the open list had carried since the field, each a text line for
+  `agents/adversarial-grounder.md`. The user asked for both on 2026-12-23 («haz las dos líneas del adversarial grounder»).
+  - *A brace glob with a space.* The adversarial grounder narrows its `Grep` to the configured files with a brace group
+    in `glob`. Claude Code cuts `glob` at whitespace, and a piece that opens a brace group without closing it is cut
+    again at its commas, so `{Cómo*,Del LLM*,…}` reached ripgrep as `{Cómo*`, … and ripgrep refused the search
+    (`unclosed alternate group`). Measured on 2026-12-16 at 11 failed Greps of 326, in 9 of 38 adversarial runs of
+    one field project since 11-12. Recounted on 2026-12-23 over the transcripts still on disk, by unique tool call:
+    9 of 264 in 7 of 29 runs (12-08 to 12-10), every one a brace group naming a file with a space; all 14 brace groups
+    without a space worked. No other agent of that project failed so. Each error was loud and the agent searched
+    again: one or two calls per run, no evidence lost.
+  - *A link inside one document.* 0.33.0's field case (2026-12-03): a counter-edge on a caveat in the notes' list of
+    what was still unchecked, which named its figure only through a mark the notes put on it in another section. Its
+    grounder rejected it `wrong-node`. Item 2 kept out «a link between two documents that the source never makes»
+    (0.8.1) and «a contradiction that no single span states», but said nothing of a link inside one note, so the
+    attacker read the mark as enough. 0.33.0's and 0.34.0's «Not done» offered the line with that one case.
+- **Decision:**
+  - The «Inputs you read» bullet on `Read`/`Grep` gets «Write no space in `Grep`'s `glob` (0.38.16)»: why the search
+    fails, `?` for each space (ripgrep's one-character wildcard, which matches the space and keeps the piece whole), or
+    the one file as `path`. Its examples are neutral file names, not the field's.
+  - Item 2 gets «So is a link inside one document (0.38.16)»: a caveat that names its figure or claim only through a
+    mark, a table row or a note in another passage does not state the attack where it stands. The attacker looks for
+    one passage that names both, and otherwise reports the link with both passages, since the fix is in the notes: in
+    that case the caveat was written next to the figure, which 0.33.0 lets a grounder ground the claim on.
+  - The report lists such a link beside two documents that disagree. The command's brief gets one sentence for each
+    line, next to the file list and to the «no single span» sentence it already had.
+- **Rejected alternatives:**
+  - *Leave the glob out and search the whole project folder.* It reaches `.kg/`, `canon/` and the evidence copies that
+    are not registered, none of which is a counter-span, and the field agents narrowed their searches on purpose.
+  - *Say it only in the brief, or only in the contract.* The contract is what the subagent keeps; the brief is where it
+    reads the file names, so the glob line sits beside them too. 0.35.1 did the same.
+  - *Tell every agent with `Grep`* (extractor, generator, annotator). None failed so in the field; the extractor reads
+    sections through `kg_section`. One line can follow when a field case shows up.
+  - *An engine check.* Neither line is something the engine sees: a glob never reaches it, and a counter-edge on a
+    linked caveat is a verbatim span, which the grounders already judge.
+- **Not checked live.** The next adversarial pass on a project whose file names hold spaces shows the first line; the
+  second needs a caveat linked by a mark, which is rarer.
+- **Pinned in:** `tests/test_fix_adversarial_glob_and_passages.py` (7 tests). On 0.38.15, 5 fail. The other two replay
+  Claude Code's cut on the contract's examples and on globs the field logged: they pin why the line is there.

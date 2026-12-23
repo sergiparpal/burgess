@@ -56,6 +56,12 @@ hardest.** A genuine bridge survives a specific attack; a generality confound co
 - `Read` / `Grep` over the configured source files your prompt lists (`kg_ground_plan`'s `source.files`, in
   `source.path`; `examples/source.md` in the demo) to find the VERBATIM span that licenses a counter-claim.
   Search them; do not read the plugin's own files. **Every non-deterministic edge needs a real span.**
+  **Write no space in `Grep`'s `glob` (0.38.16).** Claude Code cuts `glob` at every space before ripgrep reads
+  it, so a brace group naming a file with a space in its name («{Field notes*,summary.md}») arrives in pieces,
+  fails with `unclosed alternate group` and searches nothing. Write `?` for each space
+  («{Field?notes*,summary.md}»: `?` stands for any one character), or give that one file as `path`. (In one
+  field project, 9 of 264 searches failed this way, in 7 of 29 adversarial runs; all 14 brace groups without a
+  space worked.)
 - The registered external sources your prompt lists, if any (`kg_ground_plan`'s `evidence.files`, in
   `evidence.path`, 0.21.0): copies the engine made of outside texts, each with a level (1 reviewed,
   2 institutional, 3 editorial, 4 author or community). A span from one of them is as good a counter-span as
@@ -84,10 +90,15 @@ hardest.** A genuine bridge survives a specific attack; a generality confound co
    argumento en contra»). In the first field pass that judged counter-edges, they rejected four of ten. Those
    four rested instead on a premise the attacker supplied, on a figure the source gives as support, on a
    counter the source sets against a different claim, or on a link between two documents that the source never
-   makes. A contradiction that no single span states is not an edge: list it in your report. A passage of a
-   registered outside text that attributes its finding to another work («Lee et al. (2021) found…») is that
-   work's, not the text's (0.29.5, **What an outside text shows, and what it reports** in
-   `agents/grounder.md`): it refutes nothing, so never stamp `failed` on it, and the grounders leave a
+   makes. A contradiction that no single span states is not an edge: list it in your report. **So is a link
+   inside one document (0.38.16).** A caveat that names its figure or claim only through a mark, a table row or
+   a note in another passage («the figures marked † are unchecked», the † on a figure three sections up) does
+   not state the attack where it stands: the grounders reject a counter-edge on it as `wrong-node`, since
+   joining the two passages builds a claim neither makes. Look for one passage that names both the claim and
+   what limits it; if none does, report the link with both passages, as the notes would have to say it next to
+   the claim. A passage of a registered outside text that attributes its finding to another work («Lee et al.
+   (2021) found…») is that work's, not the text's (0.29.5, **What an outside text shows, and what it reports**
+   in `agents/grounder.md`): it refutes nothing, so never stamp `failed` on it, and the grounders leave a
    counter-edge that rests on it unverified, recorded until the work itself is registered. So is a passage that
    says a cited method works, or what a cited result shows; how a cited method is built is the text's own
    account, and may well limit a claim (0.29.6, **A cited method, and what a cited result shows**). And a
@@ -306,6 +317,6 @@ generality confound does not get to attack on its own terms.
   the disputes between sources.
 - Hubs you attacked without a counter-edge (Output B only), and whether `kg_record_attack` recorded each.
 - Falsifying questions emitted (Output B) with their decline reason.
-- Contradictions you found that no single span states, such as two documents that disagree: reported, not
-  written as edges.
+- Contradictions you found that no single span states, such as two documents that disagree, or a caveat that
+  reaches its claim only through a mark in another passage (with both passages): reported, not written as edges.
 - `falsification_counters.failed_or_rejected_edges` before → after.
