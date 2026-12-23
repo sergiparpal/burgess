@@ -7975,3 +7975,43 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   second needs a caveat linked by a mark, which is rarer.
 - **Pinned in:** `tests/test_fix_adversarial_glob_and_passages.py` (7 tests). On 0.38.15, 5 fail. The other two replay
   Claude Code's cut on the contract's examples and on globs the field logged: they pin why the line is there.
+
+## A re-examined item is shown the new paragraphs that flagged it (2026-12-23)
+
+- **What it answers:** an item of the open list since the field ground of 2026-12-06 on the first test project: a
+  source-set flag's `reexamine.context` is ranked over the whole file, not over the new text that raised the flag.
+  That day all 8 such flags were shown the rewritten passage, because it ranked high. The user asked on 2026-12-23 to
+  do the open list's small fixes one by one, and this was the first.
+  - The projector flags a rejected node or span-less edge when a new unit of a changed file shares `BEARING_WORDS` of
+    its words (0.24.5; new units since 0.37.1, `_new_source_units`). The flag stored the files, not the units.
+  - `_reexamine_view` gave `_ranked_context` over those files: their sections whose best paragraph shares the most of
+    the item's words, `NODE_SECTIONS` (3) of them. Old text that shares more words outranks the new unit, which may
+    share only three. Nothing else held the unit: by then the stored `source_units` are the file's units now.
+- **Decision:**
+  - The flag stores the digests of the new units that raised it (`projector.REEX_UNITS`, `new_units`), per file,
+    those that share `BEARING_WORDS` of the item's words, best first, at most `REEX_UNITS_MAX` (6) a file
+    (`Projector._bearing_units`). Kept in the stored flag and never shown in the advisory, as the audit mark is.
+  - A fresh flag for an item already flagged adds its units to the stored ones, the newest first
+    (`Projector.merge_flag_units`), as it already added its files (0.22.4). The refilter carries them.
+  - `kg_ground_item` gives `reexamine.new_text` and `new_text_total` (`KGEngine._flag_new_text`): those units found by
+    digest in the usable flagged files as they read now, ranked by the view's terms then in source order, at most
+    `NEW_TEXT_MAX`, each cut at `NEW_TEXT_CHARS`, with the section that holds it. The entries have the shape of
+    `span_gone.new_text` and `since_rejection.new_text`.
+  - `context` stays: the sections around, old text included, which a second look may need too.
+  - A flag raised before this version, or by a file read whole (no units stored and no ledger, `new_units` None),
+    names none: `new_text` is null and `context` is what the grounder has. So is a flag whose units the user rewrote
+    again before the ground.
+- **Rejected alternatives:**
+  - *Rank `context` over the new units only.* It would drop the old text around them, which the item was judged
+    against but which a second look reads the new paragraph with.
+  - *Read the new text from the ledger of sections read, as `span_gone.new_text` does (`_new_text_view`).* The flag is
+    raised by the stored units, not by the ledger, and the ledger leaves out a section no build has read: a section
+    the user adds raises a flag (0.37.1) and would show nothing. A registered source that is only evidence has no
+    ledger at all.
+  - *Store the units' text.* The index would carry a copy of the notes for every flag; a digest finds the unit again,
+    and one no longer in its file should not be shown.
+  - *Bump `PROJECTION_RULES` so open flags are raised again with units.* It re-tests no flag (the changed text is
+    gone by then), so it would only rebuild every index once for nothing.
+- **Not checked live.** The next note or source that bears on a rejected item in a field project shows it.
+- **Pinned in:** `tests/test_fix_reexamine_new_text.py` (12 tests). On 0.38.16 all 12 fail; the gap test's three
+  `context` sections are the three old ones there too.

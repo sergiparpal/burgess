@@ -402,9 +402,12 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
     0.38.11 its body stopped at 600 characters without saying so, so a long compression was judged on the part shown.
   - For an item your batch marks `re-examine` because a source changed after it was rejected (0.22.4):
     `reexamine`, with `reason` (why it was flagged), `files` (the sources whose changed text shares its words,
-    each with its level and `usable`) and `context`, the usable sections of those files that share the most of
-    its words, ranked as a node's `source_context` is. Its usual evidence comes too, but that is what it was
-    judged against before; `reexamine.context` is what is new. An edge flagged because its own span's file
+    each with its level and `usable`), `new_text`, the new paragraphs that raised the flag (0.38.17), with
+    `new_text_total`, and `context`, the usable sections of those files that share the most of its words, ranked
+    as a node's `source_context` is, old text and new. Its usual evidence comes too, but that is what it was
+    judged against before: judge it on `new_text` first, the text no verdict on it has read, and on `context`
+    around it. `new_text` is null for a flag raised before 0.38.17, or by a file whose new text could not be told
+    from its old: `context` is then what you have. An edge flagged because its own span's file
     changed has `context: null` there: judge its span in its own `context`, which is that file's text now, and
     read `since_rejection` when it comes (0.33.0), the text that file gained since the claim was rejected.
   - For an item your batch marks `span gone` (0.27.0): `span_in_source` is `false`, `context` is `null`, and

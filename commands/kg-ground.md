@@ -216,7 +216,8 @@ verdicted items on its own: these flags are how they come back up, and since 0.2
      text). `files` (0.22.3) names the sources with such a paragraph.
 2. **Do not re-check them yourself.** The plan already holds the rejected ones, every one rather than the 50
    the list shows, as items marked `re-examine` (`queue.reexaminable`, 0.22.4), and the Stage 1 grounders judge
-   them with the sections of the source that flagged them (`kg_ground_item`'s `reexamine`). A rejected edge whose
+   them with the new paragraphs that flagged them and the sections of their source around them (`kg_ground_item`'s
+   `reexamine`, 0.38.17). A rejected edge whose
    own file changed also comes with `since_rejection` (0.33.0), the paragraphs that file gained since the
    rejection: its grounder may ground it on one that states it, which moves the claim's span there once a second
    grounder confirms it. This command never calls `kg_ground`. Tell the user in a line how many come back for a
@@ -293,7 +294,8 @@ that passage states the node itself; if it states only a neighbouring claim, wit
 with kg_ground(verdict "unverified", note saying what the passage lacks) and reject any other node no-support.
 An item marked re-examine that is not grounded was rejected before and is judged again:
 a node the user asked to have judged again, or an item a source changed under since its verdict, which then
-comes with reexamine, the sections of that source that share its words. Judge it on those as well, and stamp
+comes with reexamine: new_text, the new paragraphs of that source that flagged it, and context, the sections of
+that source that share its words. Judge it on those as well, new_text first, and stamp
 your verdict even though its `from` is that rejection: a rejection again is a verdict too, and it answers the
 re-examination. A rejected edge may also come with since_rejection, the paragraphs of its file written or rewritten
 since it was rejected, whatever their words: if one of them states the claim, ground it with that passage as

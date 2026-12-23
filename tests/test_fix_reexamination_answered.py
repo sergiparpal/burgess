@@ -456,7 +456,9 @@ def test_the_grounder_always_stamps_a_re_examined_item():
     flat = _flat(GROUNDER)
     assert "**Always stamp one**, rejected again included" in flat
     assert "Never record a re-examined item with `kg_record_unsupported`" in flat
-    assert "`reexamine.context` is what is new" in flat
+    # Through 0.38.16 «`reexamine.context` is what is new»; the new text is `reexamine.new_text` since 0.38.17
+    # (tests/test_fix_reexamine_new_text.py), and `context` holds old text too.
+    assert "judge it on `new_text` first, the text no verdict on it has read" in flat
 
 
 def test_the_tool_texts_describe_the_answer_and_the_queue():

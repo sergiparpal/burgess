@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.38.17 — 2026-12-23
+
+A rejected item that comes back for a second look because a source gained new text about it is now shown that text.
+
+### Fixed
+
+- **The grounder of a rejected item flagged by new text is shown the paragraphs that flagged it.**
+  - When a note or a source gains a paragraph that shares three words with a rejected idea, a rejected node or a
+    rejected proposal, `/burgess:kg-ground` sends it to a grounder again. Until now that grounder was shown the three
+    sections of the whole file that share the most of the item's words. Old text that shares more of them, which the
+    rejection had already judged, could fill those three places, and the new paragraph never reached the grounder.
+  - In the field ground of 2026-12-06 the 8 items flagged this way happened to be shown the passage the user had
+    rewritten, because it ranked high in its file. In a test note with three old sections that share all four of an
+    idea's words, a new paragraph sharing three of them was left out.
+  - Now each flag remembers the new paragraphs that raised it, at most six a file, and `kg_ground_item` shows them as
+    `reexamine.new_text`, as the file reads now. The grounder judges the item on them first, and on the file's best
+    sections around them, which are still shown.
+  - A flag raised before this version names no paragraph, and neither does one raised by a file whose new text cannot
+    be told from its old; those are shown the sections, as before. A paragraph rewritten again before the ground is
+    no longer in its file, and is not shown.
+
+### Upgrading
+
+- Nothing to do. A flag already open keeps working as before until a verdict answers it.
+- A session opened before the update keeps the old instructions, so open a new one.
+
+### Tests
+
+- `tests/test_fix_reexamine_new_text.py` (12 tests). On 0.38.16 all 12 fail. One of them reproduces the gap: on
+  0.38.16 the item's three sections are the three old ones.
+
 ## 0.38.16 — 2026-12-23
 
 Two lines in the adversarial grounder's instructions, the agent `/burgess:kg-ground` sends to attack the graph's hubs.
