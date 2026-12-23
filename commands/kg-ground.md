@@ -443,7 +443,8 @@ Task(
     shows its own mechanism failing for its purpose or states its contrary, then write the counter-edge and call
     kg_ground(failed, refuted_by) on the idea, which the engine holds for a second grounder; when the passage only
     limits it or refutes a neighbouring claim, record the attack with kg_record_attack instead.
-    Source files to search for counter-spans: <the plan's source.files>, in <source.path>.
+    Source files to search for counter-spans: <the plan's source.files>, in <source.path>. In Grep's
+    glob write ? for each space in a file name: Claude Code cuts a glob at its spaces.
     Registered external sources, also searchable: <the plan's evidence.files with their levels>, in
     <evidence.path> (write "none" when the list is empty). The notes' levels and whether each may refute:
     <the plan's evidence.notes>; required level <evidence.required_level>.
@@ -462,7 +463,8 @@ Task(
       3. For each hub where kg_write accepted no counter-edge, record the attack with
          kg_record_attack(hub_id=<hub-id>, question=<your falsifying question>, reason=<no-span|vague>).
     Write a counter-edge only when its span, in its own context, sets itself against the claim it attacks.
-    A contradiction that no single span states goes in your report, not into an edge.
+    A contradiction that no single span states goes in your report, not into an edge: one inside a single
+    note too, a caveat that reaches its claim only through a mark, a row or a note in another passage.
     Respect the per-run attack cap. A `failed` edge is negative information (§1.7): never pruned,
     surfaced later as a falsification counter. Report: counter-edges written, edges failed, the failed
     verdicts the engine refused (the disputes), each hub you attacked without a counter-edge and whether

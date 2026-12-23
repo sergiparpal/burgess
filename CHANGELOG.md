@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.38.16 — 2026-12-23
+
+Two lines in the adversarial grounder's instructions, the agent `/burgess:kg-ground` sends to attack the graph's hubs.
+Each answers something seen in the field. Neither changes what a counter-edge needs or when a claim is marked failed.
+
+### Fixed
+
+- **A search narrowed to files with a space in their names no longer fails.**
+  - The adversarial grounder searches your notes with Claude Code's Grep, and often narrows a search to several files
+    at once with a brace group, such as `{Field notes*,summary.md}`. Claude Code cuts that pattern at its spaces before
+    the search sees it. A brace group naming a file with a space arrives in pieces, and the search fails without
+    searching.
+  - In one field project, 9 of the adversarial grounder's 264 searches failed this way, in 7 of 29 runs. Every one named
+    a file with a space in its name, and all 14 brace groups without a space worked. The agent saw the error and
+    searched again each time, so no evidence was lost: one or two calls per run.
+  - Now its instructions, and the brief `/burgess:kg-ground` gives it, say to write `?` for each space
+    (`{Field?notes*,summary.md}`), which matches any one character.
+- **A caveat that reaches its claim only through a mark elsewhere is reported, not written as a counter-edge.**
+  - On 2026-12-03 the adversarial grounder wrote a counter-edge on a caveat in a list of what was still unchecked. The
+    caveat named the figure it limited only through a mark the notes put on that figure in another section. Its
+    grounder rejected it: the passage does not state the attack where it stands, and joining two passages builds a
+    claim neither makes. The instructions already said so of a link between two documents, not of one inside a single
+    note.
+  - Now they say it of both. The adversarial grounder looks for one passage that names the claim and its limit
+    together, and if there is none, it reports the link with both passages. The fix is then in the notes: in that
+    case the caveat was written next to the figure, and since 0.33.0 a grounder can ground the rejected claim on that
+    new passage.
+
+### Upgrading
+
+- The engine's venv is rebuilt once, in the first session after the update, so that session takes a little longer to
+  connect. Since 0.38.15 `pyproject.toml` has raised three minimum versions: model2vec to 0.13.0, PyYAML to 6.0.5, and
+  anthropic, used only by the backend extra, to 2.22.0. model2vec 0.13.0 gave the same vectors as 0.12.1, bit for bit,
+  on 489 texts up to 20,000 characters long, with the same native file under it, so a saved idea project needs nothing.
+- A session opened before the update keeps the old instructions, so open a new one.
+
+### Tests
+
+- `tests/test_fix_adversarial_glob_and_passages.py` (7 tests). On 0.38.15, 5 fail. The other two replay the field's
+  failure on the examples the instructions give and on globs the field logged, as Claude Code cuts them: they pin the
+  reason for the line, which 0.38.15 did not change.
+
 ## 0.38.15 — 2026-12-17
 
 A lock that a dead process left behind can no longer stop the whole Burgess server. The idea engine, which serves
