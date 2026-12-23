@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.38.19 — 2026-12-23
+
+A page that a browser on the same machine opens without complaint is no longer refused for its certificate.
+
+### Fixed
+
+- **Fetched sources are checked by the operating system's own certificate verifier.**
+  - `/burgess:kg-sources` and its scouts fetch pages through the engine. Until now Python checked each site's
+    certificate against a snapshot of the system's certificates. Windows installs many root and intermediate
+    certificates only when its own verifier first meets a site that needs them, so Python could refuse a site that
+    nothing on the machine had visited yet.
+  - In the end-to-end run of 2026-11-25 on Windows, two law.cornell.edu pages failed with «unable to get local issuer
+    certificate», and the same fetch worked minutes later.
+  - Now the engine asks the system's verifier through `truststore`: Windows' own on Windows, macOS' on macOS, the
+    system store on Linux. The chain and the host name are checked as before; only who checks them changes. Where
+    `truststore` cannot be loaded, the engine falls back to Python's own check, as before.
+  - Checked on Windows with the plugin's own Python: `truststore` loads and verifies under Smart App Control. The
+    2026-11-25 failure does not reproduce any more, because Windows has had that certificate since.
+
+### Upgrading
+
+- `truststore` is now a declared dependency. It was already in every Burgess venv through the MCP library, so
+  nothing new is downloaded, but `pyproject.toml` changed: the engine's venv is rebuilt once, in the first session
+  after the update, which takes a little longer to connect.
+- A session opened before the update keeps the old instructions, so open a new one.
+
+### Tests
+
+- `tests/test_fix_fetch_system_verifier.py` (6 tests). On 0.38.18 all 6 fail: there the opener was given no
+  context at all, so even the fallback's tests find none.
+
 ## 0.38.18 — 2026-12-23
 
 When you register a source found for some items, the answer now says why any of those items does not come back to be

@@ -61,6 +61,7 @@ import codecs
 import hashlib
 import json
 import re
+import ssl
 import threading
 import time
 import urllib.error
@@ -737,9 +738,29 @@ class Fetched:
     final_url: str
 
 
+def _ssl_context() -> ssl.SSLContext:
+    """How a fetch verifies a site's certificate (0.38.19): by the operating system's own verifier through
+    `truststore` (Windows' CryptoAPI, macOS' Security framework, the system store on Linux), else by Python's
+    default context. Either way the chain and the host name are checked; only who checks them changes.
+
+    Python's default context reads a snapshot of the system's certificates and asks nobody for a missing one.
+    Windows installs many roots and intermediates only when its own verifier first meets a site that needs them.
+    In the end-to-end run of 2026-11-25 on Windows, two law.cornell.edu pages failed with «unable to get local
+    issuer certificate», and the same fetch from the same Python worked minutes later: something else on the
+    machine had made Windows fetch the certificate meanwhile. truststore asks the verifier that does. It is a
+    dependency of its own since 0.38.19 (it was already in the venv, through the MCP library's HTTP client); a
+    venv where it cannot be imported falls back to the default context, as through 0.38.18."""
+    try:
+        import truststore
+        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    except Exception:  # noqa: BLE001 — missing, or refused by the platform: Python's own verification still holds
+        return ssl.create_default_context()
+
+
 def _urlopen(req, timeout):
-    """The opener `fetch` uses (module-level, so a test replaces it: the suite never touches the network)."""
-    return urllib.request.urlopen(req, timeout=timeout)
+    """The opener `fetch` and the catalogue search use (module-level, so a test replaces it: the suite never
+    touches the network). Certificates are checked by `_ssl_context`."""
+    return urllib.request.urlopen(req, timeout=timeout, context=_ssl_context())
 
 
 def fetch(url: str, *, timeout: float = FETCH_TIMEOUT, max_bytes: int = MAX_BYTES) -> Fetched:

@@ -8105,3 +8105,38 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Not checked live.** The next registration under `find` for an item with a verdict shows it.
 - **Pinned in:** `tests/test_fix_found_for_not_back.py` (8 tests). On 0.38.17, 7 fail; the one that passes there
   checks that nothing is added when every item comes back.
+
+## A fetched source's certificate is checked by the system's verifier (2026-12-23)
+
+- **What it answers:** «a passing TLS failure (`truststore`)», carried in every «Not done» list since the end-to-end
+  run of 2026-11-25. That day the Windows engine refused two law.cornell.edu pages with «[SSL:
+  CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate», and the same fetch
+  from the same Python worked minutes later. The third of the small fixes the user asked to do one by one on
+  2026-12-23.
+  - `evidence._urlopen` called `urllib.request.urlopen` with no context: Python's default, which on Windows loads the
+    certificate stores once (`ssl.enum_certificates`) and fetches nothing. Windows installs many roots and
+    intermediates on demand, when CryptoAPI first builds a chain that needs them (automatic root update, AIA
+    fetching). A site no program on the machine had verified yet was refused, and passed once one had.
+  - `truststore` hands verification to the platform (CryptoAPI on Windows, the Security framework on macOS, OpenSSL
+    with the system store on Linux). It was already in every venv, through `mcp`'s HTTP client (`httpx2`,
+    `httpcore2`: `truststore>=0.10`).
+- **Decision:**
+  - `evidence._ssl_context()` gives `truststore.SSLContext(PROTOCOL_TLS_CLIENT)`: certificates required and host
+    names checked, as Python's default. Any failure to build it, a missing package or a platform that refuses it,
+    falls back to `ssl.create_default_context()`. `_urlopen` passes it, so a page fetch, a probe and the OpenAlex
+    search all verify the same way.
+  - `truststore>=0.10,<1` is declared in `pyproject.toml`: the engine imports it, and a dependency that only another
+    package pulls in can leave with that package's next release. The stamp changes, so each venv is rebuilt once,
+    downloading nothing new.
+- **Rejected alternatives:**
+  - *`truststore.inject_into_ssl()`.* It patches `ssl.SSLContext` for the whole process, the MCP server's own
+    connections included. The engine needs it in one place.
+  - *Retry a failed verification.* A retry seconds later meets the same snapshot; the case passed minutes later only
+    because another program had made Windows fetch the certificate.
+  - *`certifi`.* A second fixed bundle, which would refuse a site Windows trusts through a root installed on demand,
+    and would ignore a company's own root installed on the machine.
+- **Checked on Windows (2026-12-23):** the plugin venv's Python 3.14.3 with truststore 0.10.5 fetched
+  `https://www.law.cornell.edu/rules/fre/rule_106` both ways, 200; Smart App Control let it load. The failure itself
+  cannot be replayed on demand: Windows has had that certificate since.
+- **Pinned in:** `tests/test_fix_fetch_system_verifier.py` (6 tests). On 0.38.18 all 6 fail: `urlopen` got no
+  `context`, so the fallback's tests find none either.

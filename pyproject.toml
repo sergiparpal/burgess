@@ -1,6 +1,6 @@
 [project]
 name = "kg-engine"
-version = "0.38.18"
+version = "0.38.19"
 description = "Deterministic graph engine for the Burgess Claude Code plugin"
 requires-python = ">=3.10"
 # Core, always-installed dependencies. Each is verified to install from wheels with no
@@ -22,6 +22,10 @@ dependencies = [
     "pydantic>=2.14.4,<3",      # the boundary contract (P_write validation)
     "networkx>=3,<4",           # node-link graph.json interchange
     "pyyaml>=6.0.5,<7",             # pack.yaml / glossary loader
+    # A fetched source's certificate is checked by the operating system's own verifier (0.38.19,
+    # evidence._ssl_context): on Windows, Python's default context misses a root or an intermediate Windows has
+    # not installed yet. Already in every venv through mcp's HTTP client; declared because the engine imports it.
+    "truststore>=0.10,<1",
     # Upper bounds pin BELOW the next (unverified) major so a fresh user venv can't silently pull a
     # breaking API change that the guarded _leiden import would degrade through rather than surface
     # (review-low). Verified working at igraph 1.0.0 / leidenalg 0.12.0; lift the cap after testing a
