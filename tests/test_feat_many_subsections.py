@@ -50,9 +50,10 @@ def claim(i: int) -> str:
 
 def item(i: int, size: int) -> str:
     """One `###` item of a catalog, of about ``size`` characters, with a claim and a weak point. A blank line follows
-    its heading, as under all 165 `###` headings of the first test project's notes: a paragraph right under a heading
-    shares its read unit in a section read whole (`buildplan.section_units`), and a piece's own heading is no unit,
-    so such a piece of a section read whole before the cut comes back once as changed (DECISIONS, 0.37.0)."""
+    its heading, as under all 165 `###` headings of the first test project's notes. Through 0.38.19 a paragraph right
+    under a heading shared its read unit in a section read whole (`buildplan.section_units`), and a piece's own
+    heading is no unit, so such a piece of a section read whole before the cut came back once as changed (DECISIONS,
+    0.37.0); since 0.38.20 the heading is a unit of its own (tests/test_fix_heading_own_unit.py)."""
     filler = " ".join(f"Detalle {i}.{k} de la estructura." for k in range(max(1, size // 32)))
     return (f"### 3.{i} Estructura {i}\n\n"
             f"{claim(i)}. {filler}\n"

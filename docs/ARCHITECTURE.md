@@ -319,7 +319,9 @@ waiting for a source (`KGEngine.WAKE_WORDS`), which since 0.37.4 also asks for a
 changed text is the text no file held at the previous projection (0.37.1, `Projector._new_source_units`: each
 projection stores the digests of its files' units, `source_units`, since 0.37.2 the units the ledger of sections
 read cuts, a paragraph, a list item, a table row; 0.37.1 stored paragraphs, `source_file_units`, and a numbered list
-with no blank line between its items was one; an index without units reads the ledger). Since 0.37.2 a claim quoting
+with no blank line between its items was one; an index without units reads the ledger). Outside fenced code a heading
+inside a section is a unit of its own (0.38.20, `buildplan.section_units`): through 0.38.19 a paragraph written right
+under it joined it, and a piece cut from a section read whole showed that paragraph as new once. Since 0.37.2 a claim quoting
 a changed file is flagged only where the change bears on it (`Projector._span_file_bears`): its span left the file,
 new text lies in the section that holds its span, or new text shares three of the words of what it claims; through
 0.37.1 any edit of that file flagged it (0.14.4). An edited note wakes a waiting item by the text it gained since the

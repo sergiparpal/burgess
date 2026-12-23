@@ -8140,3 +8140,38 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   cannot be replayed on demand: Windows has had that certificate since.
 - **Pinned in:** `tests/test_fix_fetch_system_verifier.py` (6 tests). On 0.38.18 all 6 fail: `urlopen` got no
   `context`, so the fallback's tests find none either.
+
+## A heading inside a section is a unit of its own (2026-12-23)
+
+- **What it answers:** 0.37.0's first «Not done», the fourth of the small fixes the user asked to do one by one on
+  2026-12-23: a covered piece whose `###` heading has text right under it, of a section read whole before the cut,
+  comes back once as changed. `buildplan.section_units` starts a unit at a heading and ends it only at a blank line
+  or another unit start, so a section's record held the heading joined to the line under it; the piece, whose own
+  heading is no unit, held the line alone, a digest no record had.
+- **Measured on 2026-12-23** (all `.md` of the four test projects, their evidence copies included, and the user's
+  notes folder: 75 files, 1,762 planned sections, 19,846 units):
+  - A heading rule that ignored fenced code changed 8 sections. Three were code: a talk note's appendix, in the
+    first test project and in the notes folder, writes Turtle comments (`# Paso 1: jerarquías`) at the start of
+    its code lines, and another note writes a Python comment. The first test project has built that appendix, so its
+    section would have come back once as changed.
+  - The rule outside fenced code (`sources._FENCE_RE`, as `_chunks` cuts) changes 5 sections, all in two notes of
+    the folder that no project holds: an idea note writes «### c1b · …» then «*Ronda 1*» under every idea, and a
+    research log writes a line under two `###`. No unit of the four projects changes, so no record or stored
+    `source_units` meets a new unit by this change.
+- **Decision:**
+  - Outside fenced code, a line that is a Markdown heading (`_HEADING_LINE`: one to six `#`, then a space or the
+    end) ends its unit on its own line. A `#` line starts a unit as before (`_UNIT_START`), so `#etiqueta` still
+    joins the line under it, and inside a fence a `#` comment keeps the code under it.
+  - The section's own heading is still dropped (it states no claim), so a piece's units are now a subset of its
+    parent's.
+- **Rejected alternatives:**
+  - *Drop every heading from the units.* A rewritten `###` title, which in the user's idea notes is the idea itself,
+    would no longer count as new text.
+  - *Also accept a record's joined digest when testing a piece's first unit.* Every reader of the ledger and of the
+    stored units would need it, for records none of the projects holds.
+  - *Bump `PROJECTION_RULES`.* No stored unit changes in the field; a rebuild of every index would buy nothing.
+- **Not done:** a record written before 0.38.20 for a section with such a heading still joins it; a piece cut
+  from that section comes back once, as before. None exists in the test projects.
+- **Pinned in:** `tests/test_fix_heading_own_unit.py` (9 tests). On 0.38.19, 4 fail; the 5 that pass pin the
+  units that must not change. `tests/test_feat_many_subsections.py`'s `item` docstring now says the limit it
+  avoided is fixed.

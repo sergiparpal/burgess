@@ -28,7 +28,7 @@ from typing import Iterable, Mapping
 
 from . import envconfig
 from .model import normalize_text
-from .sources import PlannedSection, SourceSet, plan_sections
+from .sources import _FENCE_RE, PlannedSection, SourceSet, plan_sections
 
 _QUOTES = ("'", '"')
 # A trailing run of ASCII digits after whitespace: the wave size. `[0-9]`, never `\d`, which also matches
@@ -522,6 +522,9 @@ def edgeless_records(lines) -> "dict[tuple[str, str, str], dict]":
 
 # A unit starts at a list item, a numbered item, a table row or a heading line, or after a blank line.
 _UNIT_START = re.compile(r"\s*(?:[-*+]\s|\d+[.)]\s|\||#)")
+# A Markdown heading line (`#` to `######`, then a space or the line's end), which ends its unit on its own line
+# outside fenced code (0.38.20, `section_units`).
+_HEADING_LINE = re.compile(r"\s{0,3}#{1,6}(?:\s|$)")
 
 # How many claims already written from a section `kg_section` hands a re-reading extractor at most, the same
 # cap as the known nodes: a section quoted by more than this is rare, and `written_more` counts the rest.
@@ -532,13 +535,21 @@ def section_units(text: str) -> "list[str]":
     """The units of a section's text, in order: each paragraph, list item and table row, verbatim, without the
     section's heading line (its title, which states no claim of its own). A unit with no letter or digit (a
     table's separator row, a rule) is left out. A paragraph re-wrapped over other lines is the same unit, since
-    `unit_digest` reads the normalized text."""
+    `unit_digest` reads the normalized text.
+
+    A heading inside the section is a unit of its own (0.38.20), outside fenced code, where a `#` line is a
+    comment. Through 0.38.19 it was joined to a paragraph written right under it, with no blank line between: a
+    section read whole recorded `### Title` and its first paragraph as one unit, and once the section was cut at
+    its `###` (0.36.0, 0.37.0) the piece, whose own heading is not a unit, showed that paragraph as text no build
+    had read. In the test projects no unit changes: every heading there is followed by a blank line, a list item or
+    a table row, which ended its unit already."""
     lines = (text or "").splitlines()
     first = next((i for i, ln in enumerate(lines) if ln.strip()), None)
     if first is not None and lines[first].lstrip().startswith("#"):
         lines = lines[first + 1:]
     units: "list[str]" = []
     current: "list[str]" = []
+    in_fence = False
 
     def flush() -> None:
         if current:
@@ -548,12 +559,16 @@ def section_units(text: str) -> "list[str]":
             current.clear()
 
     for line in lines:
+        if _FENCE_RE.match(line):
+            in_fence = not in_fence
         if not line.strip():
             flush()
             continue
         if current and _UNIT_START.match(line):
             flush()
         current.append(line)
+        if not in_fence and _HEADING_LINE.match(line):
+            flush()
     flush()
     return units
 
