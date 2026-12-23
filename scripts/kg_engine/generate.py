@@ -252,16 +252,18 @@ def _is_failure(failures: set, source: str, relation: str, target: str) -> bool:
             or edge_id(target, relation, source) in failures)
 
 
-def _rank(cands: list, k: int) -> list:
+def _rank(cands: list, k: int, *, specific_first: bool = False) -> list:
     """Deterministic ordering: stable sort by score DESC, tie-broken by a stable identity so repeated
-    runs over the same graph are byte-identical (PLAN §"deterministic ordering")."""
+    runs over the same graph are byte-identical (PLAN §"deterministic ordering"). `specific_first` puts the
+    candidate's specificity DESC between the two (periphery, 0.38.22): the score stays what it scores, and
+    of equal scores the more specific candidate comes first instead of the smaller id."""
     def key(c):
         ident = (c.source, c.relation, c.target, c.label, c.node_type)
-        return (-c.score, ident)
+        return (-c.score, -c.specificity, ident) if specific_first else (-c.score, ident)
     return sorted(cands, key=key)[: max(0, int(k))]
 
 
-def _rank_spread(cands: list, k: int, cap: int = ENDPOINT_CAP) -> list:
+def _rank_spread(cands: list, k: int, cap: int = ENDPOINT_CAP, *, specific_first: bool = False) -> list:
     """`_rank`'s order, keeping a candidate only while both of its endpoints have taken fewer than `cap`
     slots (see ENDPOINT_CAP). It walks the whole ranked list and decides each candidate on the ones kept
     before it, so cutting at k keeps exactly what a larger k keeps first. `run_generators` relies on that:
@@ -269,7 +271,7 @@ def _rank_spread(cands: list, k: int, cap: int = ENDPOINT_CAP) -> list:
     k = max(0, int(k))
     kept: list = []
     slots: dict = defaultdict(int)
-    for c in _rank(cands, len(cands)):
+    for c in _rank(cands, len(cands), specific_first=specific_first):
         if len(kept) >= k:
             break
         if slots[c.source] >= cap or slots[c.target] >= cap:
@@ -753,7 +755,17 @@ def periphery(G, *, failures, k=10, adj=None) -> list:
     distribution — nodes whose precomputed `degree` is > 0 (degree-0 orphans are surfaced by
     kg_agenda, not re-proposed here) and <= the 25th-percentile degree, computed by the nearest-rank
     rule (no interpolation) so the threshold is byte-stable across repeated runs over the same graph
-    (G6). Reuses BRIDGES_RELATION (an existing pack edge_type) — never a new type."""
+    (G6). Reuses BRIDGES_RELATION (an existing pack edge_type) — never a new type.
+
+    The order (0.38.22). In the bottom quartile of a sparse graph every source has degree 1, so it has one
+    neighbour and shares at most that one with any anchor: every candidate scores (1/2)·(1+1) = 1.0, and through
+    0.38.21 `_rank` broke the tie by source id. On the first test project's graph of 2026-12-16 (1,295 nodes)
+    all 415 candidates scored 1.0 and the slate was its first ten ids, a-nesi … alpha-beta-crown. Two more
+    things wasted it: two degree-1 siblings that each picked the other as anchor were proposed twice, once each
+    way (94 of 321 pairs there), and the dedup then surfaced fewer than k; and nothing kept one shared hub from
+    taking every slot. Now a pair is proposed once (from the smaller id, the first in `peripheral`), equal
+    scores rank by pair specificity (the anchor rule's own tie-break, §4), and the slate keeps the endpoint cap
+    of bridge and seed (`ENDPOINT_CAP`). There the first ten span 9 communities, not ten ids under «a»."""
     # periphery only needs the undirected ADJACENCY (it never walks `und`); resolve adj like `bridge`
     # does, so a standalone single-mechanism run pays no wasted `G.to_undirected()` build.
     adj = _resolve_adj(G, adj)
@@ -771,6 +783,7 @@ def periphery(G, *, failures, k=10, adj=None) -> list:
     threshold = deg_values[p_idx]
     peripheral = sorted(n for n in nodes if 0 < degree[n] <= threshold)
     cands: list = []
+    proposed: set = set()  # the pairs already proposed, either way round: `bridges` is symmetric here
     for u in peripheral:
         nbu = adj[u]
         # the best non-adjacent connectable anchor: most shared neighbours, then the MORE SPECIFIC
@@ -790,6 +803,9 @@ def periphery(G, *, failures, k=10, adj=None) -> list:
         if not options:
             continue  # no non-adjacent connectable anchor — skip this peripheral source
         shared, _spec_v, v = min(options, key=lambda t: (-t[0], -t[1], t[2]))
+        if frozenset((u, v)) in proposed:
+            continue  # v, peripheral too, already proposed this pair the other way round
+        proposed.add(frozenset((u, v)))
         deg_u = degree[u]
         # score = peripherality (low source degree) × connectability (shared-neighbour count): monotone
         # in BOTH, never collapsed with specificity (which travels in its own field — §4 / G4).
@@ -801,7 +817,7 @@ def periphery(G, *, failures, k=10, adj=None) -> list:
                        f"bottom-quartile ≤ {threshold}) ⇄ '{_attr(G, v, 'label', v)}' sharing {shared} "
                        f"neighbour(s) — sourced FROM the periphery the hub-seeking mechanisms ignore, "
                        f"NOT a hub transplant")))
-    return _rank(cands, k)
+    return _rank_spread(cands, k, specific_first=True)
 
 
 # --------------------------------------------------------------------------- partition / loading helpers

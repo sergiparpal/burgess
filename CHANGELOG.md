@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.38.22 — 2026-12-23
+
+`/burgess:kg-generate all` no longer fills its periphery ideas from the start of the alphabet.
+
+### Fixed
+
+- **The periphery mechanism ranks equal scores by specificity, proposes a pair once and spreads its slots.**
+  - `periphery` proposes a link from each of the graph's least connected nodes to a node that shares a neighbour
+    with it. In a graph like yours those nodes have one neighbour each, so every candidate gets the same score, and
+    the tie went to the node's id. On your first test project's graph (1,295 nodes) all 415 candidates scored the
+    same, and the ten shown were the first ten ids, from `a-nesi` to `alpha-beta-crown`.
+  - Two such nodes that picked each other were proposed twice, once each way. The duplicate was then dropped, so
+    fewer than the ten asked for could be shown: 94 of the 321 pairs there came both ways.
+  - Now equal scores go to the more specific pair, the rule that already picks each node's partner. A pair is
+    proposed once, and no node takes more than two of the slots, as in `bridge` and `seed`. There the ten shown
+    come from 9 different communities of the graph.
+- The other mechanisms and the default set are unchanged: `periphery` runs only with `all` or by name.
+
+### Upgrading
+
+- Nothing to do. A session opened before the update keeps the old engine, so open a new one.
+
+### Tests
+
+- `tests/test_fix_periphery_ties.py` (9 tests). On 0.38.21, 7 fail; the 2 that pass pin that every candidate ties
+  and that one graph gives one slate.
+
 ## 0.38.21 — 2026-12-23
 
 An extractor reading a long section of a large graph now sees the systems and methods the section names by a proper
