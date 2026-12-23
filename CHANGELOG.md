@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.38.18 — 2026-12-23
+
+When you register a source found for some items, the answer now says why any of those items does not come back to be
+judged on it.
+
+### Fixed
+
+- **An item a source was found for that does not come back is named, with the reason.**
+  - `/burgess:kg-sources` registers a source with the items it was found for: the ones you name and the ones the
+    search log shows a scout found it for. Its report lists the waiting items that come back to the next
+    `/burgess:kg-ground`. An item of the first list that was not waiting, or still waits, was missing from the
+    second, and nothing said why.
+  - In the field run of 2026-11-30 the search log matched a page to two items. One had been grounded the night
+    before, so it did not come back, and the session told the user that the engine did not say why.
+  - Now the answer lists such items in `found_for_not_back`, each with its reason: it already has a verdict (and
+    which), it was not waiting for a source, it keeps waiting because the policy does not accept the source's level,
+    or the graph no longer holds it. `/burgess:kg-sources` reports them apart, with that reason.
+
+### Upgrading
+
+- Nothing to do. A session opened before the update keeps the old instructions, so open a new one.
+
+### Tests
+
+- `tests/test_fix_found_for_not_back.py` (8 tests). On 0.38.17, 7 fail. The one that passes there checks that
+  nothing is added when every item comes back.
+
 ## 0.38.17 — 2026-12-23
 
 A rejected item that comes back for a second look because a source gained new text about it is now shown that text.

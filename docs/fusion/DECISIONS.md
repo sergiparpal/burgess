@@ -8015,3 +8015,28 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Not checked live.** The next note or source that bears on a rejected item in a field project shows it.
 - **Pinned in:** `tests/test_fix_reexamine_new_text.py` (12 tests). On 0.38.16 all 12 fail; the gap test's three
   `context` sections are the three old ones there too.
+
+## A registration names the items it was found for that do not come back (2026-12-23)
+
+- **What it answers:** an item of the open list since the field run of 2026-11-30 on the phase-3 project, the
+  second of the small fixes the user asked to do one by one on 2026-12-23. `kg_source_add` records in `found_for`
+  the items the caller names and those the search log matches (`KGEngine._found_items`), and reports in
+  `comes_back` (0.24.5) the items waiting before the copy was written and not after. That day the log matched two
+  items; one was grounded the night before, so it was in `found_for` and not in `comes_back`, and the session told
+  the user «el motor no dice por qué». `commands/kg-sources.md` said nothing of the case either.
+- **Decision:**
+  - `_comes_back` adds `found_for_not_back`, each id of `found_for` not listed in `comes_back`, with `why`:
+    `judged` with `state` (any state but unverified), `still-waiting` (in the waiting set after the registration:
+    a copy the policy does not accept), `not-waiting` (unverified, with no unsupported record that holds), or
+    `no-such-item` (no node or edge of that id). Absent when empty, so a registration with nothing to explain
+    answers as before.
+  - `commands/kg-sources.md` step 5 names each reason in words the user reads, and tells the agent never to say
+    the engine does not say why. The tool description and `tools.md` list the field.
+- **Rejected alternatives:**
+  - *A line in the command alone.* The agent would know the possible reasons, not which one holds: it would have to
+    look each item up, and a grounded item and an item merged since look alike from the registration.
+  - *Leave a judged item out of `found_for`.* The record keeps what the source was found for: `search_context`, the
+    re-judges and a later reader of the registry use it, whatever the item's state then.
+- **Not checked live.** The next registration under `find` for an item with a verdict shows it.
+- **Pinned in:** `tests/test_fix_found_for_not_back.py` (8 tests). On 0.38.17, 7 fail; the one that passes there
+  checks that nothing is added when every item comes back.
