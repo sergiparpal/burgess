@@ -8175,3 +8175,39 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_heading_own_unit.py` (9 tests). On 0.38.19, 4 fail; the 5 that pass pin the
   units that must not change. `tests/test_feat_many_subsections.py`'s `item` docstring now says the limit it
   avoided is fixed.
+
+## A node named by a proper name shows past the cap of known nodes (2026-12-23)
+
+- **What it answers:** the fifth of the small fixes the user asked to do one by one on 2026-12-23, the cap of 60 in
+  `known_nodes`. `related_nodes` ranks a node by the IDF-weighted share of its name the section holds, so a node named
+  in part ranks after every node named in full, however rare the word it is named by. In a canon of a thousand nodes
+  a long section names hundreds in full through common words.
+- **Measured on 2026-12-23** (the first test project's canon, 1,295 nodes, and its 14 notes: 269 planned sections):
+  - 189 sections name more than 60 nodes. In the section of the 2026-12-09 build that re-coined `atlantis`,
+    `atlantis-aixcc` («ATLANTIS (AIxCC)») ranks 321st of 417, after names like `coste-por-familia` found in full.
+    `a-estrella` («A*», 0.38.1) ranks past 60 in three sections (72nd, 84th, 114th).
+  - *A rare word alone* (a node holding a word of at most 2–8 names that the section holds) adds a median of 9–23
+    nodes a section past the cap, 47–84 at the 90th percentile and up to 269: the list doubles.
+  - *A rare word the section writes as a proper name, in a name of at most two words* adds a median of 0, 2 at the
+    90th percentile, 15 at most, 138 in all. The nodes it adds are systems and methods the section cites:
+    `funsearch`, `satnet`, `alphaevolve`, `mcts`, `coala`, `deepproblog`, `dmn`. With it `atlantis-aixcc` shows in
+    all 15 sections that name it, and `a-estrella` in the two of those three that write «A*».
+- **Decision:**
+  - After the first `KNOWN_NODES_LIMIT` (60), `related_nodes` adds up to `PROPER_NAME_EXTRA` (20) nodes in rank order:
+    a name (id or label) of at most `PROPER_NAME_WORDS` (2) words holding a word at most `PROPER_NAME_RARE` (5) names
+    of the canon use, which the text writes as a proper name (`_proper_words`: a capital after its first letter, or a
+    short word with a symbol). `total` is unchanged, so `known_nodes_more` counts only what is still left out.
+  - The rule decides only what an extractor is shown, as the 60 do. Whether a concept is the same stays its call.
+- **Rejected alternatives:**
+  - *Raise the cap.* `atlantis-aixcc` would need 321, about 8k tokens per extractor, and the 2026-11 measure found no
+    duplicate group gained from 60 to 80.
+  - *A rare word alone.* It doubles the list (above), mostly with generic nodes whose one rare word the section
+    happens to hold.
+  - *Count a word capitalized at its start.* Every sentence start would count; `Atlantis` at the head of a sentence
+    is no evidence of a name.
+- **Not done:** a node named in other words (`sobreconfianza` / `predicciones-sobreconfiadas`) or by a longer name
+  (`llm-no-planifican-solos`, outside the 60 of a section of the 2026-12-07 build) still depends on the 60. No lexical
+  list sees a paraphrase.
+- **Pinned in:** `tests/test_fix_known_nodes_proper_names.py` (15 tests). 0.38.20 lacks the new names; given them,
+  10 fail.
+

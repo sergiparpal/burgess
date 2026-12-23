@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.38.21 — 2026-12-23
+
+An extractor reading a long section of a large graph now sees the systems and methods the section names by a proper
+name, even when the list of nodes it already knows is full.
+
+### Fixed
+
+- **A node the section names by a proper name shows past the cap of 60.**
+  - Each extractor is shown up to 60 nodes of the graph that its section names, so that it reuses their ids. A node
+    named in part, such as `atlantis-aixcc` («ATLANTIS (AIxCC)») in a section that writes only «ATLANTIS», came after
+    every node named in full. In your first test project (1,295 nodes) 189 of 269 sections name more than 60, mostly
+    through two common words (`coste-por-familia`, `analisis-de-errores`).
+  - In the build of 2026-12-09 a section that wrote «ATLANTIS» listed `atlantis-aixcc` 321st of 417. Its extractor
+    coined `atlantis`, and you merged it into `atlantis-aixcc`.
+  - Now up to 20 more nodes follow the 60: a name of one or two words holding a word that at most five names of the
+    graph use, which the section writes with a capital after its first letter (`ATLANTIS`, `SATNet`, `MCTS`) or
+    with a symbol (`A*`). In the first test project that adds none to most sections, 2 at the 90th percentile and
+    15 at most. `atlantis-aixcc` now shows in every section that names it, and `a-estrella` («A*») in two of the
+    three where it was past the cap; the third does not write «A*».
+- A word capitalized only at its start, as at the start of a sentence, is no proper name. A concept named in other
+  words, or in a longer name, still depends on the 60.
+
+### Upgrading
+
+- Nothing to do. A session opened before the update keeps the old engine, so open a new one.
+
+### Tests
+
+- `tests/test_fix_known_nodes_proper_names.py` (15 tests). 0.38.20 has none of the new names; given them, 10 fail,
+  the field case and `kg_section`'s list among them.
+
 ## 0.38.20 — 2026-12-23
 
 A section that was built whole and is now planned at its `###` subsections no longer offers its pieces again as

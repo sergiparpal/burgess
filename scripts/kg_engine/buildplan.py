@@ -261,6 +261,15 @@ def resolve_subset(subset: str, *, project_dir: Path, declared: "list[Path]") ->
 # (`mutation-score` / `puntuacion-de-mutacion`) and synonyms with no word in common, which no lexical
 # match can see.
 KNOWN_NODES_LIMIT = 60
+# Past the cap, a known node the section names by a proper name still shows (0.38.21, `related_nodes`): a node of
+# at most `PROPER_NAME_WORDS` words whose name holds a word at most `PROPER_NAME_RARE` names of the canon use, which
+# the section writes as a proper name (`_proper_words`). At most `PROPER_NAME_EXTRA` such nodes. Measured on the first
+# test project (1,295 nodes, 189 of its 269 sections past the cap): median 0 more a section, 90th percentile 2, the
+# most 15, 131 in all. They are systems and methods the section cites (FunSearch, SATNet, MCTS, CoALA), which a
+# long section's generic two-word names (`coste-por-familia`, `analisis-de-errores`) had pushed out.
+PROPER_NAME_WORDS = 2
+PROPER_NAME_RARE = 5
+PROPER_NAME_EXTRA = 20
 
 # Function words that would otherwise "match" every section. Accent-folded, so `más`/`según` are listed bare.
 _STOPWORDS = frozenset("""
@@ -325,6 +334,24 @@ def _symbol_words(text: str) -> "list[str]":
     return [m.group(1) + (m.group(2) or m.group(3).replace("\\", "")) for m in _SYMBOL_WORD.finditer(_fold(text))]
 
 
+_TOKEN = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def _proper_words(text: str) -> "set[str]":
+    """The forms of the words ``text`` writes as a proper name (0.38.21): a word with a capital letter after its
+    first (`ATLANTIS`, `SATNet`, `AlphaEvolve`, `MCTS`), and a short word written with a symbol (`A*`, `C++`). A
+    word capitalized only at its start (`Atlantis`, the start of a sentence) is not one."""
+    out: "set[str]" = set()
+    for m in _TOKEN.finditer(text or ""):
+        tok = m.group(0)
+        if len(tok) > 1 and tok[1:] != tok[1:].lower():
+            for w in _name_words(tok):
+                out |= _forms(w)
+    for w in _symbol_words(text):
+        out |= _forms(w)
+    return out
+
+
 def _name_words(text: str) -> "list[str]":
     """The words a node's name is matched by: its content words (`_words`) and its short words written with a
     symbol (`_symbol_words`, 0.38.1). `related_nodes` and `twin_names` read names this way, in names and in text;
@@ -373,6 +400,14 @@ def related_nodes(text: str, nodes: "Iterable", *, degree: "Mapping[str, int] | 
     sees. Each name word is weighted by its rarity among the canon's names (an IDF: `radar` or `camel`
     outweighs `codigo`). Nodes rank by the weighted share of their name found, then by the weight found,
     then by degree (an established hub first), then by id, so the list is the same on every run.
+
+    Past `limit` come, in that order, at most `PROPER_NAME_EXTRA` nodes the section names by a proper name
+    (0.38.21): a name of at most `PROPER_NAME_WORDS` words holding a word that at most `PROPER_NAME_RARE` names of
+    the canon use, which `text` writes as a proper name (`_proper_words`). Through 0.38.20 a node named in part
+    ranked after every node named in full, and in a canon of a thousand nodes a long section names hundreds in
+    full: in the field build of 2026-12-09 a section that wrote «ATLANTIS» listed `atlantis-aixcc` («ATLANTIS
+    (AIxCC)») 321st of 417, and its extractor coined `atlantis`, which the user then merged into it.
+    `total` counts every named node, the extra ones included.
     """
     nodes = list(nodes)
     present: "set[str]" = set()
@@ -401,9 +436,20 @@ def related_nodes(text: str, nodes: "Iterable", *, degree: "Mapping[str, int] | 
             key = (got / sum(weight(w) for w in words), got)
             best = key if best is None or key > best else best
         if best is not None:
-            scored.append((-best[0], -best[1], -int((degree or {}).get(n.id, 0)), n.id, n))
+            scored.append((-best[0], -best[1], -int((degree or {}).get(n.id, 0)), n.id, n, sets))
     scored.sort(key=lambda row: row[:4])
-    return [row[4] for row in scored[:limit]], len(scored)
+    shown = [row[4] for row in scored[:limit]]
+    if len(scored) > limit:
+        proper = _proper_words(text)
+        if proper:
+            for row in scored[limit:]:
+                if len(shown) - limit >= PROPER_NAME_EXTRA:
+                    break
+                sets = row[5]
+                if min(len(ws) for ws in sets) <= PROPER_NAME_WORDS and any(
+                        df.get(w, 0) <= PROPER_NAME_RARE and _forms(w) & proper for ws in sets for w in ws):
+                    shown.append(row[4])
+    return shown, len(scored)
 
 
 # ---- two extractors of one wave, one concept (0.30.0) ---------------------------------------------------

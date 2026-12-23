@@ -67,8 +67,9 @@ to a file instead, read that file whole with `Read`. If `Read` refuses it for it
 extract from the preview alone, and never record a section whose text you have not read.
 
 **`kg_section` also returns `known_nodes`** (0.6.0). These are up to 60 nodes already in the canon whose name
-your section mentions, most specifically named first, each as `{id, label, node_type}`; `known_nodes_more`
-counts the ones past the cap. They are how your section joins what other sections wrote:
+your section mentions, most specifically named first, then up to 20 more it names by a proper name (0.38.21): a
+system or method your section writes as one, such as `ATLANTIS` or `SATNet`. Each comes as `{id, label,
+node_type}`; `known_nodes_more` counts the named nodes left out. They are how your section joins what other sections wrote:
 
 - **The same concept → its id.** When your section speaks of the same thing as a known node, use that id
   exactly instead of coining your own. That holds in the singular or the plural, and under a shorter or

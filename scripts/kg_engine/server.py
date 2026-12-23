@@ -7303,9 +7303,9 @@ class KGEngine:
         """``{known_nodes, known_nodes_more}`` for kg_section (0.6.0): the canon nodes whose name `text`
         mentions (``buildplan.related_nodes``), as ``{id, label, node_type}``, so the extractor can reuse
         an id instead of coining a near-duplicate of a concept another section already wrote.
-        ``known_nodes_more`` counts the named nodes past the cap. Read from the kg_write baseline cache
-        (one canon parse per change, not per section); labels leave through the egress scrub like every
-        other read. Never fatal: a canon that cannot be read yields an empty list, and the section is
+        ``known_nodes_more`` counts the named nodes the list leaves out (past the cap and the nodes named by a
+        proper name that follow it, 0.38.21). Read from the kg_write baseline cache (one canon parse per
+        change, not per section); labels leave through the egress scrub like every other read. Never fatal: a canon that cannot be read yields an empty list, and the section is
         still served."""
         try:
             nodes = list(self._canon_baseline().values())
