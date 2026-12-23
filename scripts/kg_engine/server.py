@@ -5514,7 +5514,15 @@ class KGEngine:
         here explain it), at most
         `COMES_BACK_MAX` of them; `comes_back_total`; and `still_waiting`. Through 0.24.4 the report gave
         `found_for` alone, and on the field the agent told the user that an item found for the copy came back
-        because it shared words with it."""
+        because it shared words with it.
+
+        `found_for_not_back` (0.38.18): each item of `found_for` that does not come back, with `why`: `judged` (it
+        has a verdict, its `state`), `not-waiting` (unverified, and not waiting for a source: nothing held it
+        back), `still-waiting` (it waits on, as every waiting item does for a copy the policy does not accept), or
+        `no-such-item` (the graph holds no such id any more: merged or deleted). Absent when every one comes
+        back. Through 0.38.17 the report left them out without a word: in the field run of 2026-11-30 an item the
+        search log matched had been grounded the night before, and the session told the user the engine did not
+        say why it was missing."""
         from .groundplan import distinct_words, rank_units, text_forms, text_units
         after = self._waiting_items()
         nodes = self._canon_baseline()
@@ -5534,8 +5542,23 @@ class KGEngine:
             else:
                 items.append({"id": iid, "kind": kind, "why": "no-words" if item is not None and not words
                               else "other"})
-        return {"comes_back": items[:self.COMES_BACK_MAX], "comes_back_total": len(items),
-                "still_waiting": len(after)}
+        out = {"comes_back": items[:self.COMES_BACK_MAX], "comes_back_total": len(items),
+               "still_waiting": len(after)}
+        listed = {i["id"] for i in items}
+        not_back = []
+        for iid in sorted(found - listed):
+            kind, item = ("edge", edges[iid]) if iid in edges else ("node", nodes.get(iid))
+            if item is None:
+                not_back.append({"id": iid, "why": "no-such-item"})
+            elif (kind, iid) in after:
+                not_back.append({"id": iid, "kind": kind, "why": "still-waiting"})
+            elif item.epistemic_state != EpistemicState.UNVERIFIED:
+                not_back.append({"id": iid, "kind": kind, "why": "judged", "state": item.epistemic_state.value})
+            else:
+                not_back.append({"id": iid, "kind": kind, "why": "not-waiting"})
+        if not_back:
+            out["found_for_not_back"] = not_back
+        return out
 
     # ---- finding sources (0.24.0) -----------------------------------------------------------------------
 
@@ -9008,8 +9031,9 @@ def _register(mcp, engine: KGEngine) -> None:
         the policy accepts wakes the waiting items it was found for and those with a paragraph of it that shares
         three of their words, and a quarter of them for an item of more than 12 (0.24.0, 0.24.4, 0.37.4); one it
         does not accept leaves them waiting. The answer's `comes_back` lists the items that come back and why
-        (`found_for`, `words` with the shared words, `no-words`), and `still_waiting` how many keep waiting:
-        report those, never guess. `against_items`
+        (`found_for`, `words` with the shared words, `no-words`), and `still_waiting` how many keep waiting;
+        `found_for_not_back` the items it was found for that do not come back, with `why` (`judged` with its
+        `state`, `not-waiting`, `still-waiting`, `no-such-item`): report those, never guess. `against_items`
         (0.25.0, comma-separated ids) names the items the source was found AGAINST; the ones a scout proposed it
         for with the stance `refutes` are added on their own (`found_against`). They are not woken to be
         grounded on it: when it is usable, the next /burgess:kg-ground has the adversarial grounder attack them

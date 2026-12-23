@@ -1960,6 +1960,15 @@ measures the filter the text passed before it was published, never whether a cla
   `comes_back_total`; `still_waiting` counts the items that keep waiting. Empty when the copy is not usable. The
   command reports these reasons and no others: through 0.24.4 the result had only `found_for`, and on the field
   an agent told the user that an item found for the copy came back because it shared words with it.
+- `found_for_not_back` (0.38.18) — each item of `found_for` that is not in `comes_back`, with `id`, `kind` and
+  `why`: `judged` (it has a verdict, given in `state`: a grounded claim stays grounded, a rejected one is judged
+  again only if a re-examination flag brings it back), `not-waiting` (unverified, and not waiting for a source:
+  nothing held it back, and the next `/burgess:kg-ground` judges it with or without this copy),
+  `still-waiting` (it keeps waiting, as every item does for a copy the policy does not accept), or `no-such-item`
+  (an id the search log matched that the graph no longer holds, merged or deleted; no `kind`). Absent when every
+  item of `found_for` comes back. Through 0.38.17 the result left them out without a reason: in the field run of
+  2026-11-30 the log matched an item grounded the night before, and the agent told the user the engine did not
+  say why it was missing.
 - `against_items` (0.25.0) — the ids of the items the page was found AGAINST. The engine adds the items a scout
   proposed it for with the stance `refutes` (`KGEngine._found_items`: an item whose matching proposals all say
   `refutes`; any other match is `found_for`). What the caller names wins over the ledger, and one id in both lists
