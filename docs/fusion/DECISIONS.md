@@ -8015,3 +8015,41 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Not checked live.** The next note or source that bears on a rejected item in a field project shows it.
 - **Pinned in:** `tests/test_fix_reexamine_new_text.py` (12 tests). On 0.38.16 all 12 fail; the gap test's three
   `context` sections are the three old ones there too.
+
+## The macOS leg of CI runs on Intel, not on Apple silicon (2026-12-24)
+
+- **What it answers:** from 2026-12-23 12:47Z to 2026-12-24 10:11Z, 11 of 12 attempts of the macOS leg
+  (`macos-latest`, which is macOS 26 on Apple silicon) found no runner. Each was cancelled after 15 minutes with no
+  steps, with two annotations: «The job was not acquired by Runner of type hosted even after multiple attempts» and
+  «Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times». GitHub's status
+  page showed no incident.
+  - The gate did what it is for (see «The CI gate checks every test leg, not the matrix's summary», 2026-11-24): it
+    failed closed each time. That kept PR #232 red for three attempts and PR #233 for six, and kept `main` red after
+    #232 merged (its run, and one re-run), with every other leg green.
+  - Re-running at a quiet hour did not help: both attempts at 06:53Z on 2026-12-24 were cancelled too. The one attempt
+    that got a runner was at 14:03Z on 2026-12-23.
+  - The user asked to look at another macOS label once a re-run failed again («Sí, míralo»), then to prepare this
+    change («Sí, prepáralo»).
+- **Decision:** the leg runs on `macos-26-intel`, the same macOS 26 on an Intel processor (4 CPUs, 14 GB, against 3
+  M1 CPUs and 7 GB on arm64). GitHub's runner reference lists it for public repositories with no retirement date, and
+  the capacity notice names the arm64 runners only. It is a CI-only change, with no version bump and no release.
+  - The leg's name becomes `engine tests + smoke (macos-26-intel, 3.12)`. It still starts with `engine tests`, so the
+    gate's second step still counts it.
+  - `tests/test_manifests.py::test_ci_matrix_covers_windows_and_macos` asked for the literal `macos-latest`. It now
+    takes any `macos-*` label, and still asks for `windows-latest`.
+- **What it keeps:** what the leg was for belongs to the OS, not to the processor: a filesystem that ignores case
+  (`test_fix_reconciler.py`), how a rename behaves (the provision lock, the idea engine's lock), the `._` files macOS
+  writes beside a file (`tests/fusion/divergence/test_fix_state_lock.py`), a write to a pipe that can finish after the
+  call returns (the build-line hook, 0.36.3).
+- **What it gives up:** a run on Apple silicon, which most Macs have today. The engine is Python with no code of its
+  own built per processor; what differs is the wheels pip picks for its dependencies.
+- **Rejected:**
+  - *Another arm64 label* (`macos-15`, `macos-26`): the notice names the arm64 runners, not one label of them.
+  - *Keep waiting and re-running:* nothing says when the capacity comes back, and every PR waits on it meanwhile.
+  - *Let the macOS leg fail without holding the gate* (`continue-on-error`, or the gate skipping a leg that never got a
+    runner): it reopens the hole PR #153 merged through, a leg that never ran counted as passed.
+  - *An Apple silicon leg kept beside the Intel one, outside the gate:* a second macOS leg to read by hand on every PR,
+    for a check no PR would wait for.
+- **How to go back:** name `macos-latest` again in the matrix; the test takes it. Worth trying once a few runs on
+  other public repositories show arm64 runners picking up jobs again.
+- **Not checked yet:** whether the Intel runners have room. This change's own CI run is the first to ask.

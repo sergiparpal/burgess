@@ -33,12 +33,21 @@ jobs:
         # has no upper bound, so users run whatever is current — and the field crash reports this
         # project has taken (the kg_context loader-lock hang) came from a Python NEWER than anything
         # CI tested. 3.13 and 3.14 pass today; without a gate that stays true only by luck (review-r11).
+        #
+        # macOS runs on Intel (`macos-26-intel`), not on `macos-latest` (macOS 26 on Apple silicon), since
+        # 2026-12-24. On 2026-12-23 and 24, 11 of 12 attempts of the macOS leg found no runner, under GitHub's
+        # notice «Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue
+        # times», and were cancelled after 15 minutes with no steps: the gate held two PRs and `main` red with
+        # every other leg green. The Intel runners are another pool, which that notice does not name. What
+        # this leg is for belongs to the OS, not to the processor: a filesystem that ignores case, how a
+        # rename behaves, the `._` files, a write to a pipe. What it gives up is a run on Apple silicon.
+        # To go back, name `macos-latest` here; tests/test_manifests.py takes any `macos-*` label.
         os: [ubuntu-latest]
         python-version: ["3.10", "3.12", "3.13", "3.14"]
         include:
           - os: windows-latest
             python-version: "3.12"
-          - os: macos-latest
+          - os: macos-26-intel
             python-version: "3.12"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
