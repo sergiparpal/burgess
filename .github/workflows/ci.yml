@@ -20,7 +20,12 @@ jobs:
   test:
     name: engine tests + smoke
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    # The limit is there so a hung leg does not hold a runner for GitHub's 6-hour default. It was 25
+    # minutes, for legs of at most 16 (Windows). The macOS leg on Intel (since 2026-12-24) took 19.5 and
+    # 21 minutes in its first two runs, 4.5 of them installing, against 7 on Apple silicon. A leg cut by
+    # the limit counts as cancelled and fails the gate as a leg that never ran does, so 40 leaves room for
+    # a slow runner and a growing suite, and still ends a hung leg within the hour.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -42,6 +47,7 @@ jobs:
         # this leg is for belongs to the OS, not to the processor: a filesystem that ignores case, how a
         # rename behaves, the `._` files, a write to a pipe. What it gives up is a run on Apple silicon.
         # To go back, name `macos-latest` here; tests/test_manifests.py takes any `macos-*` label.
+        # The Intel leg is the slowest one, about 20 minutes: see `timeout-minutes` above.
         os: [ubuntu-latest]
         python-version: ["3.10", "3.12", "3.13", "3.14"]
         include:

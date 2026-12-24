@@ -8052,4 +8052,31 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
     for a check no PR would wait for.
 - **How to go back:** name `macos-latest` again in the matrix; the test takes it. Worth trying once a few runs on
   other public repositories show arm64 runners picking up jobs again.
-- **Not checked yet:** whether the Intel runners have room. This change's own CI run is the first to ask.
+- **Checked:** the Intel runners had room. On PR #234 the leg got a runner 5 seconds after it was queued (16:26:26Z on
+  2026-12-24) and passed; so did the run on `main` after the merge (22288a9). It took 21 and 19.5 minutes, against
+  5 to 7 on Apple silicon: see the next entry.
+
+## The test legs of CI get 40 minutes, not 25 (2026-12-24)
+
+- **What it answers:** the macOS leg on Intel (the entry above) is the slowest leg by far.
+  - Its first two runs took 21 minutes (PR #234) and 19.5 (`main` after its merge): 4.5 minutes installing the
+    engine and its extras, 14.5 to 15.5 running the suite.
+  - The same leg on Apple silicon took 5 to 7 minutes in the ten green runs before it, and Windows 10 to 16.
+  - The test job's limit was 25 minutes, set when every job got one so that a hung job would not hold a runner for
+    GitHub's 6-hour default. That left the Intel leg about 4 minutes, against a slow runner or a growing suite (the
+    fixes waiting behind PR #233 add about 54 tests).
+  - A leg cut by its limit counts as `cancelled`, and the gate fails on it as it does on a leg that never ran. So a
+    tight limit would hold PRs red again, for a run that only needed more time.
+  - The user asked for this change («Prepara el PR que sube el límite del job de tests») before PR #233 is rebased
+    onto `main`.
+- **Decision:** the `test` job's `timeout-minutes` goes from 25 to 40, for every leg. A comment above it says why, and
+  the macOS comment points to it. CI only: no version bump, no release.
+  - 40 is about twice the slowest leg, and still ends a hung leg within the hour. A hang is what the limit is for, and
+    it says nothing about how long a healthy run may take.
+  - `plugin-validate` (20) and `ci-complete` (5) keep theirs: neither runs the suite.
+- **Rejected:**
+  - *A limit per leg* (a `timeout` in the matrix, 40 for macOS and 25 for the rest): it only matters for a hang, where
+    15 minutes more on one runner cost nothing, and it is one more value to keep in step with the legs.
+  - *Making the Intel leg faster* (a cache for pip, fewer extras): worth looking at on its own, but it shortens the run
+    without widening the margin a slow runner eats into.
+- **Not pinned in a test:** no test reads a job's limit, and the gate's tests do not depend on it.
