@@ -97,7 +97,10 @@ def test_ci_matrix_covers_windows_and_macos():
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     matrix = ci["jobs"]["test"]["strategy"]["matrix"]
     declared = set(matrix.get("os", [])) | {row["os"] for row in matrix.get("include", [])}
-    assert {"windows-latest", "macos-latest"} <= declared, f"CI is not cross-OS: {declared}"
+    # Any macOS label counts: since 2026-12-24 the leg runs on `macos-26-intel`, because the Apple silicon
+    # runners behind `macos-latest` found no capacity for it (the comment in ci.yml says why).
+    assert "windows-latest" in declared and any(label.startswith("macos-") for label in declared), \
+        f"CI is not cross-OS: {declared}"
 
 
 # ---- M_tooling-2: the `test` job sets up Node so the launcher tests actually run ----
