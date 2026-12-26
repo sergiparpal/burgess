@@ -1977,6 +1977,10 @@ measures the filter the text passed before it was published, never whether a cla
     also listed as `to_attack`.
   - They are not woken to be grounded on the copy. The plan lists them in `pin_attacks` (§1.21) for the
     adversarial grounder, and `kg_ground_item` gives them `against_context` (§1.22).
+- A page's certificate is checked by the operating system's own verifier (0.38.19, `truststore`), as a browser on
+  that machine checks it; through 0.38.18 by Python's default context, which on Windows refused a site whose root or
+  intermediate certificate Windows had not installed yet («unable to get local issuer certificate»), and accepted
+  it minutes later.
 - Refusals: `give-url-or-path`, `url-not-http`, `fetch-failed` (with the HTTP status or reason), `too-large`
   (over 5 MB), `undecodable`, `no-text` (the page needs JavaScript: save its text as `.md` and register the
   file), `pdf-not-supported`, `content-type-not-supported`, `file-type-not-supported`, `file-not-found`,
