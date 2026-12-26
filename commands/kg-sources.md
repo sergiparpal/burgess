@@ -119,6 +119,13 @@ its step gives.
    - `words`: a paragraph of the source shares three of its words, and a quarter of them for an item of more
      than 12, the ones in `words`;
    - `no-words`: it has no words to test, so any new usable source brings it back.
+   An item of `found_for` that is not in `comes_back` is in `found_for_not_back` (0.38.18), with the reason its
+   `why` gives; name it apart, with that reason, and never say the engine does not say why:
+   - `judged`: it already has a verdict (`state`), so it was not waiting: a grounded item stays grounded, and a
+     rejected one is judged again only if the source's text flags it for a second look;
+   - `not-waiting`: it was not waiting for a source; the next `/burgess:kg-ground` judges it as it would have;
+   - `still-waiting`: it keeps waiting, because the policy does not accept this source's level;
+   - `no-such-item`: the search log matched an id the graph no longer holds (merged or deleted).
    An empty `comes_back` means no waiting item comes back. When the result has `to_attack` (0.25.0), the source was
    found AGAINST those items (a scout proposed it with the stance `refutes`, or you named them in `against_items`):
    they do not come back to be grounded on it; the next `/burgess:kg-ground` has the adversarial grounder attack
