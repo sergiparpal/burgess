@@ -531,7 +531,9 @@ asking at once keeps one placeholder per value.
    writes the graph's own ids and so rewrites the graph's nodes instead of adding any. The headless
    `backend.py` stays available for out-of-session / CI builds.
 7. **periphery** — low-degree sources get a `bridges` edge to their max-connectability anchor —
-   the periphery the hub-seeking mechanisms ignore.
+   the periphery the hub-seeking mechanisms ignore. Ranked by score, then, of equal scores the more specific
+   pair first, each pair once, at most two slots per node (0.38.22): in a sparse graph every degree-1 source
+   scores 1.0, and through 0.38.21 the tie went to the smaller id, so the slate was the first ids of the alphabet.
 
 An unjudged hypothesized edge is live topology: only `NON_LIVE_STATE_VALUES` are excluded from the ranks.
 So a generation run before `/burgess:kg-ground` ranks over the last one's proposals. `kg_generate` counts

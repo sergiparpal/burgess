@@ -8211,3 +8211,37 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_known_nodes_proper_names.py` (15 tests). 0.38.20 lacks the new names; given them,
   10 fail.
 
+## The periphery slate: specificity on a tie, a pair once, the endpoint cap (2026-12-23)
+
+- **What it answers:** the sixth of the small fixes the user asked to do one by one on 2026-12-23, first seen when
+  `kg_generate` was simulated on a copy of the first test project on 2026-12-10: the periphery slate is alphabetical.
+  `periphery` (§5) scores a candidate (1/(degree+1))·(shared+1). Its sources are the bottom degree quartile, which in
+  a sparse graph is all degree 1, and a degree-1 source shares at most its one neighbour, so every candidate scores
+  1.0 and `_rank`'s identity tie-break picks the smallest source ids.
+- **Measured on 2026-12-23** (that project's derived graph of 2026-12-16, 1,295 nodes, read-only):
+  - 415 candidates, all at 1.0; the slate of ten is `a-nesi` … `alpha-beta-crown`.
+  - Two degree-1 siblings that each pick the other emit the pair both ways: 94 of 321 unordered pairs. `_edge_key`
+    folds `bridges` both ways (review-M10), so a slate holding both surfaces fewer than k. The id order seldom put
+    the two halves together; any order by the pair's own properties puts them side by side.
+  - Ranked by pair specificity alone, the ten span 6 source communities, with mirrored pairs; with each pair once
+    and the endpoint cap, 9 of 10 (15 of 20 at k = 20). One hub (`optimos-locales`) is the anchor of 9 candidates.
+- **Decision:**
+  - `_rank(…, specific_first=True)` orders by score, then the candidate's specificity, then identity; `periphery`
+    uses it through `_rank_spread`, so the slate keeps `ENDPOINT_CAP` like bridge and seed (0.16.0). Specificity is
+    the anchor rule's own tie-break in this function (§4 generality control); it orders ties and never enters the
+    score (G4).
+  - A pair is emitted once, by the first source in `peripheral` (the smaller id); the second source does not look
+    for another anchor.
+  - Every other mechanism keeps `(-score, identity)`, so the default slate is byte-identical.
+- **Rejected alternatives:**
+  - *Change the score.* Any score that separates degree-1 sources must use something other than degree and shared
+    neighbours, which is what the tie-break already does without redefining §5.
+  - *Round-robin over communities.* It spreads by construction, but needs its own ordering of communities; the cap
+    and the specificity order gave 9 of 10 without one.
+  - *A hash of the identity as the tie-break.* Deterministic and spread, but arbitrary: it says nothing of the pair.
+  - *Change `_rank` for every mechanism.* It would reorder the default slate's ties too, which no field run showed
+    to be a problem.
+- **Not done:** whether the specific pairs ground better than the alphabetical ones is not measured; no field run
+  has judged a periphery slate in this order, and the 2026-12-10 run advised against `all` on that project.
+- **Pinned in:** `tests/test_fix_periphery_ties.py` (9 tests). On 0.38.21, 7 fail.
+

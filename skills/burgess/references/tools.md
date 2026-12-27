@@ -767,7 +767,9 @@ candidates through `kg_propose`.
 - `mechanism` — `bridge` (§2/§4) | `seed` (§3 residual `c − E[c|d]`) | `compression` (§7 dense-cluster MDL) |
   `regroup` (§8 re-partition bridges) | `transplant` (§5 hub pattern) | `ensemble` (§9 cross two
   constructions) | `periphery` (§5 low-degree sources → max-connectability anchor; the periphery the
-  hub-seeking mechanisms ignore), or `all`/`default`.
+  hub-seeking mechanisms ignore; ranked by score, then, of equal scores the more specific pair first, each
+  pair once, at most two slots per node (0.38.22), since in a sparse graph every one scores 1.0 and the tie
+  went to the smaller id through 0.38.21), or `all`/`default`.
 - `k: int = 10` — max candidates **per mechanism** (ranked). Each mechanism surfaces its own top `k`, so
   `all` returns up to seven times `k`, fewer once the pairs two mechanisms both proposed merge: on the
   Windows corpus `all` with `k=12` returned 51.
