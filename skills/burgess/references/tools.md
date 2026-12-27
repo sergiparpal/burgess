@@ -1268,10 +1268,16 @@ launched by `/burgess:kg-build` extracts from (0.5.0). `source_file` is a basena
     one wave writing one concept under two ids (`twin_names`, 0.30.0) reads names the same way.
   - **Order:** the rarity-weighted share of the name found (an IDF over the canon's names, so `radar`
     outweighs `codigo`), then the weight found, then degree, then id.
+  - **Past the cap:** then up to 20 more it names by a proper name (0.38.21, `PROPER_NAME_EXTRA`): a node of at
+    most two words whose name holds a word at most five names of the canon use, which the section writes with a
+    capital after its first letter (`ATLANTIS`, `SATNet`, `MCTS`) or with a symbol (`A*`). Through 0.38.20 a
+    node named in part ranked after every node named in full: in a canon of 1,295 nodes, 189 of 269 sections
+    named more than 60, and one that wrote «ATLANTIS» listed `atlantis-aixcc` 321st of 417, so its extractor
+    coined `atlantis`. They follow the 60 in the order above.
   - **What it does not do:** it only decides what the extractor is shown. Whether a concept is the same stays
     the extractor's call, and nothing is merged automatically.
   - **Egress:** labels pass the egress scrub.
-- `known_nodes_more` — how many more nodes the section names past the cap.
+- `known_nodes_more` — how many more nodes the section names that the list leaves out.
 - `untyped: true` on a known node (0.6.1) — it has no pack type: a placeholder an edge created without
   declaring it (an off-pack type is QUARANTINED and never written). The contract lets the section that
   defines it declare it, the one exception to "never redeclare a known node".
