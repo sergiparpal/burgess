@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.38.20 — 2026-12-23
+
+A section that was built whole and is now planned at its `###` subsections no longer offers its pieces again as
+changed because of a line written right under a heading.
+
+### Fixed
+
+- **A line right under a heading is its own unit of text.**
+  - Burgess remembers the text each extraction read, paragraph by paragraph, list item by list item, and offers a
+    section again only when it holds text no extraction read. A heading followed by a line with no blank line
+    between, as in «### c1b · Una idea» then «*Ronda 1*», was remembered as one piece of text with that line.
+  - Since 0.36.0 and 0.37.0 a long section, or one with many `###` subsections, is planned at those subsections. A
+    section built whole before it grew past those limits keeps its record. Each subsection's own heading is its
+    title, not its text, so the line under the heading looked new, and every such subsection was offered once as
+    changed.
+  - Now a heading is a unit of its own, outside code blocks, where a `#` line is a comment. In your test projects
+    this changes nothing: every heading there is followed by a blank line, a list or a table (1,762 sections
+    measured). Two of your notes outside them write a line right under each `###`, and would have met it.
+- A record written before this version still joins such a heading to its line. None of the test projects holds one.
+
+### Upgrading
+
+- Nothing to do. A session opened before the update keeps the old engine, so open a new one.
+
+### Tests
+
+- `tests/test_fix_heading_own_unit.py` (9 tests). On 0.38.19, 4 fail, among them the plan's own case. The other 5
+  pin what must not change: a heading followed by a blank line, a list or a table, a `#` comment in a code block,
+  and a `#word` line.
+
 ## 0.38.19 — 2026-12-23
 
 A page that a browser on the same machine opens without complaint is no longer refused for its certificate.
