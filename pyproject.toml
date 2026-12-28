@@ -25,7 +25,7 @@ dependencies = [
     # A fetched source's certificate is checked by the operating system's own verifier (0.38.19,
     # evidence._ssl_context): on Windows, Python's default context misses a root or an intermediate Windows has
     # not installed yet. Already in every venv through mcp's HTTP client; declared because the engine imports it.
-    "truststore>=0.10,<1",
+    "truststore>=0.10.5,<1",
     # Upper bounds pin BELOW the next (unverified) major so a fresh user venv can't silently pull a
     # breaking API change that the guarded _leiden import would degrade through rather than surface
     # (review-low). Verified working at igraph 1.0.0 / leidenalg 0.12.0; lift the cap after testing a
