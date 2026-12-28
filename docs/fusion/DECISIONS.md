@@ -8336,3 +8336,40 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Rejected:** *drop the test* (nothing else checks that truststore is declared, and `evidence._ssl_context` would
   fall back to Python's own check without a word if it went missing); *parse with `tomllib`* (not in Python 3.10,
   which CI still runs).
+
+## A probe shows a long line's matched words and marks a cut (2026-12-28)
+
+- **What it answers:** the review of the user's `/burgess:kg-sources find 4` in the second test project (2026-12-28, the
+  first field session on 0.38.23). `evidence.best_passages` (0.24.0) kept the first `PASSAGE_CHARS` (900) characters
+  of a line, said nothing about the rest, and returned as `matched` the words of the whole line. arXiv, ACL Anthology
+  and PMLR write an abstract as one line. Sun et al.'s names the early-rejection mechanism after character 900, so the
+  scout read `matched: early, rejection, mechanism` over a text without them, proposed the paper as `related`, and
+  wrote that the page was cut. METR's quote stopped inside «19%».
+- **Measured** on every page a field scout had read by then (20 reads in two projects), fetched again and probed with
+  the terms each scout had used:
+  - 0.38.23 cut a passage in 15 of the 20, and in 8 a matched word was in the part left out;
+  - with the window alone, still at 900 characters, a matched word was left out in 3, and Sun's result sentence too;
+  - at 2,000 characters, 19 of the 20 are shown uncut and no matched word is left out. The text per read goes from
+    1,288 to 1,805 characters on average.
+- **Decision:**
+  - Two numbers instead of one. `PASSAGE_CHARS` (900) still decides when a paragraph is ranked line by line, so the
+    ranking does not change. `PASSAGE_SHOWN_CHARS` (2,000) is how much of one line is shown.
+  - A longer line shows its best run of whole sentences (`evidence._window`): the one that holds the most of the
+    matched words, each weighed by `log(1 + units / units that use it)`, the earliest on a tie. It is one piece of the
+    page, so a span copied from it still verifies. A sentence longer than the limit is cut at a space.
+  - The entry then carries `cut` (`{before, after}`, characters left out) and, when a word is only there, `not_shown`;
+    `matched` holds the words of the text shown and no others. The scout's contract says what both mean, and never to
+    tell the user that the page is cut short.
+- **Rejected alternatives:**
+  - *Only a larger limit.* A line of any length can hold the words past it (a field page has one of 2,521 characters),
+    and `matched` would go on naming words that are not shown.
+  - *Only the window, at 900.* The three reads above.
+  - *An «…» inside the text.* A passage is quoted word for word, and the mark would be quoted with it.
+  - *Several windows of one line.* Two pieces of an abstract read as one statement that the page does not make.
+- **Not changed:** a grounder's excerpts (`groundplan.unit_excerpt`) still keep the first `EXCERPT_CHARS` (3,000)
+  characters of a longer paragraph, unmarked. Of some 6,900 paragraphs in the five test projects one is longer, by 38
+  characters. The catalogue's abstract stays at 1,200 characters, with its «…».
+- **Seen in the same run, not done:** one of the two scouts proposed a work above `required_level`, which its contract
+  leaves out, and the report did not list each item's queries, as on 2026-12-06.
+- **Pinned in:** `tests/test_fix_probe_passage_cut.py` (28 tests). On 0.38.23, 24 fail; the 4 that pass pin the
+  ranking and words that came early enough.

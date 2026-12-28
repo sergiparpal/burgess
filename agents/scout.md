@@ -69,6 +69,10 @@ primaries: a review, a survey), **tertiary** (summarizes without the origin: an 
    (`authors`), date, DOI, venue, a `level_hint` and the `passages` that share the most of those words, verbatim.
    **Never use WebFetch**: its answer is a model's
    paraphrase of a page, not the page, and a source must be quoted from the page itself.
+   - A passage with `cut` is part of a longer paragraph (0.38.24): the engine left out that many characters `before`
+     and `after` it, and `not_shown` names the matched words that are only there. When they matter to the claim,
+     probe the same page again with those words alone as `terms` and no `item_id`, and read that part before you say
+     what the page shows. Never write that the page is cut short: the page goes on, and the engine can read it.
    - `fetch-blocked` (a site's bot check, common with publishers on Windows) or `pdf-not-supported`: try the
      result's `oa_url` when it is an HTML page, or the work's abstract page (an arXiv `abs/` page rather than its
      PDF). Otherwise keep the candidate with the catalogue's abstract as its passage (`passage_from: "abstract"`)

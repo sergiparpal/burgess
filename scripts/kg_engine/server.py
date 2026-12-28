@@ -9077,8 +9077,9 @@ def _register(mcp, engine: KGEngine) -> None:
         (`fetch-blocked`) and PDF, and returns the title, the authors the page names (`authors`, `authors_total`;
         empty when it names none), published date, DOI, venue, a `level_hint`, and the `passages` (verbatim
         paragraphs) that share the most of `terms` (your search words, in the page's language) and of the item's
-        own words. `registered_as` names a registered copy of the same page. Logged for the item, so registering
-        the page later wakes it."""
+        own words. A passage with `cut` is part of a longer paragraph (characters left out `before` and `after`);
+        `not_shown` names the matched words only there. `registered_as` names a registered copy of the same page.
+        Logged for the item, so registering the page later wakes it."""
         return engine.kg_source_probe(url=url, item_id=item_id, terms=terms)
 
     @mcp.tool()
