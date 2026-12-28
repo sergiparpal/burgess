@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.38.24 — 2026-12-28
+
+When `/burgess:kg-sources find` reads a candidate page, it no longer loses the sentence that matters in a long
+paragraph.
+
+### Fixed
+
+- **A page read for `find` shows a long paragraph's matched words, and says when it leaves text out.**
+  - The engine shows a searcher the paragraphs of a page that share the most words with your claim. Of a paragraph
+    written as one line it showed the first 900 characters and nothing said that there was more, while the list of
+    matched words covered the whole line. A paper's abstract is such a line, usually of 1,000 to 1,900 characters,
+    and its results come last.
+  - In your run of 2026-12-28 the abstract of «Don't Complete It!» names its early-rejection mechanism after that
+    point. The searcher proposed the paper as merely related to the claim about that mechanism, and the report told
+    you that the page was cut short. It was not. The quote from the METR study ended at «by 1», the first digit of
+    its 19 %.
+  - Of the 20 pages your searches had read, 15 were cut this way, and in 8 a matched word was in the part left out.
+  - Now up to 2,000 characters of a line are shown. A longer one shows the whole sentences that hold the most of
+    those words, says how much it leaves out on each side, and names the words that are only there, so the searcher
+    can ask for that part. On those 20 pages no matched word is left out, and 19 are shown uncut. Each read is about
+    500 characters longer.
+  - No verdict was given on a cut paragraph: `/burgess:kg-ground` reads the registered copy with its own, larger
+    limit. What this could do was make you pass over a good source.
+
+### Upgrading
+
+- Nothing to do. A session opened before the update keeps the old engine, so open a new one.
+- The first session after the update rebuilds the engine's environment once: the minimum versions of two
+  dependencies went up since 0.38.23 (`truststore`, and `anthropic`, which only the optional `backend` extra uses).
+
+### Tests
+
+- `tests/test_fix_probe_passage_cut.py` (28 tests). On 0.38.23, 24 fail; the 4 that pass pin the order of the
+  passages, which does not change, and paragraphs whose words came early enough.
+
 ## 0.38.23 — 2026-12-23
 
 A write that waits its turn behind other writes keeps its place in the queue while the queue is moving.

@@ -60,6 +60,7 @@ from __future__ import annotations
 import codecs
 import hashlib
 import json
+import math
 import re
 import ssl
 import threading
@@ -1174,7 +1175,11 @@ SEARCH_RESULTS_MAX = 15
 QUERY_MAX_CHARS = 200
 ABSTRACT_MAX_CHARS = 1200
 PASSAGES = 3
+# A paragraph longer than PASSAGE_CHARS is ranked line by line, and at most PASSAGE_SHOWN_CHARS of one line are shown
+# (0.38.24). One number, 900, did both through 0.38.23, and an abstract is one line of 1,000 to 1,900 characters on the
+# pages the field's scouts read (2026-12-28), so its results were the part left out.
 PASSAGE_CHARS = 900
+PASSAGE_SHOWN_CHARS = 2000
 _DOI_RE = re.compile(r"10\.\d{4,9}/\S+", re.I)
 
 
@@ -1362,17 +1367,83 @@ def openalex_search(query: str, results: int = SEARCH_RESULTS) -> "tuple[list, d
     return [openalex_work(w) for w in rows if isinstance(w, dict)], budget
 
 
-def best_passages(text: str, terms: "list[str]", k: int = PASSAGES, max_chars: int = PASSAGE_CHARS) -> "list[dict]":
+# Where a sentence may end inside a long line, for `_window`: a stop, a question or exclamation mark or an ellipsis,
+# closing quotes or brackets, then white space. An abbreviation («et al. ») only adds a place a window may start.
+_SENTENCE_BREAK = re.compile(r"[.!?…][\"'»”’)\]]*\s+")
+
+
+def _window(text: str, start: int, end: int, weights: "dict[str, float]", max_chars: int) -> "tuple[int, int]":
+    """The run of whole sentences of `text[start:end]`, at most `max_chars` long, that holds the most of the words of
+    `weights` (a word's spellings count once, `groundplan.word_groups`), the earliest on a tie (0.38.24). A sentence
+    longer than `max_chars` is cut at a space, so a window never ends inside a word or a number."""
+    from .buildplan import _forms
+    from .groundplan import text_forms, word_groups
+    cuts = [start] + [m.end() for m in _SENTENCE_BREAK.finditer(text, start, end) if m.end() < end] + [end]
+    pieces: "list[tuple[int, int]]" = []
+    for a, b in zip(cuts, cuts[1:]):
+        while b - a > max_chars:
+            space = text.rfind(" ", a + 1, a + max_chars)
+            cut = space + 1 if space > a else a + max_chars
+            pieces.append((a, cut))
+            a = cut
+        if b > a:
+            pieces.append((a, b))
+    forms = [text_forms(text[a:b]) for a, b in pieces]
+    group, tforms = word_groups(list(weights)), {t: _forms(t) for t in weights}
+    best, best_score = pieces[0], -1.0
+    for i in range(len(pieces)):
+        j, held = i, set(forms[i])
+        while j + 1 < len(pieces) and pieces[j + 1][1] - pieces[i][0] <= max_chars:
+            j += 1
+            held |= forms[j]
+        words: "dict[int, float]" = {}
+        for t, w in weights.items():
+            if tforms[t] & held:
+                words[group[t]] = max(w, words.get(group[t], 0.0))
+        score = round(sum(words.values()), 6)
+        if score > best_score:
+            best, best_score = (pieces[i][0], pieces[j][1]), score
+        if j + 1 == len(pieces):  # every later window is the tail of this one
+            break
+    a, b = best
+    return a, a + len(text[a:b].rstrip())
+
+
+def best_passages(text: str, terms: "list[str]", k: int = PASSAGES, max_chars: int = PASSAGE_CHARS,
+                  shown_chars: int = PASSAGE_SHOWN_CHARS) -> "list[dict]":
     """The `k` paragraphs of `text` that share the most of `terms`, rare words weighing more (the rule a node's
-    grounder reads its sections by, 0.20.2), each `{text, matched}`: the paragraph alone, cut from `text` itself
-    (a paragraph longer than `max_chars` is split into its lines, and a line longer than that keeps its first
-    `max_chars` characters), so a span copied from it verifies once the page is registered."""
+    grounder reads its sections by, 0.20.2), each `{text, matched}`: the paragraph alone, cut from `text` itself, so
+    a span copied from it verifies once the page is registered. A paragraph longer than `max_chars` is split into its
+    lines. A line longer than `shown_chars` shows the run of whole sentences that holds the most of those words
+    (`_window`), with `cut` = `{before, after}`, how many characters of the line are left out on each side, and, when
+    a word sits only there, `not_shown`. `matched` holds the words of the text shown.
+
+    Through 0.38.23 a line showed its first 900 characters, with nothing to say so, while `matched` named the words of
+    the whole line. Of the 20 candidate pages the field's scouts had read by 2026-12-28, 15 were cut, and in 8 a
+    matched word was in the part left out. In one it was the paper's own mechanism, so its scout proposed the paper as
+    merely related and told the user that the page was cut short."""
+    from .buildplan import _forms
     from .groundplan import rank_units, text_forms, text_units
     units = text_units(text or "", max_chars)
     if not units or not terms:
         return []
+    unit_forms = [text_forms(text[a:b]) for a, b in units]
     out: "list[dict]" = []
-    for _score, i, matched in rank_units([text_forms(text[a:b]) for a, b in units], terms)[:k]:
+    for _score, i, matched in rank_units(unit_forms, terms)[:k]:
         a, b = units[i]
-        out.append({"text": text[a:min(b, a + max_chars)], "matched": matched})
+        if b - a <= shown_chars:
+            out.append({"text": text[a:b], "matched": matched})
+            continue
+        # log(1 + units / units that use it): `rank_units`' weight, kept above zero so that a page of one paragraph,
+        # where every word is in every unit, still tells one window from another.
+        weights = {t: math.log1p(len(units) / sum(1 for fs in unit_forms if _forms(t) & fs)) for t in matched}
+        b = a + len(text[a:b].rstrip())
+        s, e = _window(text, a, b, weights, shown_chars)
+        shown = text_forms(text[s:e])
+        entry = {"text": text[s:e], "matched": [t for t in matched if _forms(t) & shown],
+                 "cut": {"before": s - a, "after": b - e}}
+        left_out = [t for t in matched if not _forms(t) & shown]
+        if left_out:
+            entry["not_shown"] = left_out
+        out.append(entry)
     return out

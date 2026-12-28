@@ -2180,7 +2180,13 @@ Read a candidate page for an item without registering it (0.24.0). The engine fe
 
 - `passages` are the 3 paragraphs that share the most of `terms` (the scout's search words, in the page's
   language) and of the item's own words, rare words weighing more (`evidence.best_passages`, the rule of
-  §1.22's node sections), each cut from the page as the engine would copy it, at most 900 characters.
+  §1.22's node sections), each cut from the page as the engine would copy it. A paragraph over 900 characters is
+  ranked line by line, and at most 2,000 characters of a line are shown (0.38.24): a longer line shows the run of
+  whole sentences that holds the most of those words, with `cut` = `{before, after}`, the characters of the line left
+  out on each side, and `not_shown`, the matched words that are only there (absent when there are none). `matched`
+  names the words of the text shown. To read the rest, probe again with the `not_shown` words alone as `terms` and no
+  `item_id`. Through 0.38.23 a line showed its first 900 characters without saying so, and `matched` named words that
+  the text did not hold.
 - `registered_as` names a registered copy of the same page (same bytes, URL or DOI).
 - `authors` / `authors_total` (0.25.1) — the names the page declares as its authors, as §1.27's preview gives
   them; empty when it names none.
