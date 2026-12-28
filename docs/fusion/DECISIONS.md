@@ -8319,3 +8319,20 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **How to go back:** name `macos-26-intel` again once actions/runner-images#15596 is closed, or `macos-latest` once
   arm64 runners pick up jobs again; before 2027-11-29 in any case. The test takes either.
 - **Not yet checked:** no run on `macos-15-intel` before this change's own.
+
+## The truststore test takes a raised floor (2026-12-28)
+
+- **What it answers:** Dependabot's PR #242 raised truststore's floor in `pyproject.toml` from 0.10 to 0.10.5, the
+  release CI already installs. It failed on every leg, on one test of 0.38.19:
+  `tests/test_fix_fetch_system_verifier.py::test_it_is_a_declared_dependency` asked for the literal string
+  `"truststore>=0.10,<1"`, so any change of the floor broke it, though the bump itself was sound. Reproduced on a copy
+  of `main` with both open Dependabot diffs (#241, #242): of the nine test files that read `pyproject.toml`, that test
+  alone failed. No other test pins a real dependency string; `test_fix_stamp_ignores_version.py` writes its own.
+- **Decision:** the test reads the core `dependencies` list and asks for one `truststore>=X.Y[.Z],<1` there, with a
+  floor of 0.10 or more. What 0.38.19 meant to pin stays pinned: truststore is a core dependency, not an extra, at
+  0.10 or later, below the next major. Tests only: no version bump, no release.
+- **Checked** against `pyproject.toml` variants: `>=0.10,<1` (as on `main`), `>=0.10.5,<1` (PR #242) and `>=0.11,<1`
+  pass; a floor of 0.9, no `<1` cap, no truststore line, and truststore only in an extra fail.
+- **Rejected:** *drop the test* (nothing else checks that truststore is declared, and `evidence._ssl_context` would
+  fall back to Python's own check without a word if it went missing); *parse with `tomllib`* (not in Python 3.10,
+  which CI still runs).
