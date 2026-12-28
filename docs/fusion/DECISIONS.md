@@ -8279,3 +8279,60 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_queue_stall_valve.py` (7 tests). On 0.38.22, 4 fail; the 3 that pass pin a wedged
   queue, a late ticket outside the window and a moving queue with none.
 
+
+## The macOS leg of CI runs on macOS 15 on Intel (2026-12-28)
+
+- **What it answers:** the macOS leg moved to `macos-26-intel` on 2026-12-24 («The macOS leg of CI runs on Intel, not
+  on Apple silicon», above). From then to 2026-12-28 its runner froze in 4 of 19 runs:
+  - `main` after #236 (2026-12-26 20:34Z): it installed in 6 minutes and froze while running the suite.
+  - PR #237 (2026-12-26 22:46Z), `main` after #239 (2026-12-27 12:04Z) and PR #240 (2026-12-27 22:37Z): each froze
+    while installing the engine and its extras, a step that takes 2 to 6 minutes.
+  - Each ended exactly 45 minutes after it started: the 40-minute limit, then 5 more minutes before the cancel took.
+    The only annotation is «The job has exceeded the maximum execution time of 40m0s», and the log is gone (the job's
+    log endpoint answers 404 BlobNotFound), so nothing shows what the step was doing.
+  - The other 15 runs passed, in 12 to 26 minutes. Each of the three re-runs passed, so a freeze cost a 45-minute
+    wait and a re-run, and it left `main` red twice.
+- **Upstream:** GitHub's runner-images repository has the same signature as an open issue,
+  actions/runner-images#15596 (opened 2026-12-25). There, `macos-26-intel` jobs freeze mid-step, neither a step's
+  `timeout-minutes` nor a watchdog inside the job fires, the cancel takes 5 more minutes and the log is lost. It counts
+  7 of 435 jobs in one repository from 2026-12-14 to 24, and names `macos-15-intel` and `macos-26` as unaffected.
+  actions/runner-images#15582 (2026-12-23) reports the lost logs. Neither had a fix on 2026-12-28.
+- **Ruled out:** every Intel run builds `cryptography` 51.0.1 from source, because it has no wheel for macOS on
+  Intel: a Rust build of 1.5 to 4 minutes. It does so in the runs that pass too, the freezes began two days after the
+  first Intel run, and one froze in the suite, after the build.
+- **Decision:** the leg runs on `macos-15-intel`, macOS 15 on the same Intel runners. GitHub's runner reference lists
+  it for public repositories. A comment in `ci.yml` says why and when to go back. CI only: no version bump, no release.
+  - The leg's name becomes `engine tests + smoke (macos-15-intel, 3.12)`. It still starts with `engine tests`, so the
+    gate counts it.
+  - `tests/test_manifests.py` takes any `macos-*` label already; only its comment changes.
+- **What it gives up:** macOS 26 for macOS 15. What the leg checks (the list in the 2026-12-24 entry: a filesystem
+  that ignores case, renames, the `._` files, a write to a pipe) belongs to APFS and the POSIX layer, which macOS 15
+  has too. The macOS 15 images begin deprecation on 2027-08-02 and are unsupported from 2027-11-29
+  (actions/runner-images#15456).
+- **Rejected:**
+  - *Keep re-running:* about one run in five froze, each a 45-minute wait before a re-run could start.
+  - *A step-level `timeout-minutes`, or a watchdog in the job, so a freeze fails sooner:* the upstream report has both
+    and neither fired; a frozen runner runs nothing.
+  - *A lower job limit:* it applies to every leg, and healthy Intel runs took up to 26 minutes.
+  - *Back to `macos-latest` or `macos-26` (Apple silicon):* 5 to 7 minutes and a `cryptography` wheel, but on
+    2026-12-23 and 24 11 of 12 attempts there found no runner, and nothing says that shortage is over.
+- **How to go back:** name `macos-26-intel` again once actions/runner-images#15596 is closed, or `macos-latest` once
+  arm64 runners pick up jobs again; before 2027-11-29 in any case. The test takes either.
+- **Not yet checked:** no run on `macos-15-intel` before this change's own.
+
+## The truststore test takes a raised floor (2026-12-28)
+
+- **What it answers:** Dependabot's PR #242 raised truststore's floor in `pyproject.toml` from 0.10 to 0.10.5, the
+  release CI already installs. It failed on every leg, on one test of 0.38.19:
+  `tests/test_fix_fetch_system_verifier.py::test_it_is_a_declared_dependency` asked for the literal string
+  `"truststore>=0.10,<1"`, so any change of the floor broke it, though the bump itself was sound. Reproduced on a copy
+  of `main` with both open Dependabot diffs (#241, #242): of the nine test files that read `pyproject.toml`, that test
+  alone failed. No other test pins a real dependency string; `test_fix_stamp_ignores_version.py` writes its own.
+- **Decision:** the test reads the core `dependencies` list and asks for one `truststore>=X.Y[.Z],<1` there, with a
+  floor of 0.10 or more. What 0.38.19 meant to pin stays pinned: truststore is a core dependency, not an extra, at
+  0.10 or later, below the next major. Tests only: no version bump, no release.
+- **Checked** against `pyproject.toml` variants: `>=0.10,<1` (as on `main`), `>=0.10.5,<1` (PR #242) and `>=0.11,<1`
+  pass; a floor of 0.9, no `<1` cap, no truststore line, and truststore only in an extra fail.
+- **Rejected:** *drop the test* (nothing else checks that truststore is declared, and `evidence._ssl_context` would
+  fall back to Python's own check without a word if it went missing); *parse with `tomllib`* (not in Python 3.10,
+  which CI still runs).
