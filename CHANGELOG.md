@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.38.23 — 2026-12-23
+
+A write that waits its turn behind other writes keeps its place in the queue while the queue is moving.
+
+### Fixed
+
+- **The lease queue's stall valve no longer fires on a queue that is moving.**
+  - Burgess lets one write into a project at a time. A write that finds another one in progress takes a ticket and
+    waits its turn. If its place in that queue does not improve for 4 seconds, it stops trusting the queue and keeps
+    trying on its own, out of turn. That valve is what keeps a stuck queue from failing a write.
+  - A writer's first look at the queue can miss tickets taken just before its own that are still being written, so it
+    sees a better place than the real one. Until now the moves up that followed never beat that first place, and the
+    valve fired on a queue that was moving. In 300 busy test waves on your Windows machine (2026-12-11) all 8 writes
+    that left the queue did so for this reason.
+  - Now a ticket ahead that appears within those 4 seconds of the first look resets the count from the place seen
+    then. A stuck queue still sends a write out of turn as before, and no write was ever lost to this: it cost the
+    order of the writes and some waiting.
+
+### Upgrading
+
+- Nothing to do. A session opened before the update keeps the old engine, so open a new one.
+
+### Tests
+
+- `tests/test_fix_queue_stall_valve.py` (7 tests), which replay the queue step by step on a simulated clock. On
+  0.38.22, 4 fail; the 3 that pass pin a stuck queue, a ticket that lands after the 4 seconds, and a moving queue
+  with no late ticket.
+
 ## 0.38.22 — 2026-12-23
 
 `/burgess:kg-generate all` no longer fills its periphery ideas from the start of the alphabet.
