@@ -39,21 +39,27 @@ jobs:
         # project has taken (the kg_context loader-lock hang) came from a Python NEWER than anything
         # CI tested. 3.13 and 3.14 pass today; without a gate that stays true only by luck (review-r11).
         #
-        # macOS runs on Intel (`macos-26-intel`), not on `macos-latest` (macOS 26 on Apple silicon), since
-        # 2026-12-24. On 2026-12-23 and 24, 11 of 12 attempts of the macOS leg found no runner, under GitHub's
+        # macOS runs on Intel, not on `macos-latest` (macOS 26 on Apple silicon), since 2026-12-24 (first on
+        # `macos-26-intel`). On 2026-12-23 and 24, 11 of 12 attempts of the macOS leg found no runner, under GitHub's
         # notice «Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue
         # times», and were cancelled after 15 minutes with no steps: the gate held two PRs and `main` red with
         # every other leg green. The Intel runners are another pool, which that notice does not name. What
         # this leg is for belongs to the OS, not to the processor: a filesystem that ignores case, how a
         # rename behaves, the `._` files, a write to a pipe. What it gives up is a run on Apple silicon.
-        # To go back, name `macos-latest` here; tests/test_manifests.py takes any `macos-*` label.
+        # Since 2026-12-28 the leg runs on `macos-15-intel`, macOS 15 on Intel. On `macos-26-intel` the runner
+        # froze in 4 of 19 runs from 2026-12-24 to 28: mid-step, mostly while installing, it stopped answering,
+        # the job ended 5 minutes past `timeout-minutes` and its log was lost. That is GitHub's open issue
+        # actions/runner-images#15596, which names `macos-15-intel` and `macos-26` as unaffected. Go back to
+        # `macos-26-intel` (or to `macos-latest`) once that issue is closed, and before 2027-11-29 in any case,
+        # when the macOS 15 images stop being supported (actions/runner-images#15456).
+        # To go back, name the label here; tests/test_manifests.py takes any `macos-*` label.
         # The Intel leg is the slowest one, about 20 minutes: see `timeout-minutes` above.
         os: [ubuntu-latest]
         python-version: ["3.10", "3.12", "3.13", "3.14"]
         include:
           - os: windows-latest
             python-version: "3.12"
-          - os: macos-26-intel
+          - os: macos-15-intel
             python-version: "3.12"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
