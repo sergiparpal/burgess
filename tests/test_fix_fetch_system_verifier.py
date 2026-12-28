@@ -12,6 +12,7 @@ imported. The suite never touches the network: these tests check which context t
 """
 from __future__ import annotations
 
+import re
 import ssl
 import sys
 import urllib.request
@@ -92,7 +93,14 @@ def test_the_catalogue_search_goes_through_the_same_opener():
 
 
 def test_it_is_a_declared_dependency():
-    assert '"truststore>=0.10,<1"' in PYPROJECT
+    # A core dependency, not an extra, from 0.10 and below 1. The floor itself may move: Dependabot raises it to
+    # the release CI already installs (truststore 0.10.5 on 2026-12-28), and when this test asked for the literal
+    # "truststore>=0.10,<1" that bump failed on every leg.
+    deps = re.search(r"^dependencies = \[\n(.*?)^\]", PYPROJECT, re.M | re.S)
+    assert deps, "pyproject.toml has no dependencies list"
+    floors = re.findall(r'^\s*"truststore>=(\d+)\.(\d+)(?:\.\d+)*,<1",', deps.group(1), re.M)
+    assert len(floors) == 1, "truststore is not a core dependency of the form truststore>=X.Y,<1"
+    assert tuple(int(part) for part in floors[0]) >= (0, 10), f"truststore's floor is below 0.10: {floors[0]}"
 
 
 def test_the_reference_says_who_checks_a_certificate():
