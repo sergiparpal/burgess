@@ -4439,7 +4439,7 @@ class KGEngine:
         projects."""
         from .groundplan import (ATTACK_RECORDED, DEFAULT_BATCH_SIZE, DIVERGE_MARK, already_attacked,
                                  attack_settled_at, attacked_hub, clamp_batch_size, focus_matches, is_weak,
-                                 item_signature, node_star_batches, waits_for_sources)
+                                 node_star_batches)
 
         size = clamp_batch_size(batch_size) if batch_size not in (None, "") else DEFAULT_BATCH_SIZE
         cfg = envconfig.clean(str(configured_wave_size)) if configured_wave_size is not None else ""
@@ -4496,11 +4496,7 @@ class KGEngine:
         rejudged_rejections: "set[str]" = set()
 
         def waits(kind: str, item) -> bool:
-            rec = unsupported.get((kind, item.id))
-            return waits_for_sources(rec, current_sig, item_signature(kind, item),
-                                     usable=state.get("usable"), configured_sig=state.get("configured_sig"),
-                                     configured=state.get("configured"),
-                                     wakes=lambda new: self._new_source_wakes(kind, item, new, wake, rec))
+            return self._item_waits(kind, item, unsupported.get((kind, item.id)), current_sig, state, wake)
 
         for n in nodes:
             for e in n.edges:
@@ -5333,7 +5329,10 @@ class KGEngine:
         and `role` (primary | secondary | tertiary) are required; `marks` (interest, corrected, retracted,
         superseded), `published` (YYYY[-MM[-DD]]; else the page's own date when it declares one),
         `derives_from` (a registered source this one repeats), `title` and `note` (why this level) are
-        optional. A copy whose text is already registered is refused (`already-registered`); a URL already
+        optional. A copy whose text is already registered is never registered twice: when `for_items`,
+        `against_items` or the search ledger name items its record lacks, they are linked to it (0.38.25, `linked`;
+        its level, role and marks stay as they are), else it is refused (`already-registered`); a preview says so
+        (`registered_as`, with the items it would link in `links_for` and `links_against`). A URL already
         registered with other text is accepted and named in `same_url_as`, so one of the two can be marked
         superseded. The level is recorded as set by the agent (`level_by`); only a hand edit of the sidecar
         says "human". `build=true` (0.22.0) also extracts the source into the graph like a configured source,
@@ -5385,6 +5384,11 @@ class KGEngine:
                              if origin == "url" else
                              "this file is a site's bot check, not the document: open the page in your "
                              "browser, let it load, and save it again")}
+        reg = self.evidence_registry()
+        text_sha = hashlib.sha256(copy.text.encode("utf-8")).hexdigest()
+        dup = next((r for r in reg.records.values() if r.sha256_text == text_sha), None)
+        if dup is not None:
+            return self._add_registered(dup, copy, url, path, for_items, against_items, preview=preview)
         if preview:
             return {"ok": True, "preview": True, "url": url, "path": path, **ev.preview(copy)}
         try:
@@ -5395,38 +5399,20 @@ class KGEngine:
             bld = ev.parse_bool(build, "bad-build")
         except ev.EvidenceError as e:
             return {"ok": False, "error": e.code, "detail": e.detail}
-        def ids(value) -> "list[str]":
-            return [x for x in re.split(r"[,\s]+", value if isinstance(value, str) else
-                                        " ".join(str(v) for v in (value or []))) if x]
-
-        wanted, wanted_against = [], []
-        for names, into, field_name in ((ids(for_items), wanted, "for_items"),
-                                        (ids(against_items), wanted_against, "against_items")):
-            for iid in names:
-                _kind, item, _nodes = self._canon_item(iid)
-                if item is None:
-                    return {"ok": False, "error": "item-not-found", "item": iid,
-                            "hint": f"{field_name} names node or edge ids of the graph"}
-                into.append(item.id)
-        both = sorted(set(wanted) & set(wanted_against))
-        if both:
-            return {"ok": False, "error": "item-for-and-against", "items": both,
-                    "hint": "a source is registered for an item or against it, not both"}
-        reg = self.evidence_registry()
+        wanted, wanted_against, problem = self._named_items(for_items, against_items)
+        if problem:
+            return problem
         derives_from = (derives_from or "").strip()
         if derives_from and reg.get(derives_from) is None:
             return {"ok": False, "error": "derives-from-unknown", "derives_from": derives_from,
                     "registered": sorted(reg.records)}
-        text_sha = hashlib.sha256(copy.text.encode("utf-8")).hexdigest()
-        dup = next((r for r in reg.records.values() if r.sha256_text == text_sha), None)
-        if dup is not None:
-            return {"ok": False, "error": "already-registered", "name": dup.name}
         detected = ev.page_published(copy.meta)
         name_title = (title or copy.title or "").strip()
         doi = ev.page_doi(copy.meta)
         raw_sha = hashlib.sha256(copy.raw).hexdigest()
         # The ledger's matches, by the stance of the proposals (0.25.0); what the caller names wins over them.
-        auto_for, auto_against = self._found_items(url, copy.final_url if url else "", doi, copy.title, raw_sha)
+        auto_for, auto_against = self._found_items(url, copy.final_url if url else "", doi, ev.page_titles(copy),
+                                                   raw_sha)
         found_against = sorted(set(wanted_against) | (set(auto_against) - set(wanted)))
         found_for = sorted((set(wanted) | set(auto_for)) - set(found_against))
         rec = ev.EvidenceRecord(
@@ -5443,10 +5429,7 @@ class KGEngine:
         keep_raw = origin == "url" or copy.extractor != ev.VERBATIM
         # What the copy brings back (0.24.5): the items waiting before it is written and not after. Fail-open:
         # the registration never depends on its report.
-        try:
-            waiting_before = self._waiting_items()
-        except Exception:  # noqa: BLE001 — a ledger or canon hiccup costs the report, never the registration
-            waiting_before = None
+        waiting_before = self._waiting_now()
         try:
             ev.store(edir, rec, copy.text, copy.raw if keep_raw else None, copy.raw_ext)
         except OSError as e:
@@ -5477,13 +5460,116 @@ class KGEngine:
                 pass
         return out
 
+    def _named_items(self, for_items, against_items) -> "tuple[list[str], list[str], dict | None]":
+        """`(for, against, None)`, the ids of the graph's items the caller names for a source, or `([], [], refusal)`
+        for an id the graph does not hold or one named on both sides."""
+        def ids(value) -> "list[str]":
+            return [x for x in re.split(r"[,\s]+", value if isinstance(value, str) else
+                                        " ".join(str(v) for v in (value or []))) if x]
+
+        wanted, wanted_against = [], []
+        for names, into, field_name in ((ids(for_items), wanted, "for_items"),
+                                        (ids(against_items), wanted_against, "against_items")):
+            for iid in names:
+                _kind, item, _nodes = self._canon_item(iid)
+                if item is None:
+                    return [], [], {"ok": False, "error": "item-not-found", "item": iid,
+                                    "hint": f"{field_name} names node or edge ids of the graph"}
+                into.append(item.id)
+        both = sorted(set(wanted) & set(wanted_against))
+        if both:
+            return [], [], {"ok": False, "error": "item-for-and-against", "items": both,
+                            "hint": "a source is registered for an item or against it, not both"}
+        return wanted, wanted_against, None
+
+    # ---- a source linked after it was registered (0.38.25) ---------------------------------------------------
+
+    @staticmethod
+    def _links(rec, wanted, wanted_against, auto_for=(), auto_against=()) -> "tuple[list[str], list[str]]":
+        """`(for, against)`: the items a registered source's record lacks among the ones the caller names (`wanted`,
+        `wanted_against`) and the ones the search ledger matches (`auto_for`, `auto_against`). What the caller names
+        moves an item from one side to the other; the ledger never does."""
+        has_for, has_against = set(rec.found_for), set(rec.found_against)
+        new_for = (set(wanted) | (set(auto_for) - has_against - set(wanted_against))) - has_for
+        new_against = (set(wanted_against) | (set(auto_against) - has_for - set(wanted))) - has_against
+        return sorted(new_for), sorted(new_against)
+
+    @staticmethod
+    def _link(rec, new_for, new_against) -> None:
+        """Write the links of `_links` into a record (in memory), stamping when each item was named for the source
+        (`linked_at`), which is what wakes one recorded before then (`_linked_since`)."""
+        at = utcnow()
+        rec.found_for = sorted((set(rec.found_for) | set(new_for)) - set(new_against))
+        rec.found_against = sorted((set(rec.found_against) | set(new_against)) - set(new_for))
+        rec.linked_at = {**{i: t for i, t in rec.linked_at.items() if i in rec.found_for},
+                         **{i: at for i in new_for}}
+        rec.updated_at = at
+
+    def _linked_report(self, rec, new_for, new_against, before: "set | None") -> dict:
+        """What a link brings: `found_for` and `found_against`, the items linked now; `to_attack` when the copy is
+        usable; and `comes_back`, as a registration reports it."""
+        out: dict = {}
+        if new_for:
+            out["found_for"] = new_for
+        if new_against:
+            out["found_against"] = new_against
+            if self._usable_file(rec.name):
+                out["to_attack"] = new_against
+        if before is not None:
+            try:
+                out.update(self._comes_back(rec, self.verify_set().texts.get(rec.name, ""), before, new_for))
+            except Exception:  # noqa: BLE001 — the report is advisory; the link is written
+                pass
+        return out
+
+    def _waiting_now(self) -> "set | None":
+        """`_waiting_items`, or None on a ledger or canon hiccup: it costs a report, never a registration."""
+        try:
+            return self._waiting_items()
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _add_registered(self, dup, copy, url: str, path: str, for_items, against_items, *, preview: bool) -> dict:
+        """`kg_source_add` on a text already registered (0.38.25). The copy, its level, role and marks stay as they
+        are. What can still be missing is which items it was found for: the ones the caller names and the ones the
+        search ledger matches by URL, DOI or title are linked to the record (`_links`), and an item that waits
+        wakes for it (`_linked_since`). With none to link it is refused, as before (`already-registered`).
+
+        Through 0.38.24 it always was, so a source the engine had failed to match to its claim could not be given to
+        it: `kg_source_set` had no such field, and the claim's next record listed the copy among the files it had
+        been judged against, though no grounder had been shown it (field run of 2026-12-29)."""
+        import copy as _copy
+        from . import evidence as ev
+        wanted, wanted_against, problem = self._named_items(for_items, against_items)
+        if problem:
+            return problem
+        doi = ev.page_doi(copy.meta)
+        auto_for, auto_against = self._found_items(url, copy.final_url if url else "", doi, ev.page_titles(copy),
+                                                   hashlib.sha256(copy.raw).hexdigest())
+        new_for, new_against = self._links(dup, wanted, wanted_against, auto_for, auto_against)
+        source = evidence_label(dup, self.evidence_policy().required_level)
+        if preview:
+            return {"ok": True, "preview": True, "url": url, "path": path, **ev.preview(copy),
+                    "registered_as": dup.name, "source": source, "links_for": new_for, "links_against": new_against}
+        if not new_for and not new_against:
+            return {"ok": False, "error": "already-registered", "name": dup.name}
+        before = self._waiting_now()
+        rec = _copy.deepcopy(dup)   # the registry in memory changes only when the record is read back
+        rec.doi = rec.doi or doi
+        self._link(rec, new_for, new_against)
+        try:
+            ev.write_record(self._evidence_dir(), rec)
+        except OSError as e:
+            return {"ok": False, "error": self._scrub_error(f"write failed: {e}")}
+        return {"ok": True, "linked": True, "name": rec.name, "source": source,
+                **self._linked_report(rec, new_for, new_against, before)}
+
     COMES_BACK_MAX = 30
 
     def _waiting_items(self) -> "set[tuple[str, str]]":
         """`(kind, id)` of every item the plan leaves waiting for a source now: an unverified edge or unverified
-        hypothesized node whose unsupported record still holds (`groundplan.waits_for_sources`, with the wake
-        test of `_new_source_wakes`), as `kg_ground_plan` decides it with no focus. Read-only."""
-        from .groundplan import item_signature, waits_for_sources
+        hypothesized node whose unsupported record still holds (`_item_waits`), as `kg_ground_plan` decides it with
+        no focus. Read-only."""
         unsupported = self._unsupported_pins()
         if not unsupported:
             return set()
@@ -5497,16 +5583,11 @@ class KGEngine:
             if n.epistemic_state == EpistemicState.UNVERIFIED and n.provenance == Provenance.HYPOTHESIZED:
                 items.append(("node", n))
             for kind, item in items:
-                rec = unsupported.get((kind, item.id))
-                if rec and waits_for_sources(rec, current_sig, item_signature(kind, item),
-                                             usable=state.get("usable"), configured_sig=state.get("configured_sig"),
-                                             configured=state.get("configured"),
-                                             wakes=lambda new, k=kind, it=item, r=rec: self._new_source_wakes(
-                                                 k, it, new, wake, r)):
+                if self._item_waits(kind, item, unsupported.get((kind, item.id)), current_sig, state, wake):
                     out.add((kind, item.id))
         return out
 
-    def _comes_back(self, rec, text: str, before: "set[tuple[str, str]]") -> dict:
+    def _comes_back(self, rec, text: str, before: "set[tuple[str, str]]", linked: "list[str] | None" = None) -> dict:
         """What a copy just registered brings back to the next /burgess:kg-ground (0.24.5): `comes_back`, the items
         that waited for a source before it and wait no more, each with `why` (`found_for`: it was found for them;
         `words`: a paragraph of it shares `WAKE_WORDS` of their words and `WAKE_SHARE` of them (0.37.4), listed once
@@ -5522,13 +5603,16 @@ class KGEngine:
         `no-such-item` (the graph holds no such id any more: merged or deleted). Absent when every one comes
         back. Through 0.38.17 the report left them out without a word: in the field run of 2026-11-30 an item the
         search log matched had been grounded the night before, and the session told the user the engine did not
-        say why it was missing."""
+        say why it was missing.
+
+        `linked` (0.38.25) names the items a copy already registered was just linked to: the report is then about
+        them, not about every item its record names."""
         from .groundplan import distinct_words, rank_units, text_forms, text_units
         after = self._waiting_items()
         nodes = self._canon_baseline()
         edges = {e.id: e for n in nodes.values() for e in n.edges}
         forms = [text_forms(text[a:b]) for a, b in text_units(text or "")]
-        found = set(rec.found_for or ())
+        found = set(rec.found_for or ()) if linked is None else set(linked)
         items = []
         for kind, iid in sorted(before - after, key=lambda ki: (ki[1] not in found, ki[1])):
             if iid in found:
@@ -5574,9 +5658,13 @@ class KGEngine:
         notes, the ledger of sections read (read once, when a note asks for it), and a cache of each note's new
         text by the time it is measured from."""
         vs = self.verify_set()
-        found_for = {r.name: set(r.found_for) for r in self.evidence_registry().records.values() if r.found_for}
+        records = self.evidence_registry().records.values()
+        found_for = {r.name: set(r.found_for) for r in records if r.found_for}
+        # when each item was linked to a copy already registered (0.38.25), by file
+        linked = {r.name: dict(r.linked_at) for r in records if r.linked_at}
         by_id = nodes if isinstance(nodes, dict) else {n.id: n for n in nodes}
-        return {"files": state.get("files") or {}, "texts": vs.texts, "found_for": found_for, "by_id": by_id,
+        return {"files": state.get("files") or {}, "texts": vs.texts, "found_for": found_for, "linked": linked,
+                "by_id": by_id,
                 "cache": {}, "usable": set(state.get("usable") or ()),
                 "notes": {n for n in vs.basenames if not vs.is_extra(n)}, "reads": None, "new_text": {},
                 "units": {}, "forms": {}}
@@ -5597,9 +5685,46 @@ class KGEngine:
     # concepts. The re-examination flags keep three words alone: their items are short.
     WAKE_SHARE = 0.25
 
+    def _item_waits(self, kind: str, item, record: "dict | None", current_sig: str, state: dict,
+                    wake: "dict | None") -> bool:
+        """Whether an unverified item's unsupported record still keeps it waiting for a source: the one rule
+        `kg_ground_plan`, `kg_source_find` and a registration's report share (`groundplan.waits_for_sources`, with
+        the wake test of `_new_source_wakes` and the copies linked to the item since, `_linked_since`)."""
+        from .groundplan import item_signature, waits_for_sources
+        if not record:
+            return False
+        return waits_for_sources(record, current_sig, item_signature(kind, item), usable=state.get("usable"),
+                                 configured_sig=state.get("configured_sig"), configured=state.get("configured"),
+                                 wakes=lambda new: self._new_source_wakes(kind, item, new, wake, record),
+                                 linked=bool(self._linked_since(item.id, record, wake)))
+
+    @staticmethod
+    def _linked_since(item_id: str, record: "dict | None", ctx: "dict | None") -> "list[str]":
+        """The usable registered copies named for an item after it was recorded unsupported (0.38.25,
+        `EvidenceRecord.linked_at`), by name. Such a copy may have been usable when the item was judged, but its
+        grounder was not shown it as the item's. Both times are stamped to the second; a tie counts as after, which
+        costs one more look and never loses one."""
+        since = str((record or {}).get("at") or "")
+        if not since or not ctx:
+            return []
+        usable = set(ctx["files"].values())
+        return sorted(name for name, items in ctx["linked"].items()
+                      if name in usable and items.get(item_id, "") >= since)
+
     def _new_source_wakes(self, kind: str, item, new_hashes, ctx: dict, record: "dict | None" = None) -> bool:
-        """Whether a usable file an item was not judged against wakes it (0.24.0): one `find` looked for it for
-        (the record's `found_for`), or one with a paragraph that shares at least `WAKE_WORDS` of its words (the
+        """Whether a usable file an item was not judged against wakes it: `_waking_files` names one, or cannot
+        name a file at all."""
+        files = self._waking_files(kind, item, new_hashes, ctx, record, first=True)
+        return files is None or bool(files)
+
+    def _waking_files(self, kind: str, item, new_hashes, ctx: dict, record: "dict | None" = None,
+                      first: bool = False) -> "list[str] | None":
+        """The usable files an item was not judged against that wake it, by name, or None when the context cannot
+        name one of them. ``first`` stops at the first, all a plan needs; a grounder's view (0.38.25,
+        `_waited_view`) names them all. The rule is one, so what wakes an item is what its grounder is shown.
+
+        A usable file an item was not judged against wakes it (0.24.0) when `find` looked for it for the item (the
+        record's `found_for`), or when a paragraph of it shares at least `WAKE_WORDS` of the item's words (the
         paragraph rule of the 0.22.4 re-examination, `Projector._bearing_files`, with a higher bar since 0.24.4)
         and, since 0.37.4, at least `WAKE_SHARE` of them, in a new file and in an edited note's new text alike.
         A file the context cannot name, or an item with no words to test, wakes it, as every new usable file did
@@ -5607,7 +5732,8 @@ class KGEngine:
         registered by hand for it is reached with a focus, or named for it with `for_items`.
 
         A note edited since the item was judged (0.37.1) is tested by its new text alone (`_edited_note_forms`):
-        the rest was there when its grounder judged it. ``record`` is the item's unsupported record. Its time is
+        the rest was there when its grounder judged it. `_edited_notes` says which notes those are, from ``record``,
+        the item's unsupported record. Its time is
         when the item was judged, and its `usable` list the files it was judged against. A note counts as edited
         when its old text is among them: each note new to the record that the ledger of sections read knew when
         the item was judged (`_ledger_knew`, 0.37.5) must have an old hash of its own, one the record lists and no
@@ -5625,19 +5751,15 @@ class KGEngine:
         from .groundplan import rank_units
         names = [ctx["files"].get(h) for h in new_hashes]
         if not all(names):
-            return True
-        if any(item.id in ctx["found_for"].get(n, ()) for n in names):
-            return True
+            return None
+        out = {n for n in names if item.id in ctx["found_for"].get(n, ())}
+        if out and first:
+            return sorted(out)
         words = Projector._claim_words(item, kind, ctx["by_id"])
         if not words:
-            return True
+            return sorted(names)
         since = str((record or {}).get("at") or "")
-        recorded = (record or {}).get("usable")
-        edited: "set[str]" = set()
-        if since and isinstance(recorded, list):
-            notes = [n for n in names if n in ctx["notes"] and self._ledger_knew(n, since, ctx)]
-            if notes and len(notes) <= len(set(recorded) - ctx["usable"]):
-                edited = set(notes)
+        edited = self._edited_notes(names, record, ctx)
         whole: "dict[str, str]" = {}
         for n in names:
             if n not in ctx["texts"]:
@@ -5646,9 +5768,21 @@ class KGEngine:
             if forms is None:
                 whole[n] = ctx["texts"][n]
             elif rank_units(forms, words, self.WAKE_WORDS, self.WAKE_SHARE):
-                return True
-        return bool(Projector._bearing_files(words, whole, ctx["cache"], need=self.WAKE_WORDS,
-                                             share=self.WAKE_SHARE))
+                out.add(n)
+                if first:
+                    return [n]
+        out.update(Projector._bearing_files(words, whole, ctx["cache"], need=self.WAKE_WORDS, share=self.WAKE_SHARE))
+        return sorted(out)
+
+    def _edited_notes(self, names: "list[str]", record: "dict | None", ctx: dict) -> "set[str]":
+        """Which of the files new to an unsupported record (`names`) are notes edited since it was made, and not
+        files added since: `_waking_files` has the rule (0.37.1, 0.37.5)."""
+        since = str((record or {}).get("at") or "")
+        recorded = (record or {}).get("usable")
+        if not since or not isinstance(recorded, list):
+            return set()
+        notes = [n for n in names if n in ctx["notes"] and self._ledger_knew(n, since, ctx)]
+        return set(notes) if notes and len(notes) <= len(set(recorded) - ctx["usable"]) else set()
 
     def _ledger_read(self, name: str, ctx: dict) -> "dict | None":
         """`read_units`' entry for a file in the ledger of sections read, read once per plan (0.37.1): None when
@@ -5686,12 +5820,7 @@ class KGEngine:
         key = (name, since)
         if key not in ctx["new_text"]:
             read = self._ledger_read(name, ctx)
-            rows = None
-            if read:
-                if name not in ctx["units"]:
-                    ctx["units"][name] = file_units(ctx["texts"][name])
-                rows = unread_units(ctx["texts"][name], read, read_after(read["first"], None, since),
-                                    ctx["units"][name])
+            rows = self._edited_note_rows(name, since, ctx) if read else None
             if rows is None:
                 ctx["new_text"][key] = None
             else:
@@ -5701,6 +5830,16 @@ class KGEngine:
                         forms[u] = text_forms(u)
                 ctx["new_text"][key] = [forms[u] for _s, u in rows]
         return ctx["new_text"][key]
+
+    def _edited_note_rows(self, name: str, since: str, ctx: dict) -> "list | None":
+        """`(section, unit)` for the text an edited note gained since ``since``: what `_edited_note_forms` tests and
+        `_waited_view` shows. None when the ledger holds no unit of the note."""
+        read = self._ledger_read(name, ctx)
+        if not read:
+            return None
+        if name not in ctx["units"]:
+            ctx["units"][name] = file_units(ctx["texts"][name])
+        return unread_units(ctx["texts"][name], read, read_after(read["first"], None, since), ctx["units"][name])
 
     def _source_searches(self) -> "list[dict]":
         """Every record of the source-search ledger (`canon.SOURCE_SEARCHES`), oldest first. Fail-open: a missing
@@ -5792,7 +5931,7 @@ class KGEngine:
         content words (`terms`), what its grounder looked for and did not find (`looked_for`), and the searches
         and proposals already logged for it. Read-only."""
         from .evidence import QUERY_MAX_CHARS
-        from .groundplan import focus_matches, item_signature, node_terms, waits_for_sources
+        from .groundplan import focus_matches, node_terms
         try:
             limit = int(limit) if limit not in (None, "") else self.FIND_LIMIT
         except (TypeError, ValueError):
@@ -5810,10 +5949,7 @@ class KGEngine:
             item = nodes.get(iid) if kind == "node" else edges.get(iid)
             if item is None or item.epistemic_state != EpistemicState.UNVERIFIED:
                 continue
-            if not waits_for_sources(rec, current_sig, item_signature(kind, item), usable=state.get("usable"),
-                                     configured_sig=state.get("configured_sig"), configured=state.get("configured"),
-                                     wakes=lambda new, k=kind, it=item, r=rec: self._new_source_wakes(k, it, new,
-                                                                                                    wake, r)):
+            if not self._item_waits(kind, item, rec, current_sig, state, wake):
                 continue
             # The focus reads what the item claims, not only its id and label (0.24.1): a pin's id names its brief
             # and candidate, and its label is its first 80 characters. In the field, `find compresión 3` found
@@ -6069,19 +6205,23 @@ class KGEngine:
         found, against = self._found_items(url, final_url, doi, title, raw_sha)
         return sorted(set(found) | set(against))
 
-    def _found_items(self, url: str, final_url: str, doi: str, title: str,
+    def _found_items(self, url: str, final_url: str, doi: str, title: "str | list[str]",
                      raw_sha: str) -> "tuple[list[str], list[str]]":
         """`(found for, found against)`: the items the search ledger says a page was looked at or proposed for
-        (0.24.0), by a probe or a proposal with its URL, final URL or DOI, or a search result with its DOI or its
-        exact title. What a page saved from a browser keeps of its address is its DOI and title, so those are
-        matched too. Split by the stance of the proposals that match (0.25.0): an item whose matching proposals
+        (0.24.0), by a probe or a proposal with its URL, final URL or DOI, a search result with its URL or DOI, or a
+        proposal with its title: one of the titles the page gives itself (`evidence.page_titles`), as
+        `evidence.same_title` compares them (0.38.25; letter for letter through 0.38.24). What a page saved from a
+        browser keeps of its address is its DOI and title, so those are matched too. Split by the stance of the
+        proposals that match (0.25.0): an item whose matching proposals
         all say `refutes` was found AGAINST, and is attacked rather than woken; any other match (a proposal of
         another stance, or only a probe or a search result) was found for it."""
+        from .evidence import same_title
+
         def norm(u: str) -> str:
             return (u or "").strip().rstrip("/").lower()
 
         urls = {norm(u) for u in (url, final_url) if u}
-        tnorm = " ".join((title or "").lower().split())
+        titles = [title] if isinstance(title, str) else list(title)
         matched: "set[str]" = set()
         stances: "dict[str, set[str]]" = {}
         for r in self._source_searches():
@@ -6097,7 +6237,7 @@ class KGEngine:
                     if not isinstance(c, dict):
                         continue
                     if (doi and c.get("doi") == doi) or (norm(c.get("url", "")) in urls) or \
-                            (tnorm and " ".join(str(c.get("title") or "").lower().split()) == tnorm and kind == "proposed"):
+                            (kind == "proposed" and same_title(str(c.get("title") or ""), titles)):
                         matched.add(iid)
                         if kind == "proposed":
                             stances.setdefault(iid, set()).add(str(c.get("stance") or "").strip().lower())
@@ -6106,9 +6246,13 @@ class KGEngine:
 
     def kg_source_set(self, name: str, level=None, role: "str | None" = None, marks=None,
                       published: "str | None" = None, derives_from: "str | None" = None,
-                      title: "str | None" = None, note: "str | None" = None, build=None) -> dict:
+                      title: "str | None" = None, note: "str | None" = None, build=None, for_items="",
+                      against_items="") -> dict:
         """Change the record of a registered source (0.21.0): `level`, `role`, `marks` (the whole set: "" clears
-        them), `published` ("" clears it), `derives_from` ("" clears it), `title`, `note`. A parameter left out
+        them), `published` ("" clears it), `derives_from` ("" clears it), `title`, `note`. `for_items` and
+        `against_items` (0.38.25, ids of the graph's items) add the ones named to the items it was found for or
+        against, as `kg_source_add` records them: an item that waits for a source comes back for it, and the answer
+        reports what comes back. A parameter left out
         is unchanged. The copy itself is never rewritten. A level set here is recorded as the agent's. A change
         bears on verdicts given from now on (a source marked retracted supports nothing any more); verdicts
         already given keep their state, and kg_source_list counts those resting on an unusable source.
@@ -6117,6 +6261,7 @@ class KGEngine:
         and `note` are kept in the project's policy (`policy.json`); a note with no record of its own stands
         at the policy's `notes_level`. `build` (true/false) applies to a registered source: whether it is
         extracted into the graph."""
+        import copy as _copy
         from . import evidence as ev
 
         reg = self.evidence_registry()
@@ -6126,10 +6271,18 @@ class KGEngine:
         if rec is None and key and vs.has_file(key) and not vs.is_extra(key):
             return self._note_set(key, level=level, role=role, marks=marks, note=note,
                                   others={"published": published, "derives_from": derives_from, "title": title,
-                                          "build": build})
+                                          "build": build, "for_items": for_items, "against_items": against_items})
         if rec is None:
             return {"ok": False, "error": "source-not-found", "name": name, "registered": sorted(reg.records),
                     "notes": [n for n in vs.basenames if not vs.is_extra(n)]}
+        # Changed on a copy: a refused field or a failed write must leave the registry in memory as it is on disk
+        # (through 0.38.24 a level given beside a role that was refused stayed in force for the session).
+        rec = _copy.deepcopy(rec)
+        wanted, wanted_against, problem = self._named_items(for_items, against_items)
+        if problem:
+            return problem
+        new_for, new_against = self._links(rec, wanted, wanted_against)
+        waiting_before = self._waiting_now() if new_for or new_against else None
         changed = []
         try:
             if level is not None and str(level).strip() != "":
@@ -6174,6 +6327,9 @@ class KGEngine:
             if bld != rec.build:
                 rec.build = bld
                 changed.append("build")
+        if new_for or new_against:
+            self._link(rec, new_for, new_against)
+            changed += [k for k, v in (("found_for", new_for), ("found_against", new_against)) if v]
         required = self.evidence_policy().required_level
         if not changed:
             return {"ok": True, "name": rec.name, "changed": [], "source": evidence_label(rec, required)}
@@ -6186,6 +6342,8 @@ class KGEngine:
         if "build" in changed:
             out["hint"] = ("run /burgess:kg-build to extract it" if rec.build else
                            "its claims already in the graph stay; it is no longer planned for extraction")
+        if new_for or new_against:
+            out.update(self._linked_report(rec, new_for, new_against, waiting_before))
         return out
 
     def _note_set(self, name: str, *, level, role, marks, note, others: dict) -> dict:
@@ -6450,7 +6608,9 @@ class KGEngine:
         it is marked obsolete (`_obsolete_terms_not_asked`). A rejected claim whose span is still in its file gets
         `since_rejection` (0.33.0, `_since_rejection_view`): the paragraphs of its file written or rewritten since it
         was rejected, on which it may be grounded, its span moving there; every other edge, and one with a verdict
-        held on it, gets `since_rejection: null`. All free text leaves through the SESSION
+        held on it, gets `since_rejection: null`. An item recorded unsupported before (0.38.25, `_waited_view`) gets
+        `waited`: why it waited, the sources that bring it back, and their sections. All free text leaves through the
+        SESSION
         scrub, the same as kg_section,
         so a support span the grounder copies back to kg_ground, placeholders included, restores and verifies.
         Read-only."""
@@ -6655,6 +6815,14 @@ class KGEngine:
         against = self._search_context(kind, item.id, scrub, against=True)
         if against is not None:
             out["against_context"] = against
+        # an item that waited for a source (0.38.25): why, and the sources that bring it back, without the sections
+        # another view of this answer already gives
+        shown = {sec.get("excerpt") for view in ("source_context", "support_context", "requested_context",
+                                                 "search_context", "against_context")
+                 for sec in (out.get(view) or {}).get("sections", ())}
+        waited = self._waited_view(kind, item, self._canon_baseline(), scrub, shown)
+        if waited is not None:
+            out["waited"] = waited
         if hold is not None:
             names = (self._claim_names(item, self._canon_baseline()) if kind == "edge"
                      else [item.id, item.label])   # the section its passage is shown in (0.38.5)
@@ -6987,16 +7155,10 @@ class KGEngine:
         `terms`, rare words weighing more (`_node_source_context`'s rule, 0.20.2), each labelled with its
         `source` (0.22.0). Also a claim's `support_context` when its own support is not usable. `files`
         (0.22.4) keeps the sections of those files only: a re-examined item's `reexamine.context`."""
-        from .groundplan import NODE_SECTIONS, rank_units, unit_excerpt
+        from .groundplan import NODE_SECTIONS
 
         index = self._section_index()
-        best: "dict[int, tuple[float, int, list[str]]]" = {}
-        for score, ui, matched in rank_units(index["forms"], terms):
-            sec = index["owner"][ui]
-            if files is not None and index["sections"][sec][0] not in files:
-                continue
-            best.setdefault(sec, (score, ui, matched))
-        order = sorted(best.items(), key=lambda kv: (-kv[1][0], kv[0]))
+        order = self._ranked_sections(terms, files)
         # The best sections overall, then (0.21.0) up to as many more from registered external copies, so a
         # source registered for this node is never crowded out by a large set of notes. With nothing
         # registered the list is the 0.20.2 one.
@@ -7005,15 +7167,127 @@ class KGEngine:
         chosen = {sec for sec, _ in picked}
         picked += [row for row in order if row[0] not in chosen
                    and vs.is_extra(index["sections"][row[0]][0])][:NODE_SECTIONS]
-        sections = []
-        for sec, (_score, ui, matched) in picked:
-            fname, s, units, first = index["sections"][sec]
-            sections.append({"source_file": fname, "section": s.index,
-                             "title": scrub(s.title) if s.title else "(whole file)",
-                             "matched": [scrub(t) for t in matched],
-                             "excerpt": scrub(unit_excerpt(s.text, units, ui - first)),
-                             "source": self._source_side(fname, vs)})
-        return {"terms": [scrub(t) for t in terms], "sections": sections, "sections_total": len(best)}
+        return {"terms": [scrub(t) for t in terms], "sections": [self._section_row(r, scrub, vs) for r in picked],
+                "sections_total": len(order)}
+
+    def _ranked_sections(self, terms: "list[str]", files: "set | None" = None,
+                         only: "dict[str, set[int]] | None" = None, **bar) -> "list[tuple]":
+        """`(section, (score, unit, matched))` for every usable section with a paragraph that shares enough of
+        `terms` (`groundplan.rank_units`: two of them, or what `bar`, its `need` and `share`, asks for), best first,
+        by its best such paragraph; `files` keeps those files' sections only, and `only` those units of a file it
+        names."""
+        from .groundplan import rank_units
+        index = self._section_index()
+        best: "dict[int, tuple[float, int, list[str]]]" = {}
+        for score, ui, matched in rank_units(index["forms"], terms, **bar):
+            sec = index["owner"][ui]
+            fname = index["sections"][sec][0]
+            if (files is not None and fname not in files) or (only and fname in only and ui not in only[fname]):
+                continue
+            best.setdefault(sec, (score, ui, matched))
+        return sorted(best.items(), key=lambda kv: (-kv[1][0], kv[0]))
+
+    def _section_row(self, ranked: tuple, scrub, vs: "SourceSet") -> dict:
+        """One ranked section (`_ranked_sections`) as a grounder reads it: where it is, the words its best paragraph
+        shares, the excerpt around that paragraph, and its source with its level."""
+        from .groundplan import unit_excerpt
+        sec, (_score, ui, matched) = ranked
+        fname, s, units, first = self._section_index()["sections"][sec]
+        return {"source_file": fname, "section": s.index, "title": scrub(s.title) if s.title else "(whole file)",
+                "matched": [scrub(t) for t in matched], "excerpt": scrub(unit_excerpt(s.text, units, ui - first)),
+                "source": self._source_side(fname, vs)}
+
+    # How many sections of the sources that brought a waiting item back its grounder is shown (0.38.25).
+    WAITED_SECTIONS = 6
+
+    def _waited_view(self, kind: str, item, nodes: dict, scrub, shown: "set[str]") -> "dict | None":
+        """What a grounder needs to know of an item that was judged before and left waiting for a source (0.38.25), or
+        None for any other: `since` and `reason`, when and why it was recorded unsupported; `new_files`, the usable
+        sources that bring it back now (`_waking_files`, `_linked_since`); and `context`, the sections of those files
+        with a paragraph that would wake the item (`WAKE_WORDS`, `WAKE_SHARE`), each shown at that paragraph and
+        ranked as `_ranked_context` ranks. A file found for the item with no such paragraph, one in another language
+        for instance, gives up to `NODE_SECTIONS` that share two of its words. Each file gives its best section
+        before any gives a second, at most `WAITED_SECTIONS` in all; `not_shown` names the files with none, for want
+        of shared words or of room. A section whose excerpt another view of the same answer holds (`shown`) is not
+        repeated, and `repeated` counts those. A note edited since the item was recorded (`edited`) was there when it
+        was judged, so only the paragraphs it gained are ranked, the ones that wake the item (0.37.1).
+
+        Through 0.38.24 a source that brought an edge back by its words was in no view of its grounder:
+        `search_context` holds only the sources found for the item, and `support_context` comes only when the edge's
+        own support is unusable. In the field run of 2026-12-29 a paper registered for a claim brought four edges
+        back; no grounder was shown a line of it. Three were recorded again for the reason of the record before, and
+        the fourth was grounded on the very passage three records had found to be a report of another work.
+
+        None while a verdict is held on the item: its second grounder judges the held passage, in `confirm`."""
+        from .groundplan import NODE_SECTIONS, item_signature, record_stands
+        if item.epistemic_state != EpistemicState.UNVERIFIED:
+            return None
+        record = self._unsupported_pins().get((kind, item.id))
+        if not record_stands(record, item_signature(kind, item)) or self._open_holds().get((kind, item.id)):
+            return None
+        state = self._usable_state()
+        wake = self._wake_context(state, nodes)
+        recorded = record.get("usable")
+        new = set(state["usable"]) - set(recorded) if isinstance(recorded, list) else set()
+        files = list(dict.fromkeys(self._linked_since(item.id, record, wake)
+                                   + (self._waking_files(kind, item, new, wake, record) or [])))
+        names = [wake["files"].get(h) for h in new]
+        edited = sorted(self._edited_notes([n for n in names if n], record, wake) & set(files))
+        only = {f: self._new_units(f, str(record.get("at") or ""), wake) for f in edited}
+        words = Projector._claim_words(item, kind, nodes)
+        by_file: "dict[str, list]" = {}
+        total = 0
+        if files and words:
+            sections = self._section_index()["sections"]
+            for row in self._ranked_sections(words, set(files), only, need=self.WAKE_WORDS,
+                                             share=self.WAKE_SHARE):
+                by_file.setdefault(sections[row[0]][0], []).append(row)
+                total += 1
+            rest: "dict[str, list]" = {}
+            for row in self._ranked_sections(words, set(files) - set(by_file), only):
+                rest.setdefault(sections[row[0]][0], []).append(row)
+                total += 1
+            by_file.update({f: found[:NODE_SECTIONS] for f, found in rest.items()})
+        vs = self.verify_set()
+        rows, repeated, given = [], 0, set()
+        for rank in range(max(map(len, by_file.values()), default=0)):
+            for fname in by_file:   # the file with the best section first
+                if rank >= len(by_file[fname]) or len(rows) + repeated >= self.WAITED_SECTIONS:
+                    continue
+                view = self._section_row(by_file[fname][rank], scrub, vs)
+                given.add(fname)
+                if view["excerpt"] in shown:
+                    repeated += 1
+                else:
+                    rows.append(view)
+        return {"since": record.get("at", ""), "reason": scrub(record.get("note") or ""), "new_files": files,
+                **({"edited": edited} if edited else {}),
+                "context": {"terms": [scrub(t) for t in words], "sections": rows, "sections_total": total,
+                            "repeated": repeated, "not_shown": [f for f in files if f not in given]},
+                "rule": ("another grounder judged this item then and left it waiting for `reason`. Judge it on the text "
+                         "of `new_files` first, which that grounder was not shown"
+                         + (" (a note in `edited` was there already: only paragraphs it gained since are picked)"
+                            if edited else "")
+                         + ". To ground it on a passage it already had, say in your note why `reason` does not hold")}
+
+    def _new_units(self, name: str, since: str, ctx: dict) -> "set[int]":
+        """The units of the section index (`_section_index`) that hold text an edited note gained since ``since``
+        (`_edited_note_rows`), or all of the note's when the ledger holds none of it. The ledger cuts a section its
+        own way (`buildplan.section_units`), so a unit is new when it holds a new one or lies in it."""
+        index = self._section_index()
+        rows = self._edited_note_rows(name, since, ctx)
+        gained: "dict[int, list[str]]" = {}
+        for s, u in rows or ():
+            gained.setdefault(s.index, []).append(u)
+        out: "set[int]" = set()
+        for fname, s, units, first in index["sections"]:
+            if fname != name:
+                continue
+            for i, (a, b) in enumerate(units):
+                text = s.text[a:b].strip()
+                if rows is None or any(u.strip() in text or text in u for u in gained.get(s.index, ())):
+                    out.add(first + i)
+        return out
 
     def _file_context(self, terms: "list[str]", fname: str, scrub, vs: "SourceSet | None" = None) -> dict:
         """`{terms, sections, sections_total}` over one file: its sections whose best paragraph shares the most of
@@ -8961,8 +9235,9 @@ def _register(mcp, engine: KGEngine) -> None:
         `grounded_on`, what a promoted node was grounded on; `span_gone`, for a claim whose passage left its file
         (the sections of that file now, `elsewhere`, `also_present`, `new_text`); `rejudge`, for a claim judged
         again on request, whose `notes` then come back null; `since_rejection`, the text a rejected claim's file
-        gained since it was rejected; `confirm`, a verdict held for a second grounder, with the held passage, its
-        context and the rule.
+        gained since it was rejected; `waited`, for an item judged before and left waiting for a source (`since`,
+        `reason`, `new_files`, the sources that bring it back, and `context`, their sections); `confirm`, a verdict
+        held for a second grounder, with the held passage, its context and the rule.
         `terms` (at most 8 words, in the language of the sources) asks once for `requested_context`, the usable
         sections that share the most of them (for a claim whose passage left its file, the sections of its own
         file). The request is recorded, asking again returns the first one, and a grounded verdict found after it
@@ -9037,7 +9312,10 @@ def _register(mcp, engine: KGEngine) -> None:
         (0.25.0, comma-separated ids) names the items the source was found AGAINST; the ones a scout proposed it
         for with the stance `refutes` are added on their own (`found_against`). They are not woken to be
         grounded on it: when it is usable, the next /burgess:kg-ground has the adversarial grounder attack them
-        (`to_attack`). Writes only the evidence directory."""
+        (`to_attack`). A text already registered is never registered again: a preview says so (`registered_as`, with
+        the items it could still be linked to in `links_for` and `links_against`), and the call without `preview`
+        links them (`linked`; no level or role needed, the record keeps its own) or answers `already-registered`.
+        Writes only the evidence directory."""
         return engine.kg_source_add(url=url, path=path, level=level, role=role, title=title,
                                     published=published, marks=marks, derives_from=derives_from, note=note,
                                     preview=bool(preview), build=bool(build), for_items=for_items,
@@ -9110,17 +9388,22 @@ def _register(mcp, engine: KGEngine) -> None:
     @_tool_result
     def kg_source_set(name: str, level: str | None = None, role: str | None = None, marks: str | None = None,
                       published: str | None = None, derives_from: str | None = None,
-                      title: str | None = None, note: str | None = None, build: bool | None = None) -> dict:
+                      title: str | None = None, note: str | None = None, build: bool | None = None,
+                      for_items: str = "", against_items: str = "") -> dict:
         """Change a source's record: `level`, `role`, `marks` (the whole set, comma-separated; "" clears
         them), `note`, and for a registered source also `published` ("" clears it), `derives_from` ("" clears
         it), `title` and `build` (whether it is extracted into the graph). `name` is a registered source
         (`ext-….md`) or one of the user's configured notes (its basename): a note's record lives in the
-        project's policy. Left out means unchanged. A copy itself is never rewritten. A change bears on
+        project's policy. `for_items` / `against_items` (ids, comma-separated) name more items a registered
+        source was found for or against: one that waits for a source comes back for it, and the answer reports it
+        as kg_source_add does (`found_for`, `comes_back`, `found_for_not_back`, `still_waiting`, `to_attack`).
+        Left out means unchanged. A copy itself is never rewritten. A change bears on
         verdicts from now on (a source marked retracted, superseded, or below the required level supports
         and refutes nothing); verdicts already given keep their state, and kg_source_list names those now
         resting on an unusable source."""
         return engine.kg_source_set(name, level=level, role=role, marks=marks, published=published,
-                                    derives_from=derives_from, title=title, note=note, build=build)
+                                    derives_from=derives_from, title=title, note=note, build=build,
+                                    for_items=for_items, against_items=against_items)
 
     @mcp.tool()
     @_tool_result

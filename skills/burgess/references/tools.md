@@ -1660,6 +1660,23 @@ under another, the relation already grounded, and the lead stayed pending, since
   rejected claim named by id (0.32.0) it is `{was: "rejected", requested_at, rejected_at, basis, notes_hidden: true,
   rule}` (the grounded one carries `was: "grounded"`), its hidden notes holding the lead too, and a grounding held on
   it comes as `confirm` with `was: "rejected"` and `verdict` `grounded`.
+- `waited` (0.38.25, `KGEngine._waited_view`), for either kind: an unverified item whose unsupported record (§1.26)
+  is about it as it reads now. `{since, reason, new_files, context, rule}`: when and why it was recorded; the
+  usable sources that bring it back, those linked to it since (§1.27) first; and their sections, as `{terms,
+  sections, sections_total, repeated, not_shown}`.
+  - A section is there when a paragraph of it would wake the item (three of its words, and a quarter of them for an
+    item of more than 12), and is shown at that paragraph. A file found for the item with no such paragraph gives up
+    to 3 sections that share two of its words. Every file gives its best section before any gives a second, at most 6
+    in all (`WAITED_SECTIONS`); `not_shown` names the files with none.
+  - A section whose excerpt `source_context`, `support_context`, `requested_context`, `search_context` or
+    `against_context` already gives is counted in `repeated`, not given twice.
+  - `edited`, when there are any: the notes among `new_files` that were there when the item was recorded and have
+    been edited since. Only the paragraphs a note gained are ranked, the ones that can wake the item (0.37.1).
+  - `new_files` is empty for an item asked for by a focus that no source brings back. Absent for an item never
+    recorded, rewritten since, or with a held verdict.
+  - Through 0.38.24 a source that brought an edge back by its words was in no view of its grounder. In the field run
+    of 2026-12-29 four edges came back for a paper no grounder was shown; one was grounded on a passage three earlier
+    records had found to be a report of another work.
 - **Across languages (0.24.6), for either kind.** Every excerpt above is chosen by the item's own words, so a
   source in another language matches it only through words both languages spell alike. Through 0.24.5 that was
   all a grounder had, and an English source found for a Spanish pin could keep its key paragraph out of view.
@@ -1862,7 +1879,9 @@ the field pass of 2026-11-21 ran ten grounders over 120 pins, about 2.50 USD, an
   Words, not spellings (0.24.5, `groundplan.word_groups`): `test` and `tests` are one word. Through 0.23.1 any new
   usable file woke every waiting item: in the field one source would have sent all 119 waiting pins of a project
   back to a grounder. A source in another language than an item shares no words with it, so one registered by
-  hand for it is reached with a `focus`. The record now keeps the grounder's `note`, which §1.31 shows.
+  hand for it is reached with a `focus`, or by naming the item for it (`for_items`, at the registration or later).
+  An item linked to a copy already registered wakes when the link is newer than its record (0.38.25, `linked_at`,
+  §1.27), though the copy was usable when it was judged. The record now keeps the grounder's `note`, which §1.31 shows.
 - An edited note wakes an item only by the text it gained since the item was recorded (0.37.1,
   `KGEngine._edited_note_forms`): the paragraphs no build has read, in sections a build has read, and those a
   build read first after the record (the ledger of sections read, `buildplan.unread_units`). A note counts as
@@ -1908,7 +1927,8 @@ measures the filter the text passed before it was published, never whether a cla
   then the issue's (`citation_publication_date`) and the others, never a date still to come when an earlier one
   is declared (0.23.1; the field's Copilot paper went online on 2026-11-03 for an April 2027 issue).
 - `preview=True` — fetch or read it and return `{title, authors, authors_total, chars, content_type, extractor,
-  published, meta, final_url, excerpt}` (the first 1500 characters) without writing anything: what the command
+  published, doi, meta, final_url, excerpt}` (the first 1500 characters; `registered_as`, `source`, `links_for` and
+  `links_against` too for a text already registered, 0.38.25) without writing anything: what the command
   proposes a level and role from. `meta` holds the page's `citation_*`, `dc.*`, `og:*` and `article:published_time`
   values, the first of each.
 - `authors` (0.25.1) — the names the page declares as its authors, in its order, at most 20 (`authors_total` counts
@@ -1955,7 +1975,7 @@ measures the filter the text passed before it was published, never whether a cla
   `evidence`), and the source signature that wakes waiting pins.
 - `for_items` (0.24.0) — the ids of the waiting items `/burgess:kg-sources find` found the page for,
   comma-separated. The engine adds the items its search ledger shows the page was read (§1.33) or proposed
-  (§1.34) for, or found by a catalogue search (§1.32) for: by URL, by DOI, or for a proposal by its exact title,
+  (§1.34) for, or found by a catalogue search (§1.32) for: by URL, by DOI, or for a proposal by its title,
   so a page saved from a browser still finds its item. The record keeps them in `found_for`, with the page's
   `doi`, and the result names them in `found_for`: they, and the items with a paragraph in the source that shares
   three of their words (and a quarter of them for an item of more than 12, 0.37.4), wake for the next
@@ -1977,6 +1997,19 @@ measures the filter the text passed before it was published, never whether a cla
   item of `found_for` comes back. Through 0.38.17 the result left them out without a reason: in the field run of
   2026-11-30 the log matched an item grounded the night before, and the agent told the user the engine did not
   say why it was missing.
+- **Which DOI and title (0.38.25).** The DOI is the page's `citation_doi`, else the first of `publication_doi`,
+  `prism.doi`, `dc.identifier`, `dcterms.identifier` and `doi` that holds one (`evidence.page_doi`); the preview gives
+  it as `doi`. A proposal's title matches the page's `<title>`, `citation_title`, `dc.title` or `og:title`, with case,
+  curly quotes and dashes folded, also when the page's goes on with a separator and the site's name, for a title of
+  four words or more (`evidence.same_title`). Through 0.38.24 only `citation_doi` and an identical `<title>` counted,
+  and a page saved from ACM's library, which has neither, was not matched to the claim it had been found for.
+- **A text already registered (0.38.25)** is never registered twice. The preview says so: `registered_as` (its name),
+  `source`, and `links_for` / `links_against`, the items it was found for or against, by the caller's ids or by the
+  search ledger, that its record lacks. The call without `preview` links those (`{ok, linked: true, name, source,
+  found_for, found_against, to_attack, comes_back, …}`), needs no `level` or `role`, and changes neither. An item the
+  caller names moves from one side to the other; the ledger moves none. The record stamps each in `linked_at`, which
+  wakes an item recorded unsupported before then, though the copy was usable already. With nothing to link,
+  `already-registered`. `kg_source_set` (§1.29) links by name, without the file.
 - `against_items` (0.25.0) — the ids of the items the page was found AGAINST. The engine adds the items a scout
   proposed it for with the stance `refutes` (`KGEngine._found_items`: an item whose matching proposals all say
   `refutes`; any other match is `found_for`). What the caller names wins over the ledger, and one id in both lists
@@ -1993,7 +2026,7 @@ measures the filter the text passed before it was published, never whether a cla
   (over 5 MB), `undecodable`, `no-text` (the page needs JavaScript: save its text as `.md` and register the
   file), `pdf-not-supported`, `content-type-not-supported`, `file-type-not-supported`, `file-not-found`,
   `already-a-configured-source`, `already-in-evidence`, `bad-level`, `bad-role`, `bad-marks`,
-  `bad-published`, `derives-from-unknown`, and `already-registered` (the same text, with its `name`). A URL
+  `bad-published`, `derives-from-unknown`, and `already-registered` (the same text, with its `name`, and no item to link). A URL
   registered before with other text is accepted and named in `same_url_as`, so the old copy can be marked
   superseded.
 
@@ -2024,7 +2057,7 @@ The registered external sources and what the grounded claims rest on (0.21.0). R
 
 ---
 
-### 1.29 `mcp__plugin_burgess_burgess__kg_source_set(name, level=None, role=None, marks=None, published=None, derives_from=None, title=None, note=None)`
+### 1.29 `mcp__plugin_burgess_burgess__kg_source_set(name, level=None, role=None, marks=None, published=None, derives_from=None, title=None, note=None, build=None, for_items="", against_items="")`
 
 Change a registered source's record (0.21.0). A parameter left out is unchanged; `marks` replaces the whole set
 (`""` clears it), and `published` / `derives_from` take `""` to clear. The copy itself is never rewritten. A
@@ -2038,6 +2071,11 @@ Since 0.22.0 `name` may also be a configured file (one of the user's notes, by b
 `marks` and `note` are kept in the policy (§1.30); the fields only a registered source has are refused
 (`not-for-notes`). `build=True/False` (a registered source only) sets whether it is extracted; the return then
 carries a `hint` (run `/burgess:kg-build`, or: its claims already in the graph stay).
+
+`for_items` / `against_items` (0.38.25, ids of the graph's items) add the ones named to a registered source's
+`found_for` or `found_against`, as §1.27 links a text already registered: `changed` names the list that grew, and the
+return reports the items as a registration does (`found_for`, `comes_back`, `found_for_not_back`, `still_waiting`,
+`found_against`, `to_attack`). `item-not-found` and `item-for-and-against` refuse the whole call.
 
 ---
 
@@ -2205,7 +2243,7 @@ Log for an item what the engine did not see (0.24.0): the scout's web searches a
   hits looked at, 0 for an empty search. Empty searches are logged too: what was searched and found nothing is
   part of the record.
 - `proposed` — `[{url, title, doi, level, stance}]`: the candidates the scout proposes. `kg_source_add` matches a
-  page registered later to these by URL, DOI or exact title.
+  page registered later to these by URL, DOI or title (§1.27).
 - `note` — what the scout found, or why nothing.
 
 ```json

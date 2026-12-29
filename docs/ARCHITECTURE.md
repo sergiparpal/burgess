@@ -351,6 +351,21 @@ waiting item was not judged against wakes it only when the file was found for it
 (`KGEngine._new_source_wakes`, the paragraph rule above, with three shared words since 0.24.4 and a quarter of an
 item's words since 0.37.4), where through 0.23.1 any such file woke every waiting item.
 
+**A new source reaches the claim it is for (0.38.25).** Three gaps let a paper registered for a claim leave it
+waiting (field run of 2026-12-29).
+- *The match.* A page is matched to the item it was found for by any DOI tag its publisher uses
+  (`evidence.page_doi`) and by any title it gives itself, a site's name after it allowed (`evidence.same_title`).
+- *The view.* `kg_ground_item` gives an item that waited `waited` (`KGEngine._waited_view`): why it was recorded, the
+  sources that bring it back, and their sections. One rule says what wakes an item and what its grounder is shown
+  (`_waking_files`), as a re-examination flag and its context share theirs. Through 0.38.24 only a source *found for*
+  an edge reached its grounder (`search_context`), not one that woke it by its words, so the edge was judged again on
+  the passage already found wanting. Of a note edited since, only the paragraphs it gained are ranked. A grounding
+  stays and a record waits, so such second looks can only drift one way; the grounder's contract asks it to answer the
+  recorded reason before it grounds an item on an old passage.
+- *The late link.* An item can be linked to a copy already registered (`kg_source_add` on the same text,
+  `kg_source_set`): the record's `linked_at` wakes an item recorded before the link (`_linked_since`), which the set
+  test of 0.22.1 cannot see, since the copy was usable when the item was judged.
+
 **Ideas attacked (0.25.0).** `/burgess:kg-sources find` searches for and against, and its scouts record each proposal's stance. A source a proposal says `refutes` an idea, or one registered `against_items`, is recorded in `found_against` (`KGEngine._found_items`) and does not wake the idea to be grounded. `kg_ground_plan` lists the live `[diverge]` pins with such a usable source and no attack since in `pin_attacks` (`_pin_attacks`). Stage 2 gives them to the adversarial grounder, which judges them on `kg_ground_item`'s `against_context`.
 
 The adversarial contract says what refutes an idea: its own mechanism failing for its purpose, or the contrary of it. A limit or a refuted neighbour is recorded with `kg_record_attack`. A refutation writes the counter-edge and `kg_ground(failed, refuted_by)` on the pin, which the engine always holds (`_hold_refutation`). A second grounder confirms it from the plan's `confirm` batch: a `failed` is permanent, so the attacker alone never decides it. A pin is never a hub, so through 0.24.7 no idea was ever attacked.

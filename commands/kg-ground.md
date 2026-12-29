@@ -278,7 +278,10 @@ of the source (for an edge with no span, a proposal: shared_context, the source 
 are discussed, and, for a proposal from /burgess:kg-perturb, passage, the span a second reading of the source
 wrote it from, with its excerpt; for a node: source_context, the source sections that share the most of its
 words, with excerpts; for an item a registered source was found for: search_context, that source's sections
-ranked by the words the scout searched for it with). A context with also_in holds a span that several
+ranked by the words the scout searched for it with; for an item judged before and left waiting for a source:
+waited, the reason it waited, the new sources that bring it back and their sections. Judge such an item on those
+sources first; to ground it on a passage it already had, its own span included, say in the note why that reason
+does not hold). A context with also_in holds a span that several
 sections repeat word for word, such as a line every sheet of a report closes with: it comes in the section
 that names the edge's two nodes, also_in lists the others, and you judge the claim on the section about its
 own nodes. Do not read files. When the item and a source are in
