@@ -462,9 +462,15 @@ def unsupported_records(lines) -> "dict[tuple[str, str], dict[str, str]]":
     return out
 
 
+def record_stands(record: "dict | None", item_sig: str) -> bool:
+    """Whether an unsupported record is about the item as it reads now, judged with the evidence a grounder gets
+    now (`UNSUPPORTED_EVIDENCE`)."""
+    return bool(record) and record.get("evidence", 1) >= UNSUPPORTED_EVIDENCE and record["item_sig"] == item_sig
+
+
 def waits_for_sources(record: "dict | None", source_sig: str, item_sig: str, *,
                       usable: "list[str] | None" = None, configured_sig: "str | None" = None,
-                      configured: "list[str] | None" = None, wakes=None) -> bool:
+                      configured: "list[str] | None" = None, wakes=None, linked: bool = False) -> bool:
     """True when an item was judged unsupported against this very item, with the evidence a grounder gets now
     (`UNSUPPORTED_EVIDENCE`), and no usable source has appeared since, so judging it again would only repeat
     the verdict-less outcome.
@@ -484,8 +490,11 @@ def waits_for_sources(record: "dict | None", source_sig: str, item_sig: str, *,
     `wakes` (0.24.0) narrows the set test: called with the hashes of the usable files the item was not judged
     against, it says whether one of them was found for the item or bears on it, and the item waits when none
     does. Through 0.23.1 any new usable file woke every waiting item: in the field, one registered source sent
-    all 119 waiting pins back to a grounder. Without `wakes` the set test stands alone, as before."""
-    if not record or record.get("evidence", 1) < UNSUPPORTED_EVIDENCE or record["item_sig"] != item_sig:
+    all 119 waiting pins back to a grounder. Without `wakes` the set test stands alone, as before.
+
+    `linked` (0.38.25): a usable source was named for the item after it was recorded. The copy may have been
+    usable then already, so the set test does not see it: nobody had said that it was about this item."""
+    if linked or not record_stands(record, item_sig):
         return False
     recorded = record.get("usable")
     if recorded is None and configured_sig and record["source_sig"] == configured_sig:

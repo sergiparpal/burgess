@@ -62,8 +62,9 @@ Split it at the first space. The first word is the action, and the rest of the l
 - `list`, or nothing at all — list the registered sources.
 - `set` — the next word is a registered source's name (`ext-….md`) or one of the user's notes (its file
   name), then `key=value` pairs: `level`, `role`, `marks` (comma-separated, or empty to clear them), `note`, and
-  for a registered source also `published`, `derives_from`, `title`, `build` (yes/no). A value with spaces is
-  wrapped in double quotes.
+  for a registered source also `published`, `derives_from`, `title`, `build` (yes/no), `for` and `against` (ids
+  of the graph's nodes or edges, comma-separated, 0.38.25: the ideas it was found for, or against). A value with
+  spaces is wrapped in double quotes.
 - `policy` — the rest of the line is `key=value` pairs, or nothing to show the policy: `required` (1-4: the
   worst level that may still support or refute), `notes` (1-5: the level of a note with no level of its own),
   `build_from_notes` (yes/no: whether the notes are extracted into the graph).
@@ -91,8 +92,14 @@ its step gives.
      save it as an `.html` file (Ctrl+S, HTML only) and run `/burgess:kg-sources add <that path>`. Some sites
      answer the engine on one machine and challenge it on another. `pdf-not-supported`: convert the PDF to
      Markdown and add that file.
-2. From the preview (`title`, `authors`, `meta`: `citation_journal_title`, `citation_doi`, `og:site_name`, … ,
-   `published`, the address and the `excerpt`), **propose** a level, a role and any marks, each with a
+   - When the preview has `registered_as` (0.38.25), the same text is a source already, under that name: propose no
+     level and ask nothing about one, since its record keeps the level it has (`source`). With items in `links_for`
+     or `links_against`, the ones it was found for or against that its record lacks, call `kg_source_add` again with
+     the same `url`/`path` and no `preview`: it links them and registers nothing twice. Report it as step 5 says, by
+     what comes back. With both empty, tell the user the name it has and stop; when they say which idea it is for,
+     pass `for_items=<its id>` in that second call.
+2. From the preview (`title`, `authors`, `meta`: `citation_journal_title`, `og:site_name`, … , `doi`, `published`,
+   the address and the `excerpt`), **propose** a level, a role and any marks, each with a
    one-line reason. Propose level 1 only when the preview shows peer review (a journal or conference in the
    metadata, a DOI of a reviewed venue); a preprint server is level 4. Mark `interest` when the author gains if
    the claim holds (the definition above): a vendor or a company about its own product, service or method. A
@@ -107,8 +114,11 @@ its step gives.
    declares) and a `note` saying why this level. When the user registers it against an idea (a candidate with the stance
    `refutes`, or one they say goes against an idea), pass `against_items=<those ids>` (0.25.0). Pass `build=true` only when the user asked to build the graph
    from this source (when the project builds from registered sources, `build_from_notes` false, ask). Under
-   `find`, pass `for_items=<the item ids it was found for>`.
-   - `already-registered`: the same text is already a source (`name`). Report it and stop.
+   `find`, or when the user says which idea it is for, pass `for_items=<the item ids it was found for>`.
+   - `already-registered`: the same text is already a source (`name`), and there is no idea to link it to that its
+     record lacks. Report it and stop.
+   - `linked` (0.38.25): the same text was a source already, and it is now linked to the items in `found_for` or
+     `found_against`.
    - `same_url_as` in the result: the URL had been registered before with other text. Tell the user, and ask
      whether the old copy should be marked `superseded` (`set <old name> marks=superseded`).
 5. Report in a few lines: the registered `name`, its level, role and marks, and what happens next. When the
@@ -117,7 +127,9 @@ its step gives.
    Name each item with the reason its `why` gives, never another:
    - `found_for`: the source was found for it;
    - `words`: a paragraph of the source shares three of its words, and a quarter of them for an item of more
-     than 12, the ones in `words`;
+     than 12, the ones in `words`. The source need not be about it. When the user registered the source for one
+     idea and that idea comes back with `words`, or not at all, say that the engine did not link the two, and
+     offer `/burgess:kg-sources set <name> for=<its id>` (0.38.25);
    - `no-words`: it has no words to test, so any new usable source brings it back.
    An item of `found_for` that is not in `comes_back` is in `found_for_not_back` (0.38.18), with the reason its
    `why` gives; name it apart, with that reason, and never say the engine does not say why:
@@ -207,6 +219,11 @@ Call `mcp__plugin_burgess_burgess__kg_source_set` with the name and only the fie
 given keep their state (`list` names those now resting on an unusable source). For a note, propose a level from
 what the user says the note is (a synthesis of reviewed papers they cite is still level 4: nobody reviewed the
 synthesis; the papers themselves can be registered).
+
+`for=<ids>` goes in `for_items` and `against=<ids>` in `against_items` (0.38.25): they link a registered source to
+ideas it was not linked to when it was added, as when the engine did not recognise a page saved from the browser. An
+idea that waits for a source comes back for it. Report `comes_back`, `found_for_not_back`, `still_waiting` and
+`to_attack` as `add` does (its step 5).
 
 ## policy
 

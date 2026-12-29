@@ -419,6 +419,9 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
     `requested_at` (when the user asked) and the rule, and `notes: null`. See **A grounded claim judged again on
     request**. A rejected one (0.32.0) has `was: rejected` and `rejected_at` instead: see **A rejected claim judged
     again on request**.
+  - For an item judged before and left waiting for a source (0.38.25): `waited`, with `since` and `reason` (when and
+    why another grounder recorded it), `new_files` (the sources that bring it back now) and `context` (their sections
+    that bear on it). See **An item that waited for a source**.
   - For a rejected edge whose span is still in its file, when the file has text written or rewritten since the claim
     was rejected (0.33.0): `since_rejection`, with `rejected_at`, `source_file`, `new_text` and `new_text_total`.
     See **A rejected claim stated elsewhere in its file**.
@@ -679,6 +682,29 @@ reviewed paper that cites a preprint does not make the preprint reviewed.
 (Through 0.29.4 only a second grounder confirming a held verdict was told that a sentence the source reports
 someone else saying is no support. In phase 3 of the field test, grounders grounded five claims on related-work
 passages of two reviewed papers that only reported the works they cite, one of them a preprint.)
+
+**An item that waited for a source (0.38.25).** An item that comes with `waited` was judged before: at `since` another
+grounder read its span and its excerpts, found no usable support, and recorded why (`reason`). It is back because of
+`new_files`, sources that grounder was not shown as the item's.
+- **Read the new sources first.** Their sections are in `waited.context`, each shown at the paragraph that shares the
+  most of the item's words. A section another view of the same answer already gives (`search_context`, a node's
+  `source_context`) is not repeated there (`repeated` counts those): every section whose `source_file` is one of
+  `new_files`, a note in `edited` aside, is new text. When one states the item, ground it with that passage as `support_span`, by the same rules
+  as any support. A source can also come back on shared words alone and say nothing about the item.
+- **The old passages were read already.** For an edge that includes its own span. When the new sources state nothing,
+  record the item again. You may still ground it on an old passage, but only when `reason` is wrong by this contract,
+  and your `note` then says why it does not hold. A second reading that merely sees it otherwise is not enough: a
+  grounding stays, while a record waits for the next look, so an item judged often enough would always end up
+  grounded.
+- **A note in `edited`** was there when the item was judged, and the user has added to it since: `context` picks only
+  paragraphs it gained. The rest of that note counts as a passage read before.
+- **`new_files` is empty** when the user asked for the item by a focus and no source came for it. Judge it as you
+  would any item, and answer `reason` in your note whichever way you decide.
+- **`reason` is not a verdict on the new text.** It says what was missing then. Never record the item again for that
+  reason without having read what `new_files` brings.
+
+(Through 0.38.24 a source that brought an edge back by its words was in no view of its grounder, which judged the item
+again on what had been read before.)
 
 **A cited method, and what a cited result shows (0.29.6).** A passage that names another work can say two kinds
 of thing about it, and only one of them is a report:

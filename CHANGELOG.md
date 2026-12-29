@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.38.25 — 2026-12-29
+
+A source you register for a claim now reaches the grounder that judges that claim.
+
+### Fixed
+
+- **A page saved from your browser is matched to the claim it was found for.**
+  - Burgess matches a registered page to the claims that `/burgess:kg-sources find` found it for, by its address, its
+    DOI or its title. It read the DOI from one tag only, `citation_doi`, and compared titles letter for letter.
+  - ACM's library declares the DOI in other tags, adds the journal's name to the title and uses a curly apostrophe.
+    So the page of «Don't Complete It!» that you registered on 2026-12-29 was matched to nothing.
+  - Now the DOI is read from the tags that publishers use, and a title matches in spite of its case, its quotes and
+    dashes, or a site's name after it. The preview shows the DOI it read.
+- **The grounder of a claim that comes back is shown the new source, and why the claim had been waiting.**
+  - A source also brings a claim back when a paragraph shares enough words with it. Until now the grounder of such a
+    claim was not shown that source, so it judged the claim again on what had been read before.
+  - In your run four claims came back for that page, and no grounder saw a line of it. Three went back to waiting for
+    the reason they already had. The fourth, about Pearce et al.'s security study, was verified on a passage that
+    three earlier passes had left aside, because it only reports what another work found.
+  - Now the grounder gets the new sources, the sections that bear on the claim, and the reason that the last grounder
+    gave. To verify a claim on a passage read before, it has to say why that reason does not hold.
+  - When the source is a note of yours that you have edited, what it gets are the paragraphs you added.
+- **A source you already have can be linked to a claim.**
+  - Adding the same page again was refused, and nothing else could make the link.
+  - Now adding it again links it to the claims it was found for, and those come back. Nothing is registered twice, and
+    its level stays as it was.
+  - You can also name the claim: `/burgess:kg-sources set <source> for=<claim id>`, or `against=` for a source that
+    contradicts it.
+- **A change to a source that is refused changes nothing.** When `/burgess:kg-sources set` had two values and the
+  second one was wrong, the first one stayed in force until the session ended, though it was never saved.
+
+### Upgrading
+
+- A session opened before the update keeps the old engine, so open a new one.
+- In the project where you registered the page of «Don't Complete It!», add the same file again with
+  `/burgess:kg-sources add`, and then run `/burgess:kg-ground`.
+- The claim about Pearce et al.'s study stays verified there until you ask for it to be judged again, with
+  `/burgess:kg-ground --rejudge` and its id.
+
+### Checked live
+
+- On two copies of your project as it was before you registered the page, adding it linked it to its claim. The next
+  `/burgess:kg-ground` verified that claim on the paper's own abstract, and left the other three waiting for the works
+  they cite, Pearce et al.'s among them. Both copies gave the same four results.
+- On a copy of your project as it is now, adding the page again linked it, and the next run verified the claim.
+
+### Tests
+
+- `tests/test_fix_new_source_reaches_its_claim.py` (56 tests). On 0.38.24, 50 fail; the 6 that pass pin what does not
+  change, such as a page that declares `citation_doi` or a page of another work.
+
 ## 0.38.24 — 2026-12-28
 
 When `/burgess:kg-sources find` reads a candidate page, it no longer loses the sentence that matters in a long

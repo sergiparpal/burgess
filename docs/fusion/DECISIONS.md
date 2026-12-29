@@ -8373,3 +8373,59 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   leaves out, and the report did not list each item's queries, as on 2026-12-06.
 - **Pinned in:** `tests/test_fix_probe_passage_cut.py` (28 tests). On 0.38.23, 24 fail; the 4 that pass pin the
   ranking and words that came early enough.
+
+## A new source reaches the claim it is for (2026-12-29)
+
+- **What it answers:** the review of the user's `/burgess:kg-sources add` and `/burgess:kg-ground` in the second test
+  project (2026-12-29, on 0.38.24). The user saved Sun et al.'s article from ACM's library and registered it for the
+  claim that had waited for it since 2026-11-29. The claim stayed unverified, for three reasons.
+  - *No match.* `kg_source_add` returned `found_for: []`. ACM declares the DOI in `publication_doi` and in one of
+    several `dc.identifier` tags, and the engine read `citation_doi`. The page's title is «<title> | <journal>» with a
+    curly apostrophe; the search log's has a straight one, and `_found_items` compared them letter for letter.
+  - *No view.* Four edges came back by their words (0.24.0, 0.37.4). An edge's grounder is shown its span's section,
+    sources found *for* it (`search_context`, 0.24.6) and, where its own support is not usable, sections ranked by its
+    words (`support_context`, 0.22.0). None of the four had either. Three were recorded again with the reason they
+    had. The fourth (Pearce et al.) was grounded on a passage recorded as `reported:` on 2026-11-29 (twice) and 11-30.
+  - *No late link.* Adding the page again answered `already-registered`, `kg_source_set` had no field for it, and the
+    new record listed the page among the files usable when the claim was judged, so no later link could wake it.
+- **Why the second matters most.** A grounding stays and a record waits. An item judged again on the same passages is
+  drawn again until some grounder grounds it, so a source that wakes an item without being shown only adds draws.
+- **Decision:**
+  - `evidence.page_doi` reads `citation_doi`, then `publication_doi`, `prism.doi`, `dc.identifier`,
+    `dcterms.identifier` and `doi`, the first that holds a DOI. The extractor keeps the first DOI-bearing value of each
+    key, since a page repeats `dc.identifier` for things that are none.
+  - `evidence.same_title`: equal once case, quotes, dashes and the final full stop are folded, or, for a title of four
+    words or more (`TITLE_MIN_WORDS`), the start of a page title that goes on with a separator. The page's titles are
+    its `<title>`, `citation_title`, `dc.title` and `og:title`.
+  - `kg_ground_item` gives `waited` to an unverified item whose record stands: `since`, `reason`, `new_files` and the
+    sections of those files with a paragraph that meets the wake bar, best section of each file first, at most 6
+    (`WAITED_SECTIONS`). `_waking_files` names the files, and `_new_source_wakes` asks it whether there is one, so what
+    wakes an item is what its grounder is shown.
+  - The grounder's contract asks it to read those first, and to ground on a passage read before only when `reason` is
+    wrong by the contract, with the note saying why.
+  - The same text added again links the items it was found for (or those named) and writes nothing else.
+    `kg_source_set` takes `for_items` / `against_items`. The record's `linked_at` stamps each link, and a link newer
+    than an item's record wakes it.
+- **Rejected alternatives:**
+  - *Refuse, or hold for a second grounder, a grounding on a passage a record had set aside.* A record may be wrong,
+    and the engine cannot tell which of the two is. The field had one such case, and the reason in view answers it at
+    no cost. To revisit if a grounder that was shown the reason grounds one like it.
+  - *Show every new source's best sections, whatever they share.* On a copy of the field project that filled the answer
+    with 6 weak sections (35,000 characters). With the wake bar it is 25,600 for the first claim and 13,800 for Pearce's.
+  - *Match a DOI anywhere in the page.* A page's reference list is full of other works' DOIs.
+  - *Fuzzy titles.* A reply or a second edition has nearly the title of the work it follows.
+  - *Register the copy again.* Two copies of one text would each count as a source.
+- **Fixed on the way:** `kg_source_set` changed the registry's own record in memory before it had checked every field,
+  so a level given beside a role that was refused stayed in force until the session ended. It now works on a copy.
+- **Not changed:** what wakes an item by its words, the bar for it, and what `search_context` shows. A claim that a
+  grounder grounded before stays so: re-judging it is the user's call (`--rejudge`, 0.31.0).
+- **Checked live** (2026-12-29, headless on copies of the project, before the `edited` rule below was added): two copies
+  as they were before the registration, and one as it is now with the page added again. Sun et al.'s claim was grounded
+  on the paper's abstract in all three. In both of the first two, the other three edges were recorded again, with notes
+  that answer the earlier reason («Prior reason still holds: …»), Pearce et al.'s among them.
+- **An edited note** can wake an item by the text it gained alone (0.37.1), so `waited` ranks only the paragraphs it
+  gained and names the note in `edited`. Ranked whole, its old paragraphs would have been given as text no grounder had
+  seen. On a copy of the first test project (120 waiting pins) a paragraph added to a note brought its pin
+  back with that paragraph alone. The view adds some 0.3 s to `kg_ground_item` there, for an item that waited only.
+- **Pinned in:** `tests/test_fix_new_source_reaches_its_claim.py` (56 tests). On 0.38.24, 50 fail; the 6 that pass pin
+  what does not change.

@@ -65,6 +65,7 @@ import re
 import ssl
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -191,6 +192,9 @@ class EvidenceRecord:
     doi: str = ""                  # the DOI the page declares, bare and lower-case (0.24.0), or ""
     found_for: list = field(default_factory=list)   # the items `find` looked for it for (0.24.0): they wake
     found_against: list = field(default_factory=list)  # the items it was found AGAINST (0.25.0): attacked, not woken
+    # when each item of `found_for` was linked to a copy already registered (0.38.25): it wakes an item recorded
+    # before then, though the copy was usable already. An item named when the copy was registered is not here.
+    linked_at: dict = field(default_factory=dict)
     # the authors the page declares (0.25.1): at most AUTHORS_MAX names in its order, and how many it names. A
     # source registered before 0.25.1, or from a Markdown or text file, has none.
     authors: list = field(default_factory=list)
@@ -634,6 +638,9 @@ def _record_from(data: dict) -> EvidenceRecord:
         raise EvidenceError("sidecar-malformed", "`found_for` is a list of item ids")
     if not isinstance(rec.found_against, list) or not all(isinstance(x, str) and x for x in rec.found_against):
         raise EvidenceError("sidecar-malformed", "`found_against` is a list of item ids")
+    if not isinstance(rec.linked_at, dict) or not all(isinstance(k, str) and isinstance(v, str)
+                                                      for k, v in rec.linked_at.items()):
+        raise EvidenceError("sidecar-malformed", "`linked_at` is an object of item ids and times")
     if not isinstance(rec.authors, list) or not all(isinstance(x, str) and x for x in rec.authors):
         raise EvidenceError("sidecar-malformed", "`authors` is a list of names")
     if isinstance(rec.authors_total, bool) or not isinstance(rec.authors_total, int) or rec.authors_total < 0:
@@ -833,10 +840,14 @@ _BLOCKS = frozenset({"p", "div", "section", "article", "main", "header", "aside"
 _H2 = frozenset({"h1", "h2", "h3"})
 _H3 = frozenset({"h4", "h5", "h6"})
 # Page metadata a grounder or the command reads to propose a level (who published it, where, when).
-_META_KEYS = ("citation_title", "citation_journal_title", "citation_conference_title", "citation_publisher",
+_META_KEYS = ("citation_title", "dc.title", "citation_journal_title", "citation_conference_title", "citation_publisher",
               "citation_doi", "citation_publication_date", "citation_date", "citation_online_date",
               "citation_author", "dcterms.issued", "dc.date.issued", "dc.date", "article:published_time",
               "og:site_name", "og:type", "og:title", "author")
+# Where a page declares its DOI when it has no `citation_doi` (0.38.25), the first one that holds a DOI. ACM's pages
+# have none: `publication_doi` holds it, and so does one of several `dc.identifier` tags, after the manuscript's own
+# number. Read only then, so the metadata of a page that has `citation_doi` stays as it was.
+_DOI_KEYS = ("publication_doi", "prism.doi", "dc.identifier", "dcterms.identifier", "doi")
 # The online date first (0.23.1): it is when the text became public. A journal's citation_publication_date is
 # its issue's, often months later; the field's Copilot paper went online on 2026-11-03 for an April 2027 issue.
 _DATE_KEYS = ("citation_online_date", "citation_publication_date", "citation_date", "dcterms.issued",
@@ -878,6 +889,7 @@ class _Extractor(HTMLParser):
         self.in_title = False
         self.title: "list[str]" = []
         self.meta: "dict[str, str]" = {}
+        self.dois: "dict[str, str]" = {}            # the first DOI of each `_DOI_KEYS` tag (0.38.25)
         self.authors: "dict[str, list[str]]" = {}   # every name of each `_AUTHOR_KEYS` tag, in order (0.25.1)
         self.math = 0
 
@@ -898,6 +910,8 @@ class _Extractor(HTMLParser):
             if value:
                 if key in _META_KEYS and key not in self.meta:
                     self.meta[key] = value
+                if key in _DOI_KEYS and key not in self.dois and bare_doi(value):
+                    self.dois[key] = value
                 if key in _AUTHOR_KEYS:
                     names = self.authors.setdefault(key, [])
                     if value not in names:
@@ -1033,7 +1047,12 @@ def html_page(markup: str) -> "tuple[str, str, dict, list]":
     text = "\n".join(out) + ("\n" if out else "")
     title = _WS_RE.sub(" ", "".join(parser.title)).strip()
     authors = next((list(parser.authors[key]) for key in _AUTHOR_KEYS if parser.authors.get(key)), [])
-    return title, text, dict(parser.meta), authors
+    meta = dict(parser.meta)
+    if not bare_doi(meta.get("citation_doi", "")):
+        key = next((k for k in _DOI_KEYS if k in parser.dois), None)
+        if key:
+            meta[key] = parser.dois[key]
+    return title, text, meta, authors
 
 
 def page_published(meta: dict) -> str:
@@ -1153,7 +1172,8 @@ def page_authors(copy: Copy) -> dict:
 def preview(copy: Copy) -> dict:
     """What the command shows before registering: enough to propose a level and a role."""
     return {"title": copy.title, **page_authors(copy), "chars": len(copy.text), "content_type": copy.content_type,
-            "extractor": copy.extractor, "published": page_published(copy.meta), "meta": dict(copy.meta),
+            "extractor": copy.extractor, "published": page_published(copy.meta),
+            "doi": page_doi(copy.meta), "meta": dict(copy.meta),
             "final_url": copy.final_url, "excerpt": copy.text[:PREVIEW_CHARS]}
 
 
@@ -1190,8 +1210,48 @@ def bare_doi(value) -> str:
 
 
 def page_doi(meta: dict) -> str:
-    """The DOI a page declares in its metadata (`citation_doi`), bare, or ""."""
-    return bare_doi((meta or {}).get("citation_doi", ""))
+    """The DOI a page declares in its metadata, bare, or "": its `citation_doi`, else the first of `_DOI_KEYS` that
+    holds one (0.38.25). Through 0.38.24 only `citation_doi` was read, so a page saved from ACM's library had no DOI,
+    and the claim it had been found for was not matched to it (field run of 2026-12-29)."""
+    meta = meta or {}
+    return next((d for d in (bare_doi(meta.get(k, "")) for k in ("citation_doi", *_DOI_KEYS)) if d), "")
+
+
+# A page's <title> often ends in the site's or the journal's name («… | ACM Transactions on …», «… - ACL Anthology»).
+# A title of fewer words than this is not looked for at the start of a longer one: «Results» begins many.
+TITLE_MIN_WORDS = 4
+_TITLE_END_RE = re.compile(r"\.?\s+(?:[|\-·•]|::)\s")
+_TITLE_FOLD = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-", "‐": "-", "‑": "-", "−": "-"})
+
+
+def _title_key(title) -> str:
+    """A title as two spellings of it compare: Unicode forms, case, curly quotes, dashes and spaces folded, and no
+    full stop at the end."""
+    folded = unicodedata.normalize("NFKC", str(title or "")).translate(_TITLE_FOLD).casefold()
+    return " ".join(folded.split()).rstrip(". ")
+
+
+def page_titles(copy: "Copy") -> "list[str]":
+    """The titles a page gives itself (0.38.25): its <title> and the ones its metadata declares."""
+    meta = copy.meta or {}
+    return [t for t in (copy.title, meta.get("citation_title"), meta.get("dc.title"), meta.get("og:title")) if t]
+
+
+def same_title(title: str, titles: "list[str]") -> bool:
+    """Whether `title`, a work's title as a catalogue or a scout wrote it, is one of the `titles` a page gives itself
+    (`page_titles`): the same words, or the start of one that goes on with a separator and a site's name, for a title
+    of `TITLE_MIN_WORDS` or more. Through 0.38.24 the two had to be equal letter for letter, so a curly apostrophe
+    or the journal's name after a bar kept a saved page from the claim it had been found for."""
+    key = _title_key(title)
+    if not key:
+        return False
+    for other in map(_title_key, titles):
+        if other == key:
+            return True
+        if (len(key.split()) >= TITLE_MIN_WORDS and other.startswith(key)
+                and _TITLE_END_RE.match(other[len(key):])):
+            return True
+    return False
 
 
 def rebuild_abstract(inverted) -> str:
