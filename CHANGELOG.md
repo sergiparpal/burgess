@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.38.26 — 2026-12-29
+
+A page you save from IEEE Xplore now gives Burgess the article's abstract.
+
+### Fixed
+
+- **A page saved from IEEE Xplore is read as its abstract, not as the site's menu.**
+  - That site sends a page with a menu, and a script writes the article into it afterwards. So a page saved as «HTML
+    only» does not hold the article. When you added the page of Pearce et al.'s study on 2026-12-29, the preview held
+    765 characters of menu, and no DOI, authors or date.
+  - The file does hold the site's own record of the article. Burgess now takes from it the title, the abstract, the
+    DOI, the authors, the date and the conference or journal, and leaves the menu out.
+  - The DOI also links the page to the claim that `/burgess:kg-sources find` found it for.
+  - The preview says that it is the abstract alone: such a source can verify what the abstract states, and nothing
+    that only the article's body says.
+  - A page saved with the article in it keeps all of its text.
+- **A bot check with no text is called what it is.**
+  - IEEE Xplore answered Burgess with one for each of the seven articles tried. Burgess said that the page had no text
+    and advised you to copy it by hand into a file.
+  - Now it says that the site sent a bot check, and advises you to save the page from your browser.
+
+### Limits
+
+- The abstract is read from IEEE Xplore's pages only. Other sites have no such record, or keep it in another way, and
+  the short description that most pages carry is often an advert, so Burgess does not take it for the page's text.
+- It was tried on the one page that you saved, a conference paper. For journals and magazines the tests use made-up
+  pages of the same shape. If a page has another shape, Burgess reads it as before.
+
+### Upgrading
+
+- A session opened before the update keeps the old engine, so open a new one.
+
+### Checked live
+
+- On a copy of your project, adding the page you had saved registered its abstract, linked it to the claim about Pearce
+  et al.'s study and said that the article itself was not in it. The next `/burgess:kg-ground` verified that claim on
+  the study's own sentence: «Of these, we found approximately 40% to be vulnerable.»
+
+### Tests
+
+- `tests/test_fix_ieee_page_abstract.py` (37 tests). On 0.38.25, 23 fail; the 14 that pass pin what does not change,
+  such as a page whose own tags declare its DOI or a page with no such record.
+
 ## 0.38.25 — 2026-12-29
 
 A source you register for a claim now reaches the grounder that judges that claim.

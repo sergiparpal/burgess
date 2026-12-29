@@ -145,6 +145,8 @@ _ACCEPT = "text/html,application/xhtml+xml,text/plain;q=0.9,text/markdown;q=0.9,
 # of 2026-11-22). 3 (0.23.1) keeps only a page's <main> when it has one and leaves out page furniture
 # (`_FURNITURE_RE`). A copy keeps the version it was made with: its hash is its record's.
 HTML_EXTRACTOR = "html-text/3"
+# The copy of a page that holds the site's record of an article and not its text (0.38.26, `_from_record`).
+RECORD_EXTRACTOR = "page-record/1"
 VERBATIM = "verbatim"
 PREVIEW_CHARS = 1500
 _DATE_RE = re.compile(r"^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$")
@@ -1055,6 +1057,80 @@ def html_page(markup: str) -> "tuple[str, str, dict, list]":
     return title, text, meta, authors
 
 
+# IEEE Xplore's article page (0.38.26). It is served as a menu and a footer, and a script writes the article into it
+# from a record the page carries, `xplGlobal.document.metadata={…}`: title, authors, DOI, publication, date and
+# abstract. None of its `<meta>` tags holds the DOI, the authors or the date. So a page saved as «HTML only», what the
+# engine asks for after a bot check, read as 765 characters of menu with no DOI (field run of 2026-12-29), though the
+# abstract it held states the claim that had waited for it. The record is the publisher's own, field by field, which a
+# page's `description` is not: on most sites that is a teaser the site wrote, so it is never read as text.
+_RECORD_RE = re.compile(r"\bxplGlobal\.document\.metadata\s*=\s*(?=\{)")
+# A record without an abstract says so in a few words in its place («First Page of the Article»).
+RECORD_ABSTRACT_MIN_WORDS = 20
+_WORD_RE = re.compile(r"[^\W\d_]{4,}")
+_RECORD_DATE_RE = re.compile(r"(?:(\d{1,2})\s+)?([A-Za-z]{3,9})\.?\s+(\d{4})")
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def page_record(markup: str) -> dict:
+    """The record of the article an IEEE Xplore page carries (`_RECORD_RE`), or {}: read as JSON, never run."""
+    m = _RECORD_RE.search(markup)
+    if not m:
+        return {}
+    try:
+        record, _end = json.JSONDecoder().raw_decode(markup, m.end())
+    except (ValueError, RecursionError):
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
+def _plain(value) -> str:
+    """A field of a record as one line of text: its markup (a formula's, an italic) dropped and its entities read."""
+    return _WS_RE.sub(" ", html_page(f"<p>{value}</p>")[1]).strip() if isinstance(value, str) else ""
+
+
+def _record_date(record: dict) -> str:
+    """The date a record gives its publication («May 2022», «6 May 2022»), as YYYY-MM[-DD], else its year alone."""
+    m = _RECORD_DATE_RE.fullmatch(_plain(record.get("publicationDate")))
+    month = m.group(2)[:3].lower() if m else ""
+    if month in _MONTHS:
+        day = f"-{int(m.group(1)):02d}" if m.group(1) else ""
+        return _loose_date(f"{m.group(3)}-{_MONTHS.index(month) + 1:02d}{day}")
+    return _loose_date(str(record.get("publicationYear") or ""))
+
+
+def _record_meta(record: dict) -> "tuple[dict, list]":
+    """``(meta, authors)`` a record declares, under the names a journal's page gives them (`citation_doi`…), so its
+    DOI, date, title and venue are read as any page's are. The publication is named only for what the record says is
+    a conference's or a journal's: those two are what a level 1 is proposed from, and a book is neither."""
+    meta = {"citation_title": _plain(record.get("title")), "citation_doi": bare_doi(_plain(record.get("doi"))),
+            "citation_publisher": _plain(record.get("publisher")), "citation_publication_date": _record_date(record)}
+    venue = _plain(record.get("publicationTitle"))
+    if record.get("isConference") is True:
+        meta["citation_conference_title"] = venue
+    elif record.get("isJournal") is True:
+        meta["citation_journal_title"] = venue
+    named = record.get("authors") if isinstance(record.get("authors"), list) else []
+    authors = [n for n in (_plain(a.get("name")) for a in named if isinstance(a, dict)) if n]
+    return {k: v for k, v in meta.items() if v}, list(dict.fromkeys(authors))
+
+
+def _from_record(record: dict, title: str, text: str) -> str:
+    """The text of a page whose article a script had not written into it when it was saved: the title and the abstract
+    of its record, or "" when `text` holds the article.
+
+    It does when half of the abstract's words are in it: the drawn page shows the abstract, and an article uses the
+    words of its own abstract, however a formula was written in either. The menu and the footer of the field's page
+    share 2 of 99. They are left out of the copy: they say nothing of the article, and a build would plan them as
+    sections."""
+    abstract = _plain(record.get("abstract"))
+    words = set(_WORD_RE.findall(abstract.casefold()))
+    if len(abstract.split()) < RECORD_ABSTRACT_MIN_WORDS or not words:
+        return ""
+    if 2 * len(words & set(_WORD_RE.findall(text.casefold()))) >= len(words):
+        return ""
+    return f"## {title}\n\n### Abstract\n\n{abstract}\n"
+
+
 def page_published(meta: dict) -> str:
     """The publication date a page declares in its metadata, normalized, or "": the first of `_DATE_KEYS` it
     declares, the online date first, and never a date still to come when the page declares one already past
@@ -1089,6 +1165,18 @@ def copy_from_bytes(data: bytes, content_type: str, charset: str = "", *, final_
         markup = decode(data, charset or sniff_charset(data))
         title, text, meta, authors = html_page(markup)
         extractor, ext = HTML_EXTRACTOR, ".html"
+        record = page_record(markup)
+        if record:
+            declared, named = _record_meta(record)
+            meta, authors = {**declared, **meta}, authors or named
+            title = title or declared.get("citation_title", "")
+            only = _from_record(record, declared.get("citation_title") or title, text)
+            if only:
+                text, extractor = only, RECORD_EXTRACTOR
+        elif not text.strip():
+            hit = next((mark for mark in _CHALLENGE_SCRIPTS if mark in markup), "")
+            if hit:
+                raise EvidenceError("fetch-blocked", f"the page has no text and runs {hit}, a site's bot check")
     elif ctype in _PLAIN_TYPES:
         text, title, meta, authors = decode(data, charset), "", {}, []
         extractor, ext = VERBATIM, ".md" if "markdown" in ctype else ".txt"
@@ -1143,6 +1231,10 @@ _CHALLENGE_PHRASES = ("a required part of this site couldn", "verify you are hum
                       "unusual traffic", "press & hold", "access to this page has been denied",
                       "please complete the security check", "verifying your browser")
 CHALLENGE_MAX_CHARS = 2000
+# A bot check with no text at all is known by the script it runs (0.38.26). Through 0.38.25 it was refused as
+# `no-text`, whose advice is to copy the page's text by hand, and not as the bot check it is. IEEE Xplore answers
+# the engine with Amazon's (AWS WAF), 2,055 bytes and an empty `<div>` (seven articles tried, 2026-12-29).
+_CHALLENGE_SCRIPTS = ("AwsWafIntegration",)
 
 
 def blocked_page(copy: Copy) -> str:
@@ -1170,11 +1262,22 @@ def page_authors(copy: Copy) -> dict:
 
 
 def preview(copy: Copy) -> dict:
-    """What the command shows before registering: enough to propose a level and a role."""
-    return {"title": copy.title, **page_authors(copy), "chars": len(copy.text), "content_type": copy.content_type,
-            "extractor": copy.extractor, "published": page_published(copy.meta),
-            "doi": page_doi(copy.meta), "meta": dict(copy.meta),
-            "final_url": copy.final_url, "excerpt": copy.text[:PREVIEW_CHARS]}
+    """What the command shows before registering: enough to propose a level and a role. `abstract_only` (0.38.26) is
+    there when the copy is the abstract alone (`_from_record`), with what that means and how to get the article."""
+    out = {"title": copy.title, **page_authors(copy), "chars": len(copy.text), "content_type": copy.content_type,
+           "extractor": copy.extractor, "published": page_published(copy.meta),
+           "doi": page_doi(copy.meta), "meta": dict(copy.meta),
+           "final_url": copy.final_url, "excerpt": copy.text[:PREVIEW_CHARS]}
+    if copy.extractor == RECORD_EXTRACTOR:
+        out["abstract_only"] = True
+        out["hint"] = ABSTRACT_ONLY_HINT
+    return out
+
+
+ABSTRACT_ONLY_HINT = ("the page was saved without the article's text, which the site loads by script: the copy holds its "
+                      "title and abstract, so it can only support or refute what the abstract states. For the rest, "
+                      "find another page that has the article, or open this one, let it load, and save it as "
+                      "'Webpage, Complete'")
 
 
 # ------------------------------------------------------------------------------ finding sources (0.24.0)

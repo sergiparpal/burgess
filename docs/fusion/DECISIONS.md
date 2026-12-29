@@ -8429,3 +8429,47 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   back with that paragraph alone. The view adds some 0.3 s to `kg_ground_item` there, for an item that waited only.
 - **Pinned in:** `tests/test_fix_new_source_reaches_its_claim.py` (56 tests). On 0.38.24, 50 fail; the 6 that pass pin
   what does not change.
+
+## A saved IEEE Xplore page gives the article's abstract (2026-12-29)
+
+- **What it answers:** the review of the user's `/burgess:kg-sources add` of Pearce et al.'s study in the second test
+  project (2026-12-29, on 0.38.25). They saved the study's IEEE Xplore page from the browser as «HTML only», as the
+  engine's hint asks after a bot check. The preview held 765 characters, the menu and the footer, with no DOI, authors
+  or date, and `ok: true`. The session rightly registered nothing.
+  - The site serves that shell, and a script writes the article into it from `xplGlobal.document.metadata`, a JSON
+    object in the page. The object holds the abstract, whole and with no markup, which states the claim that had
+    waited for the study since 2026-11-29.
+  - By address, the site answers the engine with Amazon's bot check: 2,055 bytes, no title and no text. It was refused
+    as `no-text`, whose advice is to copy the text by hand into a `.md` file.
+- **Decision:**
+  - `evidence.page_record` finds the object and reads it with a JSON decoder. The page's script is never run.
+  - Its DOI, date, title, authors and publication are declared under the `citation_*` names, where the page's own tags
+    declare none, so everything that reads those works as it does for any page. The publication is named only when the
+    record says `isConference` or `isJournal`: a level 1 is proposed from those two names, and a book is neither.
+  - The copy is the title and the abstract (`page-record/1`) when the page's text holds fewer than half of the
+    abstract's distinct words of four letters or more. The field's shell holds 2 of 99. The drawn page shows the
+    abstract, and an article uses its abstract's words, so a page saved with the article keeps its own text even
+    where a formula is written in another way in each.
+  - The menu is left out of that copy. It says nothing of the article, and a build would plan it as four sections.
+  - The preview says `abstract_only`, with what that is worth and how to get the article.
+  - A page with no text that runs `AwsWafIntegration` is `fetch-blocked`, in `kg_source_add` and `kg_source_probe`.
+- **Rejected alternatives:**
+  - *Read `og:description` or `description` when a page has little text.* It holds this abstract too. On most sites it
+    is a teaser that the site wrote, often cut short, and a grounder would quote it as the work's own words.
+  - *Run the page's script, or ask the site's own data service.* The site refuses programs, and the engine does not go
+    around a refusal.
+  - *Keep the menu beside the abstract.* See above.
+  - *Only a warning that the page has no article.* The file holds the abstract, and the claim needed no more.
+  - *Advise «Webpage, Complete» after every bot check.* The publishers whose pages were saved so far serve the article
+    in the page itself, so «HTML only» is enough there, and it adds no folder of files. The hint of an abstract alone
+    names the other way.
+- **Checked live** (2026-12-29, headless on a copy of the project): `add` with the saved file proposed level 1 and said
+  that the copy is the abstract alone. The confirmation linked it to the claim by its DOI, and no other item came
+  back. `/burgess:kg-ground` grounded the claim on the abstract's last two sentences, its note answering the reason
+  it had waited for.
+- **Not checked:** one real page was at hand, a conference paper's. The site refuses the engine and an archive's
+  copies were not used, so for a journal the names of the fields are the same page's (`isJournal`,
+  `publicationTitle`). A record without a field leaves that field empty, and one the decoder cannot read changes
+  nothing. A page saved as «Webpage, Complete» was not at hand either.
+- **Pinned in:** `tests/test_fix_ieee_page_abstract.py` (37 tests). On 0.38.25, 23 fail; the 14 that pass
+  pin what does not change.
