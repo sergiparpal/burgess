@@ -366,6 +366,16 @@ waiting (field run of 2026-12-29).
   `kg_source_set`): the record's `linked_at` wakes an item recorded before the link (`_linked_since`), which the set
   test of 0.22.1 cannot see, since the copy was usable when the item was judged.
 
+**An IEEE Xplore page gives its article's abstract (0.38.26).** That site serves a menu, and a script writes the
+article into the page from a record the page carries, so a page saved as «HTML only» read as its menu (field run of
+2026-12-29). `evidence.page_record` reads that record as JSON. Its DOI, date, authors and venue fill what the page's
+own tags leave out (`_record_meta`). When the page's text holds less than half of the abstract's words, the copy is the
+title and the abstract and nothing else (`_from_record`, `extractor: page-record/1`), and the preview says
+`abstract_only`: it supports what the abstract states and no more. Only a field the publisher labels as the abstract is
+read as text, never a `description`, which on most sites is a teaser. A bot check with no text, as that site sends
+the engine, is refused as `fetch-blocked` by the script it runs (`_CHALLENGE_SCRIPTS`), with the advice to save the
+page from a browser, and no longer as `no-text`.
+
 **Ideas attacked (0.25.0).** `/burgess:kg-sources find` searches for and against, and its scouts record each proposal's stance. A source a proposal says `refutes` an idea, or one registered `against_items`, is recorded in `found_against` (`KGEngine._found_items`) and does not wake the idea to be grounded. `kg_ground_plan` lists the live `[diverge]` pins with such a usable source and no attack since in `pin_attacks` (`_pin_attacks`). Stage 2 gives them to the adversarial grounder, which judges them on `kg_ground_item`'s `against_context`.
 
 The adversarial contract says what refutes an idea: its own mechanism failing for its purpose, or the contrary of it. A limit or a refuted neighbour is recorded with `kg_record_attack`. A refutation writes the counter-edge and `kg_ground(failed, refuted_by)` on the pin, which the engine always holds (`_hold_refutation`). A second grounder confirms it from the plan's `confirm` batch: a `failed` is permanent, so the attacker alone never decides it. A pin is never a hub, so through 0.24.7 no idea was ever attacked.

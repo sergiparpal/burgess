@@ -98,6 +98,11 @@ its step gives.
      the same `url`/`path` and no `preview`: it links them and registers nothing twice. Report it as step 5 says, by
      what comes back. With both empty, tell the user the name it has and stop; when they say which idea it is for,
      pass `for_items=<its id>` in that second call.
+   - When the preview has `abstract_only` (0.38.26), the page was saved without the article's text, and the copy holds
+     its title and its abstract, from the record the site keeps in the page (IEEE Xplore writes the article into the
+     page by script). Go on with step 2, and say so in the proposal in one line: a claim that the abstract states can
+     be judged on it, and one that only the article's body states cannot. The level is the article's own. In the
+     report of step 5, name it as the abstract, and never say that the article is registered.
 2. From the preview (`title`, `authors`, `meta`: `citation_journal_title`, `og:site_name`, … , `doi`, `published`,
    the address and the `excerpt`), **propose** a level, a role and any marks, each with a
    one-line reason. Propose level 1 only when the preview shows peer review (a journal or conference in the

@@ -762,6 +762,9 @@ Give this project its own notes, in its `notas/` folder, instead of the plugin's
   you. Claude never copies a page through WebFetch, which returns a model's answer about the page rather than
   the page. Some sites refuse automated requests, and some pages need JavaScript: save the page's text as a
   `.md` file and add that file.
+- **A page saved from IEEE Xplore gives the abstract.** That site writes the article into the page after it loads, so
+  the saved file does not hold it. Burgess registers the title and the abstract it does hold, and says so: such a
+  source can verify only what the abstract states.
 - **The copy is checked.** Each copy's record keeps its sha256. A copy you edit by hand is left out and
   reported by `list`: register the source again instead.
 - **This version does not search.** You name the sources. A search for sources that could support or refute

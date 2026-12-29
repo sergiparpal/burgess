@@ -1922,7 +1922,18 @@ measures the filter the text passed before it was published, never whether a cla
   ("Client Challenge", "Just a moment…", "Attention Required! | Cloudflare"…) or a short one that says what such
   a page says ("verify you are human", "captcha"…). `detail` says which, and `hint` the way around: save the page
   from a browser as `.html` and register the file. On 2026-11-22 Springer served the engine on Windows such a page
-  for every article, which 0.23.0 previewed as `ok: true`.
+  for every article, which 0.23.0 previewed as `ok: true`. A check with no text at all is known by its script
+  (0.38.26, Amazon's `AwsWafIntegration`, which IEEE Xplore serves); through 0.38.25 it was `no-text`.
+- **A page that holds the record of its article and not its text (0.38.26).** IEEE Xplore serves a menu and a footer,
+  and a script writes the article into the page from a record it carries (`xplGlobal.document.metadata`), so a page
+  saved as «HTML only» holds no article. The engine reads that record as JSON and never runs it:
+  - `doi`, `published`, `authors` and the venue come from it where the page's own tags declare none. `meta` holds
+    them under the names a journal's page gives them (`citation_doi`…). The venue is named only for a conference or a
+    journal.
+  - When the page's text lacks the abstract (fewer than half of its words are in it), the copy is the title and the
+    abstract, without the menu: its `extractor` is `page-record/1`, and the preview has `abstract_only: true` and a
+    `hint`. A page saved with its article keeps its own text.
+  - Such a copy supports or refutes what the abstract states and no more. A `<meta>` description is never read as text.
 - `published` comes from the page when the caller gives none: the online date first (`citation_online_date`),
   then the issue's (`citation_publication_date`) and the others, never a date still to come when an earlier one
   is declared (0.23.1; the field's Copilot paper went online on 2026-11-03 for an April 2027 issue).
@@ -2024,7 +2035,7 @@ measures the filter the text passed before it was published, never whether a cla
   it minutes later.
 - Refusals: `give-url-or-path`, `url-not-http`, `fetch-failed` (with the HTTP status or reason), `too-large`
   (over 5 MB), `undecodable`, `no-text` (the page needs JavaScript: save its text as `.md` and register the
-  file), `pdf-not-supported`, `content-type-not-supported`, `file-type-not-supported`, `file-not-found`,
+  file), `fetch-blocked`, `pdf-not-supported`, `content-type-not-supported`, `file-type-not-supported`, `file-not-found`,
   `already-a-configured-source`, `already-in-evidence`, `bad-level`, `bad-role`, `bad-marks`,
   `bad-published`, `derives-from-unknown`, and `already-registered` (the same text, with its `name`, and no item to link). A URL
   registered before with other text is accepted and named in `same_url_as`, so the old copy can be marked

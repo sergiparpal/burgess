@@ -5354,11 +5354,11 @@ class KGEngine:
         if bool(url) == bool(path):
             return {"ok": False, "error": "give-url-or-path", "hint": "pass exactly one of url or path"}
         edir = self._evidence_dir()
+        origin, blocked = "url" if url else "file", ""
         try:
             if url:
                 got = ev.fetch(url)
                 copy = ev.copy_from_bytes(got.data, got.content_type, got.charset, final_url=got.final_url)
-                origin = "url"
             else:
                 p = Path(path).expanduser()
                 if not p.is_absolute():
@@ -5372,11 +5372,12 @@ class KGEngine:
                     return {"ok": False, "error": "already-in-evidence", "path": str(p),
                             "hint": "register the original, not a file inside the evidence directory"}
                 copy = ev.copy_from_file(p)
-                origin = "file"
         except ev.EvidenceError as e:
-            return {"ok": False, "error": e.code, "detail": e.detail}
+            if e.code != "fetch-blocked":
+                return {"ok": False, "error": e.code, "detail": e.detail}
+            blocked = e.detail   # a bot check with no text to make a copy of (0.38.26)
         # A site's bot check is not the document (0.23.1): refused at the preview already, with the way around.
-        blocked = ev.blocked_page(copy)
+        blocked = blocked or ev.blocked_page(copy)
         if blocked:
             return {"ok": False, "error": "fetch-blocked", "detail": blocked,
                     "hint": ("the site sent a bot check instead of the page. Open the page in your browser, save "
@@ -6055,6 +6056,9 @@ class KGEngine:
             out["log_problem"] = logged
         return self._scrub_egress(out, self._FIND_EGRESS_KEYS)
 
+    _PROBE_BLOCKED_HINT = ("the site sent the engine a bot check: the user can open the page in a browser, save it as an "
+                           ".html file and add that file")
+
     def kg_source_probe(self, url: str, item_id: str = "", terms: str = "") -> dict:
         """Read a candidate page for an item, writing nothing to the evidence (0.24.0): the ENGINE fetches it (never
         WebFetch, whose answer is a model's paraphrase), refuses a site's bot check (`fetch-blocked`), and returns
@@ -6074,18 +6078,19 @@ class KGEngine:
             got = ev.fetch(url)
             copy = ev.copy_from_bytes(got.data, got.content_type, got.charset, final_url=got.final_url)
         except ev.EvidenceError as e:
-            self._log_source_search([{**record, "ok": False, "error": e.code}])
             out = {"ok": False, "error": e.code, "detail": e.detail, "url": url}
             if e.code == "pdf-not-supported":
                 out["hint"] = "look for the article's HTML page (its DOI's landing page or an open-access copy)"
+            elif e.code == "fetch-blocked":   # a bot check with no text to make a copy of (0.38.26)
+                record["final_url"], out["hint"] = got.final_url, self._PROBE_BLOCKED_HINT
+            self._log_source_search([{**record, "ok": False, "error": e.code}])
             return out
         blocked = ev.blocked_page(copy)
         doi = ev.page_doi(copy.meta)
         if blocked:
             self._log_source_search([{**record, "final_url": copy.final_url, "ok": False, "error": "fetch-blocked"}])
             return {"ok": False, "error": "fetch-blocked", "detail": blocked, "url": url,
-                    "hint": ("the site sent the engine a bot check: the user can open the page in a browser, save "
-                             "it as an .html file and add that file")}
+                    "hint": self._PROBE_BLOCKED_HINT}
         words = node_terms(terms or "", "")
         if item is not None:
             own = node_terms(item.label, item.body) if kind == "node" else Projector._claim_words(item, kind, nodes)
