@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.38.28 — 2026-12-30
+
+`/burgess:kg-sources find` now tells the work your claim waits for from works that are only close to it, and tells you
+what earlier searches already found.
+
+### Fixed
+
+- **A similar study is no longer offered as support for a claim about another study.**
+  - Some claims wait for one particular work: your text only told what that work found. Another study, however similar,
+    does not state it, so registering it leaves the claim waiting.
+  - In the search of 2026-12-30, Burgess advised registering two other experiments for a claim about one experiment's
+    figure. Now those works are shown as «related». When a searcher still calls one «support», the engine asks it to
+    read the passage again.
+  - Burgess recommends registering only what can verify a claim: the work it waits for, or a source that states the
+    claim itself. When there is none, it says so and recommends «Ninguno».
+- **A search remembers what the earlier ones found.**
+  - For each claim, the report says which work it waits for and what is known of it, for instance that it is only a
+    preprint. That was in the project's search log, and Burgess did not read it again.
+  - Works proposed before are listed with their date, and you can still pick one. A work proposed twice comes once. One
+    that is a source already says so.
+  - The search starts from there: it looks for what may have changed, such as a reviewed version of a preprint.
+- **A page is no longer said to lack what it was only not shown to have.**
+  - A searcher reads a few paragraphs of each page, those that share the most words with your claim. The one word that
+    matters can sit elsewhere, and the report could say that a study has nothing about it.
+  - The engine now adds up to three short paragraphs for the words searched for that the first ones do not show.
+
+### Limits
+
+- Whether a passage states a claim is the searcher's reading. The engine asks about it and changes nothing;
+  `/burgess:kg-ground` still judges every source you register.
+- Searches made before the update keep the stance they were logged with. The report does not recommend them for that.
+
+### Upgrading
+
+- Nothing to do: the searches already logged are read the new way. A session opened before the update keeps the old
+  engine, so open a new one.
+
+### Checked
+
+- On copies of the project with the four claims of that search. The report named the work each claim waits for and what
+  is known of it, listed the 15 works proposed before, and offered only the one that is a cited work.
+- On the claim that cites BEACon-TD, three times more, with a change after each of the first two. Their reports said
+  that the study's open copy had nothing on the claim, or nothing in the passages read. It does have one sentence
+  close to it: the last run quotes it, says why it is not enough and recommends «Ninguno».
+- The engine's question to a searcher who calls a similar work «support» was tried in the tests alone: in these runs
+  none did.
+
+### Tests
+
+- `tests/test_fix_find_knows_the_cited_work.py` (22 tests). On 0.38.27, 20 fail; the 2 that pass pin what does not
+  change, such as a claim that waits for no particular work, which is asked nothing.
+
 ## 0.38.27 — 2026-12-30
 
 Burgess now knows which source a claim rests on when that claim waited for the work it cites, so it warns you if you

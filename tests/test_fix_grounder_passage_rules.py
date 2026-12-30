@@ -274,9 +274,8 @@ def test_kg_ground_briefs_reports_and_reports_them_to_the_user():
 
 
 def test_the_scout_looks_for_the_reported_work_first():
-    assert ("When it begins `reported:` (0.29.5), the only passage that stated the claim was an outside text "
-            "reporting what another work found, and a report supports nothing: the work it names after the colon "
-            "is the first candidate.") in SCOUT
+    assert ("When the item has a `reported_work` (0.29.5), the only passage that stated the claim was an outside text "
+            "reporting what that work found, and a report supports nothing: that work is the first candidate.") in SCOUT
 
 
 def test_the_sources_command_and_the_references_say_it():

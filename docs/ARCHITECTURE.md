@@ -355,6 +355,16 @@ waiting item was not judged against wakes it only when the file was found for it
 (`KGEngine._new_source_wakes`, the paragraph rule above, with three shared words since 0.24.4 and a quarter of an
 item's words since 0.37.4), where through 0.23.1 any such file woke every waiting item.
 
+**A search knows the work a claim waits for (0.38.28).** A claim recorded `reported: <work>` is about what one work
+found, so another study with a similar result leaves it waiting, whatever its level. `kg_source_find` names that work
+(`reported_work`) and gives what the ledger holds of earlier runs: each work proposed, once and with its date, whether
+it is a source already, and the scouts' notes (`_earlier_find`), so a search starts from where the last one ended.
+`kg_source_record_search` asks a scout about any other work it calls support for such a claim (`check_stance`). It asks
+and changes nothing: whether a passage states a claim is a reading, not a rule. A probe adds to its best paragraphs
+up to three for the searched words those do not show (`other_passages`), since the word a claim turns on can sit apart
+from where a page speaks of its subject. The command shows the work waited for
+and recommends registering only that work or a candidate that states the claim itself.
+
 **A new source reaches the claim it is for (0.38.25).** Three gaps let a paper registered for a claim leave it
 waiting (field run of 2026-12-29).
 - *The match.* A page is matched to the item it was found for by any DOI tag its publisher uses
