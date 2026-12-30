@@ -373,7 +373,9 @@ second kind may be a preprint or a page with only the abstract, so the engine na
 new version adds anything. A search result also gives every open copy the catalogue lists (`evidence.open_copies`), not
 only the first, which is often the publisher's page the engine cannot read. The ledger keeps them, and a probe that is
 refused gives them back, or asks the catalogue for that one work by its DOI (`_refused_probe`; it takes nothing from the
-daily budget): that is when a scout needs them.
+daily budget): that is when a scout needs them. Whether the engine can read a candidate's own page is told from the
+probes in the ledger, never from a copy that opened (0.38.31, `_own_page_read`): `kg_source_record_search` asks for a
+probe of a page nobody tried (`check_page`), and an earlier proposal says when its page was refused (`page_refused`).
 
 **A new source reaches the claim it is for (0.38.25).** Three gaps let a paper registered for a claim leave it
 waiting (field run of 2026-12-29).

@@ -8636,3 +8636,39 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Pinned in:** `tests/test_fix_find_registered_and_copies.py` (17 tests). On 0.38.29, 15 fail; the two that pass pin
   what does not change. `test_a_proposal_registered_since_says_so` (0.38.28) now uses a well-formed DOI: with the one it
   had, the match it pinned was the title's.
+
+## A source search reports what the engine saw of a candidate (2026-12-30)
+
+- **What it answers:** the review of the user's own `/burgess:kg-sources find` in the second test project, the first on
+  0.38.30. Its two fixes worked and the advice («Ninguno») was right. Three facts beside it were wrong.
+  - A scout read an article's copy on arXiv, which 0.38.30 had put in the search result, never tried the article's page,
+    and returned `readable: true`. The site answers the engine HTTP 403. Of the 33 proposals in that project's log, 19
+    were of a page the engine had read, 11 of one it was refused and 3 of one nobody had tried. In the other project they were 38, 1
+    and 0.
+  - A work with nine authors was shown with three. The catalogue result carries `authors_total`; the scout's JSON had no
+    place for it.
+  - The budget told was 0.057 USD, from the last search of the UTC day, 3 hours before. The first search of the run was
+    answered 0.099.
+- **Decision:**
+  - The engine says whether a candidate's own page was tried, from the probes in the ledger (`_own_page_read`, by address
+    or by the DOI an address names). `check_page` asks for the ones nobody tried. `page_refused` marks an earlier
+    proposal, which a later run offers with a number and used to offer without a word of it.
+  - The DOI a page declares does not count as its address: a copy on arXiv declares the published article's.
+  - `authors_total` goes with the candidate, and the command writes «et al.».
+  - The ledger keeps until when a budget figure holds (`budget_until`), and `kg_source_find` gives none after that.
+- **Rejected alternatives:**
+  - *Only a rule in the scout's contract that `readable` is about the candidate's own page.* It is there now too. The
+    scout that got it wrong had the ledger to tell it otherwise, and a question at the log has held where a rule alone
+    has not (`missing`, `check_stance`).
+  - *The engine tries each proposed page itself at the log.* One call would wait for several sites, and the scout would
+    not see what each answered.
+  - *A failed page keeps the candidate out.* The user can save it from the browser, and the best candidates are often on
+    sites that refuse the engine.
+- **Checked:** on copies of that project with its log as it was before the user's run (Claude Code 2.1.316, 2026-12-30).
+  - Two `find` (0.66 and 0.68 USD). The three earlier proposals with `page_refused` were shown as pages to save from the
+    browser, and no budget figure was told, since the log's were all of 0.38.30 or before.
+  - A scout given the field case again, the same article with its arXiv copy (0.37 USD), probed the copy and then the
+    article's page, and returned `readable: false` and `authors_total: 4`. The contract was enough there, so `check_page`
+    has not been seen live.
+- **Pinned in:** `tests/test_fix_find_report_facts.py` (10 tests). On 0.38.30, 6 fail; the 4 that pass pin what does
+  not change.
