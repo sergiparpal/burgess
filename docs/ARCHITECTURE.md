@@ -409,7 +409,10 @@ that, and the language work stays in the language layer:
   `.kg-ground-requests.jsonl`. Since 0.28.2 it is due before an item a usable source was found for is recorded
   unsupported: `kg_record_unsupported` answers `terms-not-asked` until one is on record against the sources as
   they are (`KGEngine._terms_not_asked`), except for an item with a held verdict open. Left to the grounder, the
-  request was never made in a run built for it.
+  request was never made in a run built for it. Its answer holds the item and those sections alone (0.38.29,
+  `KGEngine._REQUEST_ITEM`): with every other view repeated beside them it passed the 50,000 characters Claude Code
+  shows of a tool's answer, and a grounder cannot read the file the rest goes to. For the same reason
+  `kg_ground_item` declares a longer answer (`_WHOLE_ANSWER`).
 
 The ranking stays the engine's and deterministic; only the words come from a model. The new risk is a search run
 until something fits, which the verbatim-span check does not catch. So a grounded verdict with support given after a

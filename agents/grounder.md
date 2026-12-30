@@ -227,11 +227,11 @@ Then:
   most 8 words, in the language of the file, saying what the claim says the way the new text may say it (other
   words for its two ends and for its relation), not the words of the old span, which `sections` was already ranked
   by. Its `requested_context` holds the sections of the claim's file that share the most of them, whatever the
-  file's level; a section shows only when one of its paragraphs shares two of your words. A passage there that
-  states the claim grounds it as in the bullet above, and that verdict is held for a second grounder (**Support
-  found after your request is held**, under Inputs). The engine refuses `obsolete` with `terms-not-asked` until you
-  have asked against the file as it reads now. Through 0.28.2 the request was for another language only, and a
-  rewrite that shared no word with the claim was marked obsolete.
+  file's level, and the answer brings no other view again (0.38.29); a section shows only when one of its paragraphs
+  shares two of your words. A passage there that states the claim grounds it as in the bullet above, and that
+  verdict is held for a second grounder (**Support found after your request is held**, under Inputs). The engine
+  refuses `obsolete` with `terms-not-asked` until you have asked against the file as it reads now. Through 0.28.2
+  the request was for another language only, and a rewrite that shared no word with the claim was marked obsolete.
 - **Nothing states it any more** (the sentence was deleted, or rewritten to say something else), and your request
   found nothing either: mark it obsolete,
   `kg_ground(target_id=<id>, verdict="obsolete", note="<what the text says now, or that the passage was
@@ -451,7 +451,8 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
       bears on the item, call `kg_ground_item(target_id, kind, terms="…")` once, before you record the item
       unsupported: at most 8 words, in the source's language, naming what the item claims (its mechanism, not
       the verdict you hope for). It answers `requested_context`, the usable sections that share the most of
-      them. The excerpts above show a few sections only, so the passage that states the item can sit in one
+      them, with the item and nothing else (0.38.29): the excerpts of your first answer still stand, so judge the
+      item on both. Those excerpts show a few sections only, so the passage that states the item can sit in one
       they left out. The engine records the request; asking again gives back the first words and sections,
       never new ones. For an item a registered source was found for, `kg_record_unsupported` answers
       `terms-not-asked` until you have asked (0.28.2). Through 0.28.1 the request was optional, and in a test

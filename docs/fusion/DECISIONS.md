@@ -8552,3 +8552,45 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
     the project's copy.
 - **Pinned in:** `tests/test_fix_find_knows_the_cited_work.py` (22 tests). On 0.38.27, 20 fail; the 2 that pass pin
   what does not change.
+
+## The answer to a grounder's request holds what it asked for (2026-12-30)
+
+- **What it answers:** the ground of the second test project of 2026-12-30, on 0.38.28. A claim waited for the work it
+  cites, and that work, an article of 105,000 characters, had just been registered for it. The grounder read the first
+  answer, asked once with `terms` (0.24.6, 0.28.2) and got 59,021 characters: `requested_context` (18.5 KB) and again
+  `search_context` (19.8 KB), `waited` (10.1 KB, 0.38.25) and the rest. Claude Code saves an answer past 50,000
+  characters to a file. The grounder has no tool to read one, asked again without `terms`, and handed the claim back
+  with no verdict and no record, which is what its contract says to do.
+  - It does not heal: the first words stand for an item while the sources are what they are (`_current_request`), so
+    each later grounder gets the same answer.
+  - A search of the field's transcripts found one more: an idea of the first test project, 55.5 KB, 2026-12-05.
+- **Decision:**
+  - The answer to `terms` holds the item, `requested_context` and `not_repeated`, a line that says where the rest is.
+    The fields it keeps are named one by one (`KGEngine._REQUEST_ITEM`), so a view added to the first answer later does
+    not come back here. `waited` had joined it the day before this run (0.38.25).
+  - `kg_ground_item` declares `_meta["anthropic/maxResultSizeChars"]`, 100,000 (`_WHOLE_ANSWER`). A first answer can pass
+    50,000 too: `support_context`, `search_context` and `waited` give up to six sections of 3,000 characters each. None
+    had in the field (42,105 at the most), and it would have ended the same way.
+- **Rejected alternatives:**
+  - *Declare the longer answer and change nothing else.* It fits, and costs a grounder about 10,000 tokens of text it
+    has just read, on every request.
+  - *Give the grounder Read.* Its contract is that it reads no file (0.7.0): what it judges is what the engine shows,
+    scrubbed and labelled with its source's level.
+  - *Shorter excerpts, or fewer sections.* A passage is judged in its section, and the sections were set in runs of
+    their own (0.20.2, 0.38.25).
+  - *Declare it for every tool.* The other long answer of the field is `kg_build_plan`, whose orchestrator reads the
+    saved file (0.36.0).
+- **Checked** (2026-12-30):
+  - On copies of the two field projects, the 131 items that wait for a source or had one found for them: with a request,
+    4 passed 50,000 characters on 0.38.28 and none does now (23,977 at the most).
+  - With a throwaway MCP server, on Claude Code 2.1.316 (WSL) and 2.1.358 (Windows): the same 65,802 characters came
+    whole from a tool that declares the size and went to a file from one that does not.
+- **Checked live** (2026-12-30, headless on two copies of the project as the field run left it, Claude Code 2.1.316, $1.05
+  and $0.85): both grounders judged the claim and recorded it `reported:` again, since no passage they read states it.
+  - One asked with words of its own and got the sections of the field's request, 22,084 characters, whole. Its record
+    names the two closest passages, the abstract's and §4.5.1's, and says why they are neighbouring claims.
+  - The other recorded it without asking. The engine took the field's request as made, though its answer had never been
+    read. That can happen only to an item left by this defect, and the first grounder's record shows what it would have
+    read, so nothing was added for it.
+- **Pinned in:** `tests/test_fix_requested_context_fits.py` (9 tests). On 0.38.28, 6 fail; the 3 that pass pin what does
+  not change.

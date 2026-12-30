@@ -286,7 +286,8 @@ sections repeat word for word, such as a line every sheet of a report closes wit
 that names the edge's two nodes, also_in lists the others, and you judge the claim on the section about its
 own nodes. Do not read files. When the item and a source are in
 different languages and nothing in the excerpts bears on it, you may ask kg_ground_item once more with
-terms, at most 8 words in the source's language naming what the item claims (your contract says how). Any
+terms, at most 8 words in the source's language naming what the item claims (your contract says how). That
+answer brings the sections you asked for and none of the excerpts you already have: judge the item on both. Any
 support you find after that is held for a second grounder, and kg_ground answers needs_confirmation: report
 it as held and do not record it unsupported. An item marked confirm carries confirm, a passage another
 grounder cited after its own search: judge only whether that passage states the item, with no search of your

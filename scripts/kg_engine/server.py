@@ -6695,7 +6695,8 @@ class KGEngine:
         chosen before anyone judged, by someone else. `terms` (at most `GROUND_TERMS_MAX` words, in the language
         of the sources) is the grounder's own request: `requested_context`, the usable sections that share the
         most of them. One request per item against the sources as they are, recorded; a second gets the first
-        one's words and sections back. A grounded verdict given after such a request is held for a second grounder
+        one's words and sections back. That answer holds the item and those sections, none of the other views (0.38.29,
+        `not_repeated`). A grounded verdict given after such a request is held for a second grounder
         (`kg_ground`'s `needs_confirmation`), and an item with a held verdict gets `confirm`, the held passage
         with its context, and refuses `terms`.
 
@@ -6873,6 +6874,12 @@ class KGEngine:
     # source's language ("quorum sensing threshold decay"), too few to fish with a list of everything it might say.
     GROUND_TERMS_MAX = 8
     _requests_lock = threading.Lock()   # parallel grounders log their requests and holds through one engine
+    # What the answer to such a request holds besides `requested_context` (0.38.29): the item it is judged for, and
+    # none of the views the answer without `terms` gives. Named one by one, so a view added later stays out too.
+    _REQUEST_ITEM = ("ok", "kind", "edge", "node", "source_node", "target_node", "span_in_source")
+    _NOT_REPEATED = ("only the item and the sections you asked for: every other excerpt and view of this item is in the "
+                     "answer without `terms`. If you have not read that one, call kg_ground_item again without `terms` "
+                     "before you judge")
 
     def _with_search_views(self, out: dict, kind: str, item, scrub, terms: str) -> dict:
         """`out` (a kg_ground_item answer) with the 0.24.6 views of `item`: `search_context` when a registered
@@ -6880,6 +6887,12 @@ class KGEngine:
         verdict on it is held; `requested_context` for the grounder's own `terms`. A refusal of `terms`
         (`terms-too-many`, `terms-empty`, `terms-not-allowed`) replaces the answer, so the grounder asks again
         without them.
+
+        The answer to `terms` holds the item and `requested_context` alone (0.38.29, `_REQUEST_ITEM`). Its grounder
+        read the other views in the answer before, and through 0.38.28 it got them all again beside the new sections:
+        59,021 characters for one claim of the field (2026-12-30), 55.5 KB for an idea (2026-12-05). Claude Code saves
+        an answer past 50,000 to a file, and a grounder has no tool to read one, so it handed the item back unjudged;
+        the first words stand while the sources do, so every later grounder would have met the same answer.
 
         A claim whose passage left its file (0.28.3, `out["span_gone"]`) asks its own file: `requested_context`
         ranks the sections of that file, whatever its level, as `span_gone.sections` does with the claim's own
@@ -6925,6 +6938,8 @@ class KGEngine:
                                                  "for the words asked first" if prior is not None else
                                                  "recorded: a grounded verdict on this item now needs a second "
                                                  "grounder's confirmation")}
+            return {**{k: out[k] for k in self._REQUEST_ITEM if k in out},
+                    "requested_context": out["requested_context"], "not_repeated": self._NOT_REPEATED}
         search = self._search_context(kind, item.id, scrub)
         if search is not None:
             out["search_context"] = search
@@ -6933,8 +6948,8 @@ class KGEngine:
             out["against_context"] = against
         # an item that waited for a source (0.38.25): why, and the sources that bring it back, without the sections
         # another view of this answer already gives
-        shown = {sec.get("excerpt") for view in ("source_context", "support_context", "requested_context",
-                                                 "search_context", "against_context")
+        shown = {sec.get("excerpt") for view in ("source_context", "support_context", "search_context",
+                                                 "against_context")
                  for sec in (out.get(view) or {}).get("sections", ())}
         waited = self._waited_view(kind, item, self._canon_baseline(), scrub, shown)
         if waited is not None:
@@ -9041,6 +9056,15 @@ def build_engine_from_env(*, project=None, data=None, source=None, pack=None) ->
                     max_edges_per_kb=rate)
 
 
+# How long an answer of `kg_ground_item` may be and still be shown to its grounder (0.38.29). Claude Code saves an MCP
+# tool's answer past 50,000 characters to a file, unless the tool declares a longer one, and a grounder has no tool to
+# read a file. An item's first answer was 42,105 characters at the most in the field (2026-12-30), and its views can
+# add up to more: up to six sections of 3,000 characters each in `support_context`, `search_context` and `waited`.
+# Checked that day on Claude Code 2.1.316 and 2.1.358: 65,802 characters came whole from a tool that declares this and
+# went to a file from one that does not.
+_WHOLE_ANSWER = {"anthropic/maxResultSizeChars": 100_000}
+
+
 def _tool_result(fn):
     """Uniform transport-error envelope for every MCP tool (finding: mixed-error-architecture). A RAISED
     exception (e.g. a mid-read sqlite/networkx error escaping a pure-read tool, or a BrokenPipeError /
@@ -9325,7 +9349,7 @@ def _register(mcp, engine: KGEngine) -> None:
         grounded claim, the grounding of a rejected one) comes marked `confirm` instead. Read-only."""
         return engine.kg_ground_plan(focus, configured_wave_size, batch_size, reexamine=bool(reexamine))
 
-    @mcp.tool()
+    @mcp.tool(meta=_WHOLE_ANSWER)
     @_tool_result
     def kg_ground_item(target_id: str, kind: str = "edge", terms: str = "", known_nodes: bool = False) -> dict:
         """Everything needed to judge ONE queued item, so a grounder never reads a file. Your contract (the
@@ -9356,7 +9380,8 @@ def _register(mcp, engine: KGEngine) -> None:
         held for a second grounder, with the held passage, its context and the rule.
         `terms` (at most 8 words, in the language of the sources) asks once for `requested_context`, the usable
         sections that share the most of them (for a claim whose passage left its file, the sections of its own
-        file). The request is recorded, asking again returns the first one, and a grounded verdict found after it
+        file). That answer holds the item and those sections only: read the one without `terms` first. The request
+        is recorded, asking again returns the first one, and a grounded verdict found after it
         is held for a second grounder. `terms` is refused on an item judged again on request or with a held
         verdict. `known_nodes=true` (an edge) adds `known_nodes`, the canon's nodes that the span's section names,
         with `known_nodes_more`: ask for them before a lead to a node the canon does not hold, which kg_ground

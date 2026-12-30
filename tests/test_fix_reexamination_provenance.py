@@ -140,7 +140,7 @@ def test_the_policy_texts_say_what_wakes_a_waiting_item():
         def __init__(self):
             self.tools = {}
 
-        def tool(self):
+        def tool(self, **_kw):
             def deco(fn):
                 self.tools[fn.__name__] = fn
                 return fn
