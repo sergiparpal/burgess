@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.38.31 — 2026-12-30
+
+The report of `/burgess:kg-sources find` now tells you which candidates you have to save from your browser, when an
+article has more authors than the ones it names, and nothing of a search budget that has been renewed.
+
+### Fixed
+
+- **A candidate whose page Burgess cannot read says so.**
+  - In a search of 2026-12-30 a searcher read an article's copy on arXiv and called the article readable. The journal
+    refuses Burgess its page, so registering that candidate would have failed.
+  - Burgess now asks for a try of each candidate's own page before it is proposed. A candidate an earlier search
+    proposed also says when its page could not be read: in that project it was the case of 11 of its 33 proposals.
+- **An article with more authors than the three the catalogue names carries «et al.».** One with nine was shown with
+  three, as if they were all.
+- **The search budget shown is no longer an old one.** The report gave the last figure of the day, though OpenAlex had
+  renewed the budget since. Now it gives it only while it holds.
+
+### Limits
+
+- A page that opened once can be refused later, and the other way round. The report says what happened the last time
+  Burgess tried it.
+
+### Upgrading
+
+- Nothing to do. A session opened before the update keeps the old engine, so open a new one.
+
+### Checked
+
+- Two searches on copies of that project (Claude Code 2.1.316). The reports named the three candidates of earlier
+  searches whose page cannot be read, and the other ones not.
+- The case that had failed, given again to a searcher: it tried the journal's page after the copy, returned the article
+  as one to save from the browser, and with its four authors counted.
+- The question about a page nobody tried did not come up in these runs. Only the tests cover it.
+
+### Tests
+
+- `tests/test_fix_find_report_facts.py` (10 tests). On 0.38.30, 6 fail; the 4 that pass pin what does not change.
+
 ## 0.38.30 — 2026-12-30
 
 `/burgess:kg-sources find` no longer offers you as new a source you already have, and it looks at every open copy of an

@@ -2170,7 +2170,8 @@ graph cannot; 0.21.0–0.23.1 built the registry, the levels and the policy, and
 ```
 
 - `openalex_budget_left_usd` (0.24.3) — what OpenAlex said was left of the network's free daily budget at the
-  last catalogue search today, or `null`.
+  last catalogue search, or `null` once OpenAlex has renewed that budget (0.38.31: the ledger keeps `budget_until`, from
+  the answer's own `reset_s`; a record without it gives `null`). Through 0.38.30 it was the last figure of the UTC day.
 - `focus` keeps the items where every word of it occurs in what the item claims (`text`) or in its id (an edge's:
   its two ends'), singular or plural, accents ignored (the word rules of §1.21). Through 0.24.0 it read only the
   id and the label, and a pin's label is cut at 80 characters: in the field `find compresión 3` found nothing,
@@ -2183,10 +2184,12 @@ graph cannot; 0.21.0–0.23.1 built the registry, the levels and the policy, and
 - `reported_work` (0.38.28) — the work the item waits for, when it was recorded as another work's finding
   (`reported: <work>`, §1.26), else `""`. It is the start of that note, at most 200 characters.
 - `proposed` — the works earlier runs proposed for it, `{url, title, doi, level, stance, at, is_reported_work?,
-  registered_as?, same_title_as?}`. Since 0.38.28 each work comes once (the same DOI, address or title), as it was last proposed, at
+  registered_as?, same_title_as?, page_refused?}`. Since 0.38.28 each work comes once (the same DOI, address or title), as it was last proposed, at
   most 8 with the work the item waits for always among them (`proposed_total` says how many there were), and
   `registered_as` names the source it is already: the item still waits, so its grounder was not convinced or the
-  source is not usable. `same_title_as` (0.38.30) names the sources that have only its title in common, as §1.32 does. `run_notes` are the last 3 notes the scouts left, `{at, note}`: a run that proposes nothing
+  source is not usable. `same_title_as` (0.38.30) names the sources that have only its title in common, as §1.32 does. `page_refused`
+  (0.38.31) is the refusal (§1.33) the engine got the last time it tried the work's own page, for any item: the user has
+  to save that page from the browser. It is absent when the page opened and when nobody tried it. `run_notes` are the last 3 notes the scouts left, `{at, note}`: a run that proposes nothing
   says there why. Through 0.38.27 `proposed` was the last 6 candidates with no date, and the notes were never read
   again.
 - With nothing recorded, `note` says that an item waits once a grounder judged it and recorded that no usable
@@ -2318,6 +2321,10 @@ Log for an item what the engine did not see (0.24.0): the scout's web searches a
   OpenAlex refused for want of budget in that window, both catalogue searches are owed to the web.
   The scout runs what is missing and records it before it reports the item. On the field run of 2026-11-23 two
   scouts with three items each ran no against search for any of the six, and the web search for two.
+- `check_page` (0.38.31) — the titles of the candidates whose own page no probe in the ledger tried, for any item: the
+  page at the candidate's `url`, or at an address that names its DOI. A copy read on another site does not count, whatever
+  DOI it declares. Absent when there are none; a source of the project is not asked about. The `hint` asks for a probe of
+  each, and for `readable: false` in what the scout returns when the engine is refused.
 - `check_registered` (0.38.30) — the candidates the project has as sources already, each `{title, registered_as?,
   same_title_as?}` as in §1.32; absent when there are none. The `hint` says what to do: leave it out, unless it has only
   the title in common and its version has what the source lacks. The proposal is logged all the same.

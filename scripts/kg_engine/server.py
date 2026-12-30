@@ -6002,7 +6002,7 @@ class KGEngine:
                 "waiting_since": rec.get("at", ""),
                 "searched": [{k: r.get(k) for k in ("at", "backend", "query", "stance", "results")}
                              for r in history if r.get("type") == "search"][-8:],
-                **self._earlier_find(history)})
+                **self._earlier_find(history, log)})
         today = utcnow()[:10]
         out = {"ok": True, "focus": focus, "items": items, "waiting_total": len(waiting),
                "never_searched": sum(1 for w in waiting if not last(w[1].id)), "limit": limit,
@@ -6010,10 +6010,7 @@ class KGEngine:
                "openalex_searches_today": sum(1 for r in log if r.get("type") == "search"
                                               and r.get("backend") == "openalex"
                                               and str(r.get("at", "")).startswith(today)),
-               # what OpenAlex said was left of the network's free daily budget at the last search today (0.24.3)
-               "openalex_budget_left_usd": next((r["budget_left_usd"] for r in reversed(log)
-                                                 if r.get("type") == "search" and "budget_left_usd" in r
-                                                 and str(r.get("at", "")).startswith(today)), None),
+               "openalex_budget_left_usd": self._budget_left(log),
                "query_max_chars": QUERY_MAX_CHARS}
         if not unsupported:
             out["note"] = ("nothing waits for a source: an item waits once a /burgess:kg-ground grounder judged it "
@@ -6022,6 +6019,15 @@ class KGEngine:
             out["note"] = ("no waiting item matches" if focus else
                            "every recorded item has a new usable source to be judged against: run /burgess:kg-ground")
         return self._scrub_egress(out, self._FIND_EGRESS_KEYS)
+
+    @staticmethod
+    def _budget_left(log: "list[dict]") -> "float | None":
+        """What OpenAlex said at the last catalogue search was left of the network's free daily budget (0.24.3), or None
+        once that budget was renewed, or when the ledger does not say until when the figure holds (0.38.31). Through
+        0.38.30 it was the last figure of the UTC day, and OpenAlex does not renew the budget at midnight: in the field
+        run of 2026-12-30 the user was told 0.057 USD of a budget renewed since."""
+        last = next((r for r in reversed(log) if r.get("type") == "search" and "budget_left_usd" in r), {})
+        return last.get("budget_left_usd") if str(last.get("budget_until") or "") > utcnow() else None
 
     EARLIER_CANDIDATES = 8
     EARLIER_NOTES = 3
@@ -6036,10 +6042,11 @@ class KGEngine:
         work = reported_work((rec or {}).get("note", ""))
         return work if len(work) <= cls.WORK_NAME_CHARS else work[:cls.WORK_NAME_CHARS].rstrip() + "…"
 
-    def _earlier_find(self, history: "list[dict]") -> dict:
+    def _earlier_find(self, history: "list[dict]", log: "list[dict]") -> dict:
         """What the earlier runs found for an item, from its ledger records (0.38.28): `proposed`, each work once, as
         it was last proposed (`at`), with `registered_as` when it is a source already and `same_title_as` when a source
-        has its title and no DOI or address in common (`_source_already`); `proposed_total` when more
+        has its title and no DOI or address in common (`_source_already`), and `page_refused` (0.38.31), the engine's refusal
+        the last time it tried the work's own page (`_own_page_read`); `proposed_total` when more
         were proposed than the `EARLIER_CANDIDATES` shown, the work the item waits for never being one left out; and
         `run_notes`, the last `EARLIER_NOTES` notes the scouts left, where a run says why it proposed nothing.
         Through 0.38.27 the answer held the last six candidates with no date, a work proposed twice counted twice,
@@ -6074,6 +6081,9 @@ class KGEngine:
                 notes.append({"at": r.get("at", ""), "note": r["note"]})
         for w in works:
             w.update(self._source_already(urls=[w.get("url")], doi=w.get("doi"), titles=[w.get("title")]))
+            read = self._own_page_read(w.get("url"), w.get("doi"), log)
+            if read is not None and not read.get("ok"):
+                w["page_refused"] = str(read.get("error") or "")
         named = [w for w in works if w.get("is_reported_work")]
         rest = [w for w in works if not w.get("is_reported_work")]
         room = max(0, self.EARLIER_CANDIDATES - len(named))
@@ -6111,6 +6121,20 @@ class KGEngine:
                 titled.append({"name": name, "level": r.level, "usable": self._usable_file(name, vs),
                                "published": r.published, "doi": r.doi, "chars": len(vs.texts.get(name) or "")})
         return {**({"registered_as": page} if page else {}), **({"same_title_as": titled} if titled else {})}
+
+    @staticmethod
+    def _own_page_read(url, doi, log: "list[dict]") -> "dict | None":
+        """The last probe in the ledger `log` of a work's own page: the one at `url`, or at an address that names its
+        `doi` (0.38.31); None when nobody tried it. The DOI a page declares does not count: a copy on arXiv declares
+        the published article's, and a copy that opens says nothing of the page the user would register."""
+        from .evidence import address, url_doi
+
+        def places(*urls) -> "set[str]":
+            return {address(u) for u in urls if u} | {f"doi:{d}" for d in map(url_doi, urls) if d}
+
+        own = places(url) | ({f"doi:{doi}"} if doi else set())
+        return next((r for r in reversed(log) if r.get("type") == "probe"
+                     and own & places(r.get("url"), r.get("final_url"))), None)
 
     def _catalogued_copies(self, urls, doi: str = "") -> "list[dict]":
         """The open copies the ledger holds of the work at one of `urls` or with `doi` (0.38.30: what a search listed or a
@@ -6178,6 +6202,10 @@ class KGEngine:
             w.update(self._source_already(urls=[w["url"], w["oa_url"]], doi=w["doi"], titles=[w["title"]]))
         if "remaining_usd" in budget:
             record["budget_left_usd"] = budget["remaining_usd"]
+            if "reset_s" in budget:   # when OpenAlex renews it, and this figure stops holding (0.38.31)
+                from datetime import datetime, timedelta, timezone
+                until = datetime.now(timezone.utc) + timedelta(seconds=min(max(budget["reset_s"], 0), 7 * 86400))
+                record["budget_until"] = until.isoformat(timespec="seconds")
         logged = self._log_source_search([record])
         out = {"ok": True, "backend": "openalex", "query": query, "stance": stance, "results": found,
                "count": len(found)}
@@ -6288,7 +6316,9 @@ class KGEngine:
         (`is_reported_work`): another study with a similar result does not state what that work found, and in the
         field run of 2026-12-30 two such were recommended to the user. The engine cannot tell whose finding a claim
         is, so it asks and changes nothing. Since 0.38.30 it names in `check_registered` the candidates that are a
-        source already, or have a source's title (`_source_already`). Writes only the ledger."""
+        source already, or have a source's title (`_source_already`), and since 0.38.31 in `check_page` those whose own
+        page nobody tried (`_own_page_read`): in the field run of 2026-12-30 a scout read an article's copy and called
+        the article readable, and the site refuses the engine its page. Writes only the ledger."""
         kind, item, _nodes = self._canon_item(item_id)
         if item is None:
             return {"ok": False, "error": "item-not-found", "item": item_id}
@@ -6352,14 +6382,26 @@ class KGEngine:
                          "another study, or a report of that work, is `related`. Correct the stance in what you "
                          "return and record the corrected candidates again (the last stance stands), with "
                          "`is_reported_work: true` on the work itself")
-        ours = [{"title": c["title"] or c["url"] or c["doi"], **already} for c in keep
-                if (already := self._source_already(urls=[c["url"]], doi=c["doi"], titles=[c["title"]]))]
+        ours, untried = [], []
+        log = self._source_searches() if keep else []
+        for c in keep:
+            name = c["title"] or c["url"] or c["doi"]
+            already = self._source_already(urls=[c["url"]], doi=c["doi"], titles=[c["title"]])
+            if already:
+                ours.append({"title": name, **already})
+            elif self._own_page_read(c["url"], c["doi"], log) is None:
+                untried.append(name)
         if ours:
             out["check_registered"] = ours
             hints.append("the project has the works in `check_registered` as sources already. Leave out of what you "
                          "return one with `registered_as`, and one with `same_title_as` unless its version has what that "
                          "source lacks (a level the project accepts, or the text where the source is much shorter): "
                          "then name the source in `already_source` and say in `note` what this version adds")
+        if untried:
+            out["check_page"] = untried
+            hints.append("nobody tried the own page of the works in `check_page`, and a copy that opens does not show "
+                         "that the page does: probe each one's `url` for this item, and return it with `readable: "
+                         "false` when the engine refuses it (the candidate is logged already)")
         if hints:
             out["hint"] = "; ".join(hints)
         return self._scrub_egress(out, self._FIND_EGRESS_KEYS)
@@ -9546,8 +9588,9 @@ def _register(mcp, engine: KGEngine) -> None:
         and recorded as unsupported that no new usable source wakes. Each comes with what it claims (`text`), its
         content words (`terms`), what its grounder looked for and did not find (`looked_for`), the work it waits for
         when a text only reported that work's finding (`reported_work`), and what earlier runs logged for it: the
-        searches (`searched`), the works `proposed` (each once, with its date, level and stance, and
-        `registered_as` when it is a source already) and the scouts' `run_notes`. The never-searched come first.
+        searches (`searched`), the works `proposed` (each once, with its date, level and stance,
+        `registered_as` when it is a source already, and `page_refused` when the engine could not read its page) and
+        the scouts' `run_notes`. The never-searched come first.
         `focus` keeps the items whose text or id holds
         every one of its words (accents ignored); `limit` is 1-20 (default 6). Also `waiting_total`,
         `required_level` (the project's policy) and `openalex_searches_today`. Read-only."""
@@ -9599,8 +9642,9 @@ def _register(mcp, engine: KGEngine) -> None:
         empty ones too. `is_reported_work` is true for the work the item waits for (`reported_work` in
         kg_source_find). `missing` lists the required searches the log does not hold for this item yet (catalogue
         for, catalogue against, web for): run them and record them before you report the item. `check_stance` names
-        the candidates you logged as `supports` for an item that waits for another work, and `check_registered` those
-        the project has as sources already: read the `hint`. Writes only the search log."""
+        the candidates you logged as `supports` for an item that waits for another work, `check_registered` those the
+        project has as sources already, and `check_page` those whose own page nobody tried: read the `hint`. Writes
+        only the search log."""
         return engine.kg_source_record_search(item_id, searches=searches, proposed=proposed, note=note)
 
     @mcp.tool()

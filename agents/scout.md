@@ -135,6 +135,9 @@ primaries: a review, a survey), **tertiary** (summarizes without the origin: an 
      refused for want of budget, `missing` asks for the web for and against instead.
    - **`check_registered` names candidates the project has as sources already** (0.38.30), by their page or by their
      title: apply the rule of step 4 to each before you return it.
+   - **`check_page` names candidates whose own page nobody tried** (0.38.31): probe each one's `url` for the item. A copy
+     that opens does not show that the page does, and the page is what the user registers. When the engine refuses it,
+     return the candidate with `readable: false`. Do not record it again.
    - **`check_stance` names candidates you logged as `supports` that are not marked as the work the item waits for**
      (0.38.28). Read each one's passage again by the rule in step 6. When it does not state the claim itself, correct
      the stance to `related` in what you return, and record the corrected candidates again.
@@ -155,7 +158,7 @@ A short line per item, then one fenced JSON block:
 {"items": [{"id": "<item id>",
   "reported_work": "<one line on the work the item waits for: where it is published, at what level, and whether the text you or an earlier run read states the claim; \"\" when the item names none>",
   "queries": [{"query": "...", "stance": "for", "backend": "openalex", "results": 8}],
-  "candidates": [{"url": "...", "title": "...", "authors": ["<each name as the engine gave it; [] for none>"],
+  "candidates": [{"url": "...", "title": "...", "authors": ["<each name as the engine gave it; [] for none>"], "authors_total": 0,
     "venue": "...", "published": "YYYY-MM-DD", "doi": "10.x/...",
     "level": 1, "level_reason": "...", "role": "primary", "stance": "supports",
     "is_reported_work": false,
@@ -165,6 +168,9 @@ A short line per item, then one fenced JSON block:
   "note": "<what was found, or why nothing was>"}]}
 ```
 
+`authors_total` is the engine's too: how many authors the work has. A catalogue result names three at most, and the user
+is told when there are more. `readable` is about the candidate's own `url`, whatever copy its passage comes from:
+`true` only when a probe of that address opened it.
 `open_copies` are the engine's, for a candidate with `readable: false` (`[]` otherwise): the user may open one the
 engine cannot read. `already_source` is the name of the source it is another version of, or `""`.
 

@@ -177,9 +177,11 @@ and left unverified because no usable source supports them. It proposes; the use
      already, and the item still waits. One with `same_title_as` (0.38.30) is a source already under the `name` it
      gives, perhaps in another version: say so, and give it a number only when its level is accepted and that source is
      not `usable`. One above `required_level` has none either: say that it can support nothing
-     in this project;
+     in this project. When one with a number has `page_refused` (0.38.31), say in its line that the engine cannot read
+     that page and the user has to save it from the browser;
    - each candidate: its number, title, its authors when the scout's candidate carries them (`authors`, which
-     the scout copies from the engine; with none, name no author), venue and year, the proposed level and role
+     the scout copies from the engine; with none, name no author; when `authors_total` is more than the names given, add
+     «et al.», since the catalogue names three at most), venue and year, the proposed level and role
      with the reason, the stance
      (supports, refutes, related), the verbatim passage (shortened only with "…"; say when it comes from another copy
      of the work, `passage_from: "copy"`), the address, and "the engine cannot read this page: save it from your browser"
@@ -220,7 +222,8 @@ search, never the user's name, paths or project. Without a key OpenAlex lets one
 day; a scout that meets `search-budget` keeps to the web for the rest of the run. The engine runs one catalogue
 search at a time and retries once when OpenAlex asks it to slow down; a search still refused that way is
 `search-rate-limited`, with budget left (0.24.3). Say the daily budget ran out only when a scout met
-`search-budget`, and report `openalex_budget_left_usd` when `kg_source_find` gives it.
+`search-budget`, and report `openalex_budget_left_usd`, as what was left before this run, when `kg_source_find` gives
+it (null once OpenAlex has renewed the budget: then say nothing of it).
 
 ## list
 
