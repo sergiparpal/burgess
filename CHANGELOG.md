@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.38.27 — 2026-12-30
+
+Burgess now knows which source a claim rests on when that claim waited for the work it cites, so it warns you if you
+mark that work retracted.
+
+### Fixed
+
+- **A claim that waited for a cited work rests on that work alone.**
+  - Some claims come from a sentence that only tells what another work found. Such a sentence supports nothing, so the
+    claim waits until you register that work, and is then grounded on the work's own words.
+  - Burgess kept counting the first sentence as support too, and any passage of a grounding withdrawn before. So
+    `/burgess:kg-sources list` counted the claim under the text that only reports the finding. If you marked the work
+    itself retracted, no claim was named as left without usable support.
+  - Now only what was cited after the claim began to wait counts. The first sentence stays in the graph, as the place
+    the claim was extracted from.
+- **The level that protects such a claim is that of the work.** A source of a lower level cannot refute a claim. The
+  level compared was that of the text reporting the finding when it was the better one.
+
+### Limits
+
+- Burgess knows that a claim waited from its own record in the project (`.kg-unsupported-pins.jsonl`), which is not
+  kept in git. In a copy of the project without that file, or once a node of the claim is renamed or the claim's
+  sentence has moved, such a claim is read as before.
+
+### Upgrading
+
+- Nothing to do: claims grounded before the update are read the new way too, and no verdict changes. A session opened
+  before the update keeps the old engine, so open a new one.
+
+### Checked
+
+- On copies of five projects. In the one with registered papers, 4 of the 95 grounded edges had been counted under the
+  wrong text: those that rest on the studies of Pearce et al., Sun et al., BaxBench and «Lost in the Middle». With
+  the four studies marked retracted, Burgess named none of them before, and names the four now. In the other projects
+  nothing changes.
+
+### Tests
+
+- `tests/test_fix_support_of_a_reported_claim.py` (22 tests). On 0.38.26, 16 fail; the 6 that pass pin what does not
+  change, such as a claim that never waited, which keeps both supports.
+
 ## 0.38.26 — 2026-12-29
 
 A page you save from IEEE Xplore now gives Burgess the article's abstract.

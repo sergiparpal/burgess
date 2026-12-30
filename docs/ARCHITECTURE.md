@@ -298,7 +298,11 @@ registry. The veto is one rule for every source (a lower level never fails a hig
 fail a claim only the notes support. A claim whose best support is not usable can be grounded on another
 passage (`support_span` on a span-present edge, recorded as a `support: {json}` segment, so the claim keeps the
 span it was extracted from), or left unverified and recorded with `kg_record_unsupported`, never rejected for its
-level: a rejection is negative memory, and "not at this level" is not "not supported". `kg_ground_item` labels
+level: a rejection is negative memory, and "not at this level" is not "not supported". The span and every passage
+beside it count as the claim's support (`_support_passages`), except that a claim recorded `reported: <work>` rests on
+the passages cited since that record alone (0.38.27, `groundplan.notes_since`): its span only reports that work's
+finding. So its level against a refutation, and the list of claims left without usable support, follow the work and not
+the text that reports it. `kg_ground_item` labels
 every passage with its source and adds `support_context`, the usable sections sharing the claim's words. A
 non-default policy joins the source signature; verdicts already given keep their state, and `kg_source_list`
 names those whose support is no longer usable. Since 0.22.1 a waiting item wakes only when a file usable now was
