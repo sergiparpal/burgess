@@ -27,6 +27,7 @@ Pure stdlib + `model`/`buildplan`; no I/O. `KGEngine.kg_ground_plan` / `kg_groun
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -220,6 +221,8 @@ UNSUPPORTED_EVIDENCE = 2
 # level are the cited work's, so the claim waits for that work instead of being rejected (a rejection says that
 # no source states it). `/burgess:kg-sources find` shows the note to its scouts as `looked_for`.
 REPORTED_MARK = "reported:"
+# What joins the segments of an edge's notes (`KGEngine._append_note`), which only ever grow at their end.
+NOTE_SEPARATOR = " | "
 
 
 def reported_work(note: "str | None") -> str:
@@ -431,11 +434,13 @@ def unsupported_record(kind: str, item_id: str, at: str, source_sig: str, item_s
     return json.dumps(rec, ensure_ascii=False)
 
 
-def unsupported_records(lines) -> "dict[tuple[str, str], dict[str, str]]":
+def unsupported_records(lines, *, reported: bool = False) -> "dict[tuple[str, str], dict[str, str]]":
     """(kind, item id) -> its latest record's `{"at", "source_sig", "item_sig"}` (with its `evidence`, `usable`
     and, since 0.24.0, its `note`: what the grounder looked for, which `/burgess:kg-sources find` shows), from
     the ledger's lines. A line that is not such a record (a torn last line, a hand edit, another shape) is
-    skipped, never an error."""
+    skipped, never an error. With `reported`, only the records that name a work an outside text reports the claim
+    from (`reported_work`) are read, so a later record made for another reason does not hide the last of them
+    (0.38.27)."""
     out: "dict[tuple[str, str], dict[str, str]]" = {}
     for line in lines:
         try:
@@ -446,6 +451,8 @@ def unsupported_records(lines) -> "dict[tuple[str, str], dict[str, str]]":
             continue
         kind, item, at = rec.get("kind"), rec.get("item"), rec.get("at")
         if kind not in ("node", "edge") or not isinstance(item, str) or not item or not isinstance(at, str):
+            continue
+        if reported and not reported_work(rec["note"] if isinstance(rec.get("note"), str) else ""):
             continue
         prev = out.get((kind, item))
         if prev is None or at >= prev["at"]:
@@ -466,6 +473,26 @@ def record_stands(record: "dict | None", item_sig: str) -> bool:
     """Whether an unsupported record is about the item as it reads now, judged with the evidence a grounder gets
     now (`UNSUPPORTED_EVIDENCE`)."""
     return bool(record) and record.get("evidence", 1) >= UNSUPPORTED_EVIDENCE and record["item_sig"] == item_sig
+
+
+def notes_since(record: "dict | None", edge) -> "str | None":
+    """The notes `edge` gained since an unsupported `record` was made (0.38.27), or None when the record was not made
+    against its ends, relation and span as they are now.
+
+    A record holds the signature of the edge it judged, its notes included (`item_signature`), and an edge's notes only
+    grow, by segments joined with ` | `. So the notes it was judged with are the beginning of the ones it has whose
+    signature is the record's, and the rest came later. A separator inside a quoted span is only one more beginning to
+    try. A claim whose span has moved since matches none, and neither does one whose notes, as the record judged them,
+    were edited by hand."""
+    if not record or not record.get("item_sig"):
+        return None
+    notes, judged = edge.notes or "", copy.copy(edge)
+    cuts = [m.start() for m in re.finditer(re.escape(NOTE_SEPARATOR), notes)]
+    for end in (len(notes), *reversed(cuts), 0):
+        judged.notes = notes[:end]
+        if item_signature("edge", judged) == record["item_sig"]:
+            return notes[end:]
+    return None
 
 
 def waits_for_sources(record: "dict | None", source_sig: str, item_sig: str, *,

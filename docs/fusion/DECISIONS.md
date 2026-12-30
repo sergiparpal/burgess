@@ -8473,3 +8473,37 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   nothing. A page saved as «Webpage, Complete» was not at hand either.
 - **Pinned in:** `tests/test_fix_ieee_page_abstract.py` (37 tests). On 0.38.25, 23 fail; the 14 that pass
   pin what does not change.
+
+## A claim that waited for a cited work rests on that work (2026-12-30)
+
+- **What it answers:** the review of the second test project after its claim about Pearce et al.'s study was grounded on
+  the study (2026-12-30, on 0.38.26). A claim whose span only reports another work's finding is recorded
+  `reported: <work>` (0.29.5) and waits. Once grounded on the work with `support_span`, `_edge_support` still gave the
+  text that reports it: the span counted beside the `support:` segments, and among files of one level the span's own
+  comes first. A passage of a grounding withdrawn before the record counted too.
+  - Measured on copies of five projects: 4 of the 10 grounded claims with a cited passage in that project, none
+    of the 38 and 6 in two others; the last two have none. With the four studies marked retracted,
+    `on_unusable_total` was 0.
+  - No verdict was wrong. What was wrong is the report, the level a refutation is compared with (`_claim_side`), and
+    the check of a claim grounded again (`support-not-usable`).
+- **Decision:**
+  - `_support_passages` gives what an edge's support may rest on. For a claim with a `reported:` record, that is the
+    `support:` segments its notes gained since the last such record; with none since, its span, because a grounder who
+    grounds it on no other passage read the span as the text's own finding after all.
+  - What came since is found without a date. A record holds the signature of the edge it judged, notes included, and
+    notes only grow, so the notes it was judged with are the beginning whose signature matches
+    (`groundplan.notes_since`). Existing claims are read right with nothing to migrate.
+  - Only `reported:` records are read (`unsupported_records(reported=True)`). A later record for another reason, such
+    as a study since retracted, does not make the span a finding of its own.
+- **Rejected alternatives:**
+  - *Never count the span when a `support:` segment is there.* An ordinary claim grounded on a second source keeps its
+    own sentence, which supports it: 50 claims in those projects.
+  - *Take the last `support:` segment alone.* A claim grounded on two works since its record rests on both.
+  - *Mark the segment in the canon when the claim is grounded.* It would last where the ledger does not, but the claims
+    grounded before have no mark, so the ledger would be read all the same.
+  - *Compare the dates of the record and of the verdict.* A re-confirmation keeps `verdict_at`, and a segment has no
+    date.
+- **Known limit:** the ledger is local engine state, keyed by the edge's id. Without it, after a rename of an end, or
+  with a span moved since the record, the claim is read as through 0.38.26.
+- **Pinned in:** `tests/test_fix_support_of_a_reported_claim.py` (22 tests). On 0.38.26, 16 fail; the 6 that pass pin
+  what does not change.

@@ -2611,13 +2611,32 @@ class KGEngine:
         held = vs.files_containing(span)
         return held[0] if held else None
 
+    def _support_passages(self, edge) -> "list[tuple[str, str]]":
+        """``(span, source_file)`` of every passage an edge's support may rest on: its own span, then the ones it was
+        grounded on (`support:` segments, 0.22.0).
+
+        A claim recorded with `reported: <work>` (0.29.5) is another matter: a grounder judged that its own span only
+        reports what another work found, which supports nothing. Once grounded on a passage cited since that record,
+        it rests on the passages cited since, alone (0.38.27). Neither its span nor a passage of a grounding withdrawn
+        before the record counts, though both stay in the canon as its history. Grounded since on no passage beside
+        its span, it rests on that span: its grounder read it as the text's own finding after all. Through 0.38.26
+        all of them counted, so a claim that had waited for the work it cites was still said to rest on the text that
+        reports it, and marking the work retracted left the claim among those with usable support (the second field
+        project on 2026-12-30: 4 of its 10 grounded claims with a cited passage)."""
+        from .groundplan import notes_since
+        own, given = (edge.span or "", edge.source_file or ""), supports_of(edge.notes)
+        if given:   # the ledger is read only for an edge with a passage beside its span
+            since = notes_since(self._unsupported_pins(reported=True).get(("edge", edge.id)), edge)
+            if since is not None:
+                return supports_of(since) or [own]
+        return [own, *given]
+
     def _edge_support(self, edge, vs: "SourceSet | None" = None) -> "str | None":
-        """The file an edge's support rests on now: the usable file of the highest level among the file of its
-        own span and the files of the passages it was grounded on (`support:` segments, 0.22.0), else the first
-        of those files (unusable), else None (no span the engine can place)."""
+        """The file an edge's support rests on now: the usable file of the highest level among the files of its
+        passages (`_support_passages`), else the first of those files (unusable), else None (no span the engine can
+        place)."""
         vs = vs if vs is not None else self.verify_set()
-        files = [h for h in [self._span_holder(edge.span, edge.source_file, vs)]
-                 + [self._span_holder(span, name, vs) for span, name in supports_of(edge.notes)] if h]
+        files = [h for span, name in self._support_passages(edge) if (h := self._span_holder(span, name, vs))]
         if not files:
             return None
         return self._best_of(files, vs) or files[0]
@@ -5162,14 +5181,15 @@ class KGEngine:
             self.canon.release_lock()
         return {"ok": True, "hub": hub, "at": at, "reason": reason}
 
-    def _unsupported_pins(self) -> "dict[tuple[str, str], dict[str, str]]":
+    def _unsupported_pins(self, reported: bool = False) -> "dict[tuple[str, str], dict[str, str]]":
         """The pins the ledger records as judged unsupported (`groundplan.unsupported_records`), keyed by
-        (kind, id). Fail-open like `_hub_attacks`: a missing or unreadable ledger is no record, so the pins
-        are offered again. Never creates the ledger (the plan is read-only)."""
+        (kind, id); with `reported`, only the claims recorded as another work's finding (0.38.27). Fail-open like
+        `_hub_attacks`: a missing or unreadable ledger is no record, so the pins are offered again. Never creates
+        the ledger (the plan is read-only)."""
         from .groundplan import unsupported_records
         try:
             with open(self.canon.root / UNSUPPORTED_PINS, encoding="utf-8", errors="replace") as f:
-                return unsupported_records(f)
+                return unsupported_records(f, reported=reported)
         except OSError:
             return {}
 

@@ -203,6 +203,8 @@ record so the reconciler treats the transition as legitimate.
   **Since 0.22.0 `support_span` also grounds an edge that already carries its span** on another passage: it
   must lie in a usable source, the edge keeps the span it was extracted from, and the notes gain the segment
   `support: {"span": …, "source_file": …}`, which `kg_ground_item` and the report read as its best support.
+  The span it was extracted from counts beside it, with one exception: a claim recorded `reported: <work>` rests
+  on the passages cited since that record alone (0.38.27), because its own span only reports what that work found.
   Under a strict policy that is how a claim the notes state is verified on a reviewed source.
 - `refuted_by: str = ""` (0.21.0) — with `verdict="failed"`: the id of the counter-edge (`attacked_by`,
   `confounded_by` or `collapses_into`, touching the claim, with a span) whose span refutes the claim. Required
@@ -1554,7 +1556,9 @@ under another, the relation already grounded, and the lead stayed pending, since
   it; `null` for a span-less edge. Since 0.22.0 every `context`, `shared_context` section, `passage` and section
   carries its file's label as `source`, the notes included.
 - `support_source` (0.22.0) — where the edge's best support lies: the usable file of the highest level among its
-  span's file and the passages it was grounded on (`support:` segments); `null` for a span-less edge.
+  span's file and the passages it was grounded on (`support:` segments); `null` for a span-less edge. Since
+  0.38.27 neither the span of a claim recorded `reported: <work>` nor a passage of a grounding withdrawn before
+  that record counts, once a passage was cited after it (`span_source` still says where the span lies).
 - `support_context` (0.22.0) — `{terms, sections, sections_total}`, the usable sections that share the most of
   the edge's words (its two ends' labels and its span), as a node's `source_context` is ranked. Present when the
   edge's best support is not usable, or for a proposal none of whose shared sections is usable; `null`
@@ -2064,7 +2068,10 @@ The registered external sources and what the grounded claims rest on (0.21.0). R
   external copies, by level, in a `support_note` (an `inferred` promotion the engine cannot check), or in a span
   no file holds now. `external_items`, `unchecked_items` (at most 50 each) and `on_unusable` (claims whose best
   support is no longer usable under the policy: a source since marked retracted, or below a required level
-  raised since; with `on_unusable_total`) name them.
+  raised since; with `on_unusable_total`) name them. Since 0.38.27 a claim that waited for the work its text
+  reports (`reported: <work>`) is counted where that work lies once it was grounded on it, so marking the work
+  retracted names the claim. Through 0.38.26 it was counted where the text that reports the work lies. The engine
+  knows it from the record in `.kg-unsupported-pins.jsonl`; without that file such a claim is read as before.
 
 ---
 
