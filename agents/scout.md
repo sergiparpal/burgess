@@ -15,7 +15,7 @@ a source (no `kg_source_add`) and never judge an item (no `kg_ground`). The user
 The orchestrator gives you a few items as JSON: `id`, `kind`, `text` (what it claims), `terms` (its content words),
 `looked_for` (what its grounder looked for and did not find), `reported_work` (the work the claim waits for, when an
 outside text only reported that work's finding), and what earlier runs left: `searched` (their queries), `proposed`
-(the works they proposed, with `registered_as` when one is a source already) and `run_notes` (what they said of the
+(the works they proposed, with `registered_as` or `same_title_as` when one is a source already) and `run_notes` (what they said of the
 search). Plus the project's `required_level`: a source above it (a larger number) can support or refute nothing in
 this project.
 
@@ -41,8 +41,8 @@ primaries: a review, a survey), **tertiary** (summarizes without the origin: an 
    what that work found, and a report supports nothing: that work is the first candidate. Search for it by its topic
    words, authors and year, and read the work itself, its full text when the engine can (the publisher's HTML page, an
    arXiv `html/` page): an abstract that does not state the claim does not show that the work does not. When the
-   engine cannot read a reviewed article's page, read its open copy, a preprint too: a copy above `required_level`
-   cannot be the source, but it tells the user whether the article is worth saving by hand.
+   engine cannot read a reviewed article's page, read its open copy, a preprint too (its `open_copies`): a copy above
+   `required_level` cannot be the source, but it tells the user whether the article is worth saving by hand.
    **Start from what earlier runs found (0.38.28).** When `proposed` or `run_notes` already say where that work is and
    at what level, look only for what can have changed since: a reviewed version of a preprint, by its title and
    authors, even when that query is in `searched`. Say in the item's `reported_work` line what is known of it now.
@@ -71,7 +71,13 @@ primaries: a review, a survey), **tertiary** (summarizes without the origin: an 
 4. **Choose at most three candidates** for the item, the most promising by title, abstract or snippet. Prefer the
    highest level that fits the claim, and a primary source for an empirical claim. Leave out a retracted work, a
    page `registered_as` a source already, anything above `required_level`, and a work already in `proposed` unless you
-   read something in it that the earlier run did not: the user is shown those anyway. The `reported_work` itself, at
+   read something in it that the earlier run did not: the user is shown those anyway.
+   **A result or a page with `same_title_as` is a source already too, perhaps in another version (0.38.30).** Leave it
+   out, and say in the item's note which source it is, unless this version has what that source lacks: a level the
+   project accepts when the source is not `usable`, or the article's text when the source's `chars` show that it holds
+   little more than the abstract. Then propose it with `already_source` (that source's `name`), and say in `note` what
+   it adds. (In the field run of 2026-12-30 a scout proposed as new a source the project was built from: its
+   copy, saved from a browser, had no DOI and no address to be known by.) The `reported_work` itself, at
    an accepted level, is always a candidate, proposed before or not, with what its text shows now.
 5. **Read each candidate through the engine**:
    `mcp__plugin_burgess_burgess__kg_source_probe(url, item_id, terms)`, with `terms` your search words in the
@@ -88,9 +94,14 @@ primaries: a review, a survey), **tertiary** (summarizes without the origin: an 
      there. `words_not_shown` names any word still left: probe again with it alone and no `item_id` when the claim
      turns on it. Then say what you read («the passages read do not state it»), never that the work has nothing on
      it. A sentence that comes close goes in your line, quoted: the user decides with it.
-   - `fetch-blocked` (a site's bot check, common with publishers on Windows) or `pdf-not-supported`: try the
-     result's `oa_url` when it is an HTML page, or the work's abstract page (an arXiv `abs/` page rather than its
-     PDF). Otherwise keep the candidate with the catalogue's abstract as its passage (`passage_from: "abstract"`)
+   - `fetch-blocked` (a site's bot check, common with publishers on Windows), `no-text`, `fetch-failed` or
+     `pdf-not-supported`: read the work's `open_copies`, which a search result and the refusal itself give (0.38.30;
+     `[]` when the catalogue lists none, and no such field when the engine cannot tell), one after another until one gives the article: an arXiv copy's `html_url` first, then its `url`, which holds only
+     the abstract. **Never write that a work has no open copy while `open_copies` names one**: say which you read, and
+     which the engine cannot read. (In that same run a scout wrote «no open preprint found» of an article with three,
+     one of them whole on arXiv under another title.) A copy is read to tell what the work says; the candidate is still
+     the published article, with its own address and level, and `passage_from: "copy"` when the passage comes from a
+     copy. With no copy the engine can read, try the work's abstract page. Otherwise keep the candidate with the catalogue's abstract as its passage (`passage_from: "abstract"`)
      and `readable: false`: the user can save the page from a browser and add the file.
    - A work you saw only through another page (a summary, a blog post, an aggregator, a search snippet) is not
      read yet: find its own page (its arXiv or DOI page, with one more search if needed) and probe that. Do not
@@ -122,6 +133,8 @@ primaries: a review, a survey), **tertiary** (summarizes without the origin: an 
      empty, run those searches now, then call `kg_source_record_search` again with the new web searches only
      (`proposed` empty: the candidates are logged). Report the item only once `missing` is empty. When OpenAlex has
      refused for want of budget, `missing` asks for the web for and against instead.
+   - **`check_registered` names candidates the project has as sources already** (0.38.30), by their page or by their
+     title: apply the rule of step 4 to each before you return it.
    - **`check_stance` names candidates you logged as `supports` that are not marked as the work the item waits for**
      (0.38.28). Read each one's passage again by the rule in step 6. When it does not state the claim itself, correct
      the stance to `related` in what you return, and record the corrected candidates again.
@@ -147,9 +160,13 @@ A short line per item, then one fenced JSON block:
     "level": 1, "level_reason": "...", "role": "primary", "stance": "supports",
     "is_reported_work": false,
     "passage": "<verbatim, at most 400 characters>", "passage_from": "page", "readable": true,
+    "open_copies": [{"url": "...", "where": "..."}], "already_source": "",
     "note": "<one line: what it says about the claim>"}],
   "note": "<what was found, or why nothing was>"}]}
 ```
+
+`open_copies` are the engine's, for a candidate with `readable: false` (`[]` otherwise): the user may open one the
+engine cannot read. `already_source` is the name of the source it is another version of, or `""`.
 
 An item with no candidate keeps `"candidates": []` and a note saying what you searched for. Do not register,
 judge, write to the graph, read files, or run anything else: the tools above are all you need.

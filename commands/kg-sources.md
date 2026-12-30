@@ -174,13 +174,18 @@ and left unverified because no usable source supports them. It proposes; the use
    - what earlier runs proposed for it (`proposed`, 0.38.28) that is not among this run's candidates, a line each:
      title, date (`at`), level, stance and address. One whose level the project accepts and that is not a source yet
      gets a number like the new ones, so the user can pick it. One with `registered_as` has none: it is a source
-     already, and the item still waits. One above `required_level` has none either: say that it can support nothing
+     already, and the item still waits. One with `same_title_as` (0.38.30) is a source already under the `name` it
+     gives, perhaps in another version: say so, and give it a number only when its level is accepted and that source is
+     not `usable`. One above `required_level` has none either: say that it can support nothing
      in this project;
    - each candidate: its number, title, its authors when the scout's candidate carries them (`authors`, which
      the scout copies from the engine; with none, name no author), venue and year, the proposed level and role
      with the reason, the stance
-     (supports, refutes, related), the verbatim passage (shortened only with "…"), the address, and "the engine
-     cannot read this page: save it from your browser" when `readable` is false;
+     (supports, refutes, related), the verbatim passage (shortened only with "…"; say when it comes from another copy
+     of the work, `passage_from: "copy"`), the address, and "the engine cannot read this page: save it from your browser"
+     when `readable` is false, with the addresses of its `open_copies`, if any: one of them may open for the user where
+     the publisher's page does not. When it has an `already_source` (0.38.30), say that the user has that work as a
+     source already, under that name, and what this version adds;
    - the queries the scout ran, for and against, and its note when it found nothing. Each item is owed three
      searches: the catalogue for and against, and the web for (0.24.2). When a scout's queries lack one, say so
      for that item: nothing was looked for that could refute it, or the web was not searched.

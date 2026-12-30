@@ -8594,3 +8594,45 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
     read, so nothing was added for it.
 - **Pinned in:** `tests/test_fix_requested_context_fits.py` (9 tests). On 0.38.28, 6 fail; the 3 that pass pin what does
   not change.
+
+## A search knows the sources the project has, and every open copy (2026-12-30)
+
+- **What it answers:** the review of the second test project's third `find 4` (2026-12-30, on 0.38.28), which left two
+  flaws.
+  - A scout proposed as new an article that is a source of the project, one of the three it was built from. The user had
+    saved its page from a browser, and that copy declares neither DOI nor address. `kg_source_probe` compared bytes,
+    DOI and address; the title was compared only for the proposals of earlier runs (0.38.28).
+  - Another wrote «no open preprint found» of an article it could not read at its publisher. OpenAlex lists four open
+    locations for it: the publisher, SSRN, arXiv and a national archive. The engine passed on `best_oa_location` alone,
+    and for an article that is open at its publisher that is the publisher. The arXiv copy has another title, so a
+    search by the article's own does not find it. The engine reads it whole: 78,832 characters.
+- **Decision:**
+  - One function says what the project has of a work (`_source_already`), and search results, probes, earlier proposals
+    and new ones all use it. `registered_as` stays what it was, the same page. A match by title alone is another field,
+    `same_title_as`, with the source's level, whether it is usable and how long its text is.
+  - `kg_source_record_search` names such candidates in `check_registered`, as it does with `check_stance` (0.38.28): a
+    rule in the contract alone has not held in the field.
+  - `open_copies` holds the catalogue's open locations, one per site, at most four, arXiv first with the address of its
+    readable page. The ledger keeps them, and a probe gives them back, above all with a refusal. When the ledger has
+    none, a refused probe asks the catalogue for that one work by the DOI in its address: 14 of the 16 refused
+    addresses in that project's log name one, and OpenAlex answers such a request at no cost (its `X-RateLimit-Cost-USD` is 0).
+- **Rejected alternatives:**
+  - *A title match counts as registered, and the scout leaves it out.* It would hide the reviewed version of a preprint
+    the user has, or the article itself when the source is only its abstract page. That project has one of the second:
+    two of its sources are the same work, its abstract page and its text.
+  - *Only what a search listed.* The first draft. In its first live run the scout tried the page of the work it was
+    after before any search had met it, got nothing, and found the arXiv copy by a web search.
+  - *The engine reads the copies itself when the publisher's page fails.* It would hand a preprint's text as the
+    article's. The scout says which copy it read.
+  - *Give every location.* A work can have several in one repository, one per version.
+- **Checked:** the two `find` that had failed, on copies of that project with its canon, sources and logs as they were
+  before the third run (Claude Code 2.1.316, 2026-12-30).
+  - The registered article came back as a search result with `same_title_as`, and the scout left it out (0.49 USD).
+  - The other scout probed the publisher's page first (`no-text`), got the three copies in the refusal, read arXiv's
+    `html_url` next, and the command listed SSRN's and the archive's for the user (0.42 USD). It wrote of a second work,
+    whose `open_copies` was `[]`, that the catalogue lists none.
+  - 319 of the 320 DOIs in that project's log pass the §1.9 scrub that a lookup goes through. The one it holds back
+    looks like a telephone number, and is not asked for.
+- **Pinned in:** `tests/test_fix_find_registered_and_copies.py` (17 tests). On 0.38.29, 15 fail; the two that pass pin
+  what does not change. `test_a_proposal_registered_since_says_so` (0.38.28) now uses a well-formed DOI: with the one it
+  had, the match it pinned was the title's.
