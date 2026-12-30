@@ -1284,12 +1284,15 @@ ABSTRACT_ONLY_HINT = ("the page was saved without the article's text, which the 
 
 # `/burgess:kg-sources find` searches OpenAlex, the open catalogue of scholarly works, through the engine: it knows
 # each work's venue, type, DOI, date and whether it was retracted, so a level is proposed from the catalogue's facts
-# rather than from a page's look. Only the query leaves: no key and no contact address. OpenAlex invites agents to
+# rather than from a page's look. Only the query leaves, or the DOI of a work whose page
+# could not be read (0.38.30, `openalex_copies`): no key and no contact address. OpenAlex invites agents to
 # send the user's email to get a key; the engine never does. Without a key every request from one network shares a
 # free daily budget, about 100 searches (checked 2026-11-23).
 OPENALEX_WORKS = "https://api.openalex.org/works"
-OPENALEX_SELECT = ("id,doi,display_name,publication_date,type,primary_location,best_oa_location,is_retracted,"
-                   "abstract_inverted_index,cited_by_count,authorships")
+OPENALEX_SELECT = ("id,doi,display_name,publication_date,type,primary_location,best_oa_location,locations,"
+                   "is_retracted,abstract_inverted_index,cited_by_count,authorships")
+# The other open copies of a work a result lists (`open_copies`), at most: one per site.
+OPEN_COPIES = 4
 # A catalogue result names its first authors (0.25.1), so a scout names a work's authors from the catalogue and
 # never from memory; `authors_total` says how many the catalogue lists.
 SEARCH_AUTHORS = 3
@@ -1310,6 +1313,22 @@ def bare_doi(value) -> str:
     """A DOI as `10.x/…` in lower case, from a bare DOI, a `doi:` form or a doi.org URL, or ""."""
     m = _DOI_RE.search(str(value or ""))
     return m.group(0).rstrip(".,;)]").lower() if m else ""
+
+
+def url_doi(url) -> str:
+    """The DOI a web address names (0.38.30), a doi.org one or a publisher's `…/doi/10.x/…`, without its query, or ""."""
+    return bare_doi(re.split(r"[?#]", str(url or ""), maxsplit=1)[0])
+
+
+_ARXIV_RE = re.compile(r"^(?:https?://)?(?:www\.)?arxiv\.org/(abs|pdf|html)/([^?#]+?)(?:\.pdf)?/?$", re.I)
+
+
+def address(url) -> str:
+    """A web address as two spellings of it compare (0.38.30): without its scheme, `www.` and a last slash, in lower
+    case, and any doi.org form as `doi:10.x/…`. A page's `abs/` and `html/` addresses on arXiv stay two: one holds the
+    abstract and the other the article."""
+    text = re.sub(r"^https?://(?:www\.)?", "", str(url or "").strip(), flags=re.I).rstrip("/")
+    return f"doi:{bare_doi(text)}" if re.match(r"(?:dx\.)?doi\.org/", text, re.I) and bare_doi(text) else text.lower()
 
 
 def page_doi(meta: dict) -> str:
@@ -1355,6 +1374,16 @@ def same_title(title: str, titles: "list[str]") -> bool:
                 and _TITLE_END_RE.match(other[len(key):])):
             return True
     return False
+
+
+def same_work_title(a: str, b: str) -> bool:
+    """Whether two pages' titles name one work (0.38.30): `same_title` either way round, each taken also without what
+    follows its first bar, when that leaves `TITLE_MIN_WORDS` or more. The publisher's page and a library's each put
+    their own name after the bar, so neither title begins the other."""
+    def forms(title: str) -> "list[str]":
+        head = str(title or "").split("|")[0].strip()
+        return [str(title or "")] + ([head] if len(head.split()) >= TITLE_MIN_WORDS else [])
+    return any(same_title(x, [y]) or same_title(y, [x]) for x in forms(a) for y in forms(b))
 
 
 def rebuild_abstract(inverted) -> str:
@@ -1407,9 +1436,42 @@ def openalex_authors(w: dict) -> "list[str]":
     return out
 
 
+def open_copies(w: dict, url: str = "") -> "list[dict]":
+    """The open copies the catalogue lists of a work besides the page at `url` (0.38.30): each with its address, the
+    site that keeps it (`where`) and the version the catalogue calls it (`version`: the publisher's text, the accepted
+    manuscript or a preprint), one per site, at most `OPEN_COPIES`. An arXiv copy comes first and has `html_url`, where
+    arXiv keeps the article as a page the engine can read (its `url` holds only the abstract).
+
+    Through 0.38.29 a result gave only the copy the catalogue puts first (`oa_url`). For an article that is open at its
+    publisher that is the publisher's page, the one the engine often cannot read: in the field run of 2026-12-30 a
+    scout wrote «no open preprint found» of an article with copies on arXiv, on SSRN and in a national archive. The
+    arXiv one has another title, so no search by the article's own finds it, and the engine reads it whole."""
+    out: "list[dict]" = []
+    seen, sites = {address(url)} if url else set(), set()
+    rows = w.get("locations")
+    for loc in rows if isinstance(rows, list) else ():
+        if not isinstance(loc, dict) or not loc.get("is_oa"):
+            continue
+        link = str(loc.get("landing_page_url") or loc.get("pdf_url") or "").strip()
+        source = loc.get("source") if isinstance(loc.get("source"), dict) else {}
+        where = str(source.get("display_name") or urllib.parse.urlsplit(link).hostname or "")
+        if not link or address(link) in seen or where in sites:
+            continue
+        seen.add(address(link))
+        sites.add(where)
+        copy = {"url": link, "where": where, "version": str(loc.get("version") or "")}
+        arxiv = _ARXIV_RE.match(link)
+        if arxiv:
+            copy["url"], copy["html_url"] = (f"https://arxiv.org/{form}/{arxiv.group(2)}" for form in ("abs", "html"))
+        out.append(copy)
+    out.sort(key=lambda c: "html_url" not in c)
+    return out[:OPEN_COPIES]
+
+
 def openalex_work(w: dict) -> dict:
-    """What a scout proposes a catalogued work from: title, its first authors, DOI, landing page, an open-access
-    copy, date, type, venue, retraction, citations, the abstract and a level hint."""
+    """What a scout proposes a catalogued work from: title, its first authors, DOI, landing page, the open-access copy
+    the catalogue puts first and the others it lists (`open_copies`, absent when there are none), date, type, venue,
+    retraction, citations, the abstract and a level hint."""
     loc = w.get("primary_location") or {}
     src = loc.get("source") or {}
     oa = w.get("best_oa_location") or {}
@@ -1419,10 +1481,12 @@ def openalex_work(w: dict) -> dict:
     abstract = rebuild_abstract(w.get("abstract_inverted_index"))
     cited = w.get("cited_by_count")
     names = openalex_authors(w)
+    url = str(loc.get("landing_page_url") or (f"https://doi.org/{doi}" if doi else ""))
+    copies = open_copies(w, url)
     return {"title": str(w.get("display_name") or ""),
             "authors": names[:SEARCH_AUTHORS], "authors_total": len(names), "doi": doi,
-            "url": str(loc.get("landing_page_url") or (f"https://doi.org/{doi}" if doi else "")),
-            "oa_url": str(oa.get("landing_page_url") or oa.get("pdf_url") or ""),
+            "url": url, "oa_url": str(oa.get("landing_page_url") or oa.get("pdf_url") or ""),
+            **({"open_copies": copies} if copies else {}),
             "published": str(w.get("publication_date") or ""), "type": kind,
             "venue": str(src.get("display_name") or ""), "venue_type": venue_type, "retracted": retracted,
             "cited_by": cited if isinstance(cited, int) and not isinstance(cited, bool) else None,
@@ -1528,6 +1592,21 @@ def openalex_search(query: str, results: int = SEARCH_RESULTS) -> "tuple[list, d
     if not isinstance(rows, list):
         raise EvidenceError("search-failed", "OpenAlex's answer holds no list of results")
     return [openalex_work(w) for w in rows if isinstance(w, dict)], budget
+
+
+def openalex_copies(doi: str) -> "list[dict]":
+    """The open copies OpenAlex lists of the work with `doi`, besides its DOI's own page (0.38.30, `open_copies`): one
+    GET of that work's record, through `_openalex_get`. It takes nothing from the free daily budget (the answer's own
+    header says so, checked 2026-12-30). EvidenceError as `openalex_search`, `search-failed` when it has no such work."""
+    url = f"{OPENALEX_WORKS}/doi:{urllib.parse.quote(doi, safe='/')}?" + urllib.parse.urlencode({"select": OPENALEX_SELECT})
+    got, _budget = _openalex_get(url)
+    try:
+        work = json.loads(decode(got.data, got.charset or "utf-8"))
+    except (EvidenceError, ValueError):
+        raise EvidenceError("search-failed", "OpenAlex answered with something that is not JSON") from None
+    if not isinstance(work, dict):
+        raise EvidenceError("search-failed", "OpenAlex's answer is not a work")
+    return open_copies(work, f"https://doi.org/{doi}")
 
 
 # Where a sentence may end inside a long line, for `_window`: a stop, a question or exclamation mark or an ellipsis,

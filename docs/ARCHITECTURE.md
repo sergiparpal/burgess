@@ -365,6 +365,16 @@ up to three for the searched words those do not show (`other_passages`), since t
 from where a page speaks of its subject. The command shows the work waited for
 and recommends registering only that work or a candidate that states the claim itself.
 
+**A search knows the sources the project has, and every open copy of a work (0.38.30).** A search result, a probe, an
+earlier proposal and a new one all go through `KGEngine._source_already`. It names the sources that are the same page
+(`registered_as`: bytes, DOI or address) and, apart from them, those that have only its title (`same_title_as`, with
+their level and the length of their text), since a page saved from a browser may keep neither DOI nor address. The
+second kind may be a preprint or a page with only the abstract, so the engine names it and the scout says whether the
+new version adds anything. A search result also gives every open copy the catalogue lists (`evidence.open_copies`), not
+only the first, which is often the publisher's page the engine cannot read. The ledger keeps them, and a probe that is
+refused gives them back, or asks the catalogue for that one work by its DOI (`_refused_probe`; it takes nothing from the
+daily budget): that is when a scout needs them.
+
 **A new source reaches the claim it is for (0.38.25).** Three gaps let a paper registered for a claim leave it
 waiting (field run of 2026-12-29).
 - *The match.* A page is matched to the item it was found for by any DOI tag its publisher uses

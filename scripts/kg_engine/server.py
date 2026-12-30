@@ -6038,7 +6038,8 @@ class KGEngine:
 
     def _earlier_find(self, history: "list[dict]") -> dict:
         """What the earlier runs found for an item, from its ledger records (0.38.28): `proposed`, each work once, as
-        it was last proposed (`at`), with `registered_as` when it is a source already; `proposed_total` when more
+        it was last proposed (`at`), with `registered_as` when it is a source already and `same_title_as` when a source
+        has its title and no DOI or address in common (`_source_already`); `proposed_total` when more
         were proposed than the `EARLIER_CANDIDATES` shown, the work the item waits for never being one left out; and
         `run_notes`, the last `EARLIER_NOTES` notes the scouts left, where a run says why it proposed nothing.
         Through 0.38.27 the answer held the last six candidates with no date, a work proposed twice counted twice,
@@ -6071,13 +6072,8 @@ class KGEngine:
                 works.append(c)
             if str(r.get("note") or "").strip():
                 notes.append({"at": r.get("at", ""), "note": r["note"]})
-        records = list(self.evidence_registry().records.values()) if works else []
         for w in works:
-            names = sorted(r.name for r in records
-                           if same(w, {"doi": r.doi, "url": r.url, "title": r.title})
-                           or (norm(w.get("url")) and norm(w.get("url")) == norm(r.final_url)))
-            if names:
-                w["registered_as"] = names
+            w.update(self._source_already(urls=[w.get("url")], doi=w.get("doi"), titles=[w.get("title")]))
         named = [w for w in works if w.get("is_reported_work")]
         rest = [w for w in works if not w.get("is_reported_work")]
         room = max(0, self.EARLIER_CANDIDATES - len(named))
@@ -6087,17 +6083,64 @@ class KGEngine:
             out["proposed_total"] = len(works)
         return out
 
+    def _source_already(self, urls=(), doi: str = "", titles=(), raw_sha: str = "") -> dict:
+        """What the project's sources already hold of a work a scout met (0.38.30), empty when nothing:
+
+        - `registered_as`, the sources that are the same page: its bytes, its DOI or one of its addresses;
+        - `same_title_as`, the others with one of its `titles` (`evidence.same_work_title`), each with what tells whether
+          this version adds anything: `level`, `usable`, `published`, `doi` and `chars`, the length of its text. It may
+          be the same text, or a preprint of it, or a page with only its abstract, so the engine names it and the
+          scout says what the new one adds.
+
+        Through 0.38.29 only a probe looked, by bytes, DOI and address, and a page saved from a browser can have none of
+        them: in the field run of 2026-12-30 a scout proposed as new a source the project was built from."""
+        from .evidence import address, same_work_title
+        places = {address(u) for u in urls if u}
+        if doi:
+            places.add(f"doi:{doi}")
+        titles = [str(t) for t in titles if t]
+        page: "list[str]" = []
+        titled: "list[dict]" = []
+        vs = None
+        for name, r in sorted(self.evidence_registry().records.items()):
+            own = {address(u) for u in (r.url, r.final_url) if u} | ({f"doi:{r.doi}"} if r.doi else set())
+            if (raw_sha and r.sha256_raw == raw_sha) or places & own:
+                page.append(name)
+            elif r.title and any(same_work_title(t, r.title) for t in titles):
+                vs = vs if vs is not None else self.verify_set()
+                titled.append({"name": name, "level": r.level, "usable": self._usable_file(name, vs),
+                               "published": r.published, "doi": r.doi, "chars": len(vs.texts.get(name) or "")})
+        return {**({"registered_as": page} if page else {}), **({"same_title_as": titled} if titled else {})}
+
+    def _catalogued_copies(self, urls, doi: str = "") -> "list[dict]":
+        """The open copies the ledger holds of the work at one of `urls` or with `doi` (0.38.30: what a search listed or a
+        refused probe asked for, `evidence.open_copies`), the latest first, without the page just read."""
+        from .evidence import address, url_doi
+        read = {address(u) for u in urls if u}
+        places = read | {f"doi:{d}" for d in (doi, *(url_doi(u) for u in urls)) if d}
+        for r in reversed(self._source_searches()):
+            for w in (r.get("found") or []) if r.get("type") == "search" else [r] if r.get("type") == "probe" else ():
+                if not isinstance(w, dict) or not isinstance(w.get("open_copies"), list):
+                    continue
+                copies = [c for c in w["open_copies"] if isinstance(c, dict) and c.get("url")]
+                known = {address(w.get("url"))} | {f"doi:{d}" for d in (w.get("doi"), url_doi(w.get("url"))) if d}
+                known |= {address(c.get(k)) for c in copies for k in ("url", "html_url") if c.get(k)}
+                if places & known:
+                    return [c for c in copies if address(c.get("html_url") or c["url"]) not in read]
+        return []
+
     def kg_source_search(self, query: str, item_id: str = "", stance: str = "for", results=None) -> dict:
         """Search OpenAlex, the open catalogue of scholarly works, for `query` (0.24.0): through the engine, so the
         query is the only thing that leaves (no key, no contact address) and every search is logged for the item
         it was run for (`item_id`, with its `stance`: for | against). Each result carries its title, its first
-        authors (0.25.1), DOI, landing page, open-access copy, date, type, venue and venue type, whether it was
-        retracted, its citations, the abstract, and a level hint from the catalogue's facts that the user confirms
-        or corrects. A query holding a secret or a personal detail is refused before anything is sent. Since
-        0.24.3 the engine paces its
-        catalogue requests and retries once on a rate limit (`evidence._openalex_get`); `budget` is what OpenAlex
-        says is left of the network's free daily budget, `search-budget` means it is spent, and
-        `search-rate-limited` that OpenAlex still asked to slow down after a pause, with budget left."""
+        authors (0.25.1), DOI, landing page, open-access copies (0.38.30: the ones the catalogue lists, not only the first),
+        date, type, venue and venue type, whether it was retracted, its citations, the abstract, and a level hint
+        from the catalogue's facts that the user confirms or corrects; and whether the project has it as a source
+        already (0.38.30, `_source_already`). A query holding a secret or a personal detail is refused before
+        anything is sent. Since 0.24.3 the engine paces its catalogue requests and retries once on a rate limit
+        (`evidence._openalex_get`); `budget` is what OpenAlex says is left of the network's free daily budget,
+        `search-budget` means it is spent, and `search-rate-limited` that OpenAlex still asked to slow down after a
+        pause, with budget left."""
         from . import evidence as ev
         problem = self._query_problem(query)
         if problem:
@@ -6129,7 +6172,10 @@ class KGEngine:
             return out
         record = {"type": "search", "backend": "openalex", "item": item.id if item else "", "kind": kind or "",
                   "query": query, "stance": stance, "results": len(found),
-                  "found": [{"title": w["title"][:200], "doi": w["doi"], "url": w["url"]} for w in found]}
+                  "found": [{"title": w["title"][:200], "doi": w["doi"], "url": w["url"],
+                             **({"open_copies": w["open_copies"]} if w.get("open_copies") else {})} for w in found]}
+        for w in found:
+            w.update(self._source_already(urls=[w["url"], w["oa_url"]], doi=w["doi"], titles=[w["title"]]))
         if "remaining_usd" in budget:
             record["budget_left_usd"] = budget["remaining_usd"]
         logged = self._log_source_search([record])
@@ -6147,11 +6193,14 @@ class KGEngine:
     def kg_source_probe(self, url: str, item_id: str = "", terms: str = "") -> dict:
         """Read a candidate page for an item, writing nothing to the evidence (0.24.0): the ENGINE fetches it (never
         WebFetch, whose answer is a model's paraphrase), refuses a site's bot check (`fetch-blocked`), and returns
-        its title, the authors it names (0.25.1), the date and DOI it declares, its journal, the level hint its
-        metadata gives, and the paragraphs
-        that share the most of `terms` (the scout's search words, in the page's language) and of the item's own
-        words, cut from the page as the engine would copy it, then up to three more (`other_passages`, 0.38.28) for
-        the words the page holds and none of those shows. `words_not_shown` names any still left. `registered_as` names a registered copy of the same page. The read is logged for the item, so registering the page later wakes it."""
+        its title, the authors it names (0.25.1), the date and DOI it declares, its journal, the level hint its metadata
+        gives, and the paragraphs that share the most of `terms` (the scout's search words, in the page's language)
+        and of the item's own words, cut from the page as the engine would copy it, then up to three more
+        (`other_passages`, 0.38.28) for the words the page holds and none of those shows. `words_not_shown` names
+        any still left. `registered_as` names a registered copy of the same page and `same_title_as` the sources
+        with its title (0.38.30, `_source_already`). `open_copies` (0.38.30, `_catalogued_copies`) are the work's
+        other open copies the catalogue listed, given with a refusal too: that is when they are needed. The read is
+        logged for the item, so registering the page later wakes it."""
         from . import evidence as ev
         from .groundplan import node_terms
         url = (url or "").strip()
@@ -6168,14 +6217,13 @@ class KGEngine:
                 out["hint"] = "look for the article's HTML page (its DOI's landing page or an open-access copy)"
             elif e.code == "fetch-blocked":   # a bot check with no text to make a copy of (0.38.26)
                 record["final_url"], out["hint"] = got.final_url, self._PROBE_BLOCKED_HINT
-            self._log_source_search([{**record, "ok": False, "error": e.code}])
-            return out
+            return self._refused_probe(out, {**record, "ok": False, "error": e.code})
         blocked = ev.blocked_page(copy)
         doi = ev.page_doi(copy.meta)
         if blocked:
-            self._log_source_search([{**record, "final_url": copy.final_url, "ok": False, "error": "fetch-blocked"}])
-            return {"ok": False, "error": "fetch-blocked", "detail": blocked, "url": url,
-                    "hint": self._PROBE_BLOCKED_HINT}
+            return self._refused_probe({"ok": False, "error": "fetch-blocked", "detail": blocked, "url": url,
+                                        "hint": self._PROBE_BLOCKED_HINT},
+                                       {**record, "final_url": copy.final_url, "ok": False, "error": "fetch-blocked"})
         words = node_terms(terms or "", "")
         if item is not None:
             own = node_terms(item.label, item.body) if kind == "node" else Projector._claim_words(item, kind, nodes)
@@ -6185,12 +6233,9 @@ class KGEngine:
         venue = copy.meta.get("citation_journal_title") or copy.meta.get("citation_conference_title") or ""
         hint, why = (1, f"declares a journal or conference ({venue}): level 1 when it is peer-reviewed") if venue \
             else (None, "the page's metadata names no journal or conference")
-        raw_sha = hashlib.sha256(copy.raw).hexdigest()
-        reg = self.evidence_registry()
-        registered = sorted(r.name for r in reg.records.values()
-                            if r.sha256_raw == raw_sha or (doi and r.doi == doi)
-                            or (r.url and r.url in (url, copy.final_url))
-                            or (r.final_url and r.final_url in (url, copy.final_url)))
+        already = self._source_already(urls=[url, copy.final_url], doi=doi, titles=ev.page_titles(copy),
+                                       raw_sha=hashlib.sha256(copy.raw).hexdigest())
+        copies = self._catalogued_copies([url, copy.final_url], doi)
         logged = self._log_source_search([{**record, "final_url": copy.final_url, "doi": doi,
                                            "title": copy.title[:200], "ok": True, "passages": len(passages)}])
         out = {"ok": True, "url": url, "final_url": copy.final_url, "title": copy.title, **ev.page_authors(copy),
@@ -6203,11 +6248,34 @@ class KGEngine:
         left_out = ev.words_not_shown(copy.text, words, passages + others)
         if left_out:
             out["words_not_shown"] = left_out
-        if registered:
-            out["registered_as"] = registered
+        out.update(already)
+        if copies:
+            out["open_copies"] = copies
         if logged:
             out["log_problem"] = logged
         return self._scrub_egress(out, self._FIND_EGRESS_KEYS)
+
+    def _refused_probe(self, refusal: dict, record: dict) -> dict:
+        """A probe's refusal, logged, with the work's other open copies (0.38.30). They come from the ledger, or from the
+        catalogue when it lists none and the address names the work's DOI: a scout may try a page before any search has
+        met the work (the first live run did), and the record of one work costs nothing (`evidence.openalex_copies`).
+        `open_copies` is empty when the catalogue lists none, and absent when the engine cannot tell."""
+        from . import evidence as ev
+        urls = [u for u in (record["url"], record.get("final_url")) if u]
+        copies: "list[dict] | None" = self._catalogued_copies(urls) or None
+        doi = next((d for d in map(ev.url_doi, urls) if d), "")
+        if copies is None and doi and not self._query_problem(doi):
+            read = {ev.address(u) for u in urls}
+            try:
+                copies = [c for c in ev.openalex_copies(doi) if ev.address(c.get("html_url") or c["url"]) not in read]
+            except ev.EvidenceError:   # no such work, or a catalogue that does not answer: the refusal stands as it is
+                copies = None
+        self._log_source_search([{**record, **({"open_copies": copies} if copies else {})}])
+        if copies is None:
+            return refusal
+        hint = "the work has other open copies: read those in `open_copies` before you call it unreadable" if copies else ""
+        hints = "; ".join(h for h in (hint, refusal.get("hint")) if h)
+        return {**refusal, "open_copies": copies, **({"hint": hints} if hints else {})}
 
     def kg_source_record_search(self, item_id: str, searches=None, proposed=None, note: str = "") -> dict:
         """Log what a scout did for an item that the engine did not see (0.24.0): its web searches (`searches`:
@@ -6219,7 +6287,8 @@ class KGEngine:
         `supports` for an item that waits for another work (`reported_work`) without being marked as that work
         (`is_reported_work`): another study with a similar result does not state what that work found, and in the
         field run of 2026-12-30 two such were recommended to the user. The engine cannot tell whose finding a claim
-        is, so it asks and changes nothing. Writes only the ledger."""
+        is, so it asks and changes nothing. Since 0.38.30 it names in `check_registered` the candidates that are a
+        source already, or have a source's title (`_source_already`). Writes only the ledger."""
         kind, item, _nodes = self._canon_item(item_id)
         if item is None:
             return {"ok": False, "error": "item-not-found", "item": item_id}
@@ -6283,6 +6352,14 @@ class KGEngine:
                          "another study, or a report of that work, is `related`. Correct the stance in what you "
                          "return and record the corrected candidates again (the last stance stands), with "
                          "`is_reported_work: true` on the work itself")
+        ours = [{"title": c["title"] or c["url"] or c["doi"], **already} for c in keep
+                if (already := self._source_already(urls=[c["url"]], doi=c["doi"], titles=[c["title"]]))]
+        if ours:
+            out["check_registered"] = ours
+            hints.append("the project has the works in `check_registered` as sources already. Leave out of what you "
+                         "return one with `registered_as`, and one with `same_title_as` unless its version has what that "
+                         "source lacks (a level the project accepts, or the text where the source is much shorter): "
+                         "then name the source in `already_source` and say in `note` what this version adds")
         if hints:
             out["hint"] = "; ".join(hints)
         return self._scrub_egress(out, self._FIND_EGRESS_KEYS)
@@ -9482,9 +9559,12 @@ def _register(mcp, engine: KGEngine) -> None:
         """Search OpenAlex, the open catalogue of scholarly works, through the engine: only `query` leaves (no key,
         no contact address; a query holding a secret or a personal detail is refused). Pass the `item_id` it is
         for and its `stance` (for | against): every search is logged. Each result has title, authors (the first
-        three the catalogue lists; `authors_total` counts them all), doi, url (landing page), oa_url (an
-        open-access copy), published, type, venue, venue_type, retracted, cited_by, abstract and a `level_hint`
-        with its reason, from the catalogue's facts: propose it, the user confirms. `budget` is
+        three the catalogue lists; `authors_total` counts them all), doi, url (landing page), oa_url (the
+        open-access copy the catalogue puts first), `open_copies` (the others it lists: url, where, version, and
+        `html_url` for arXiv's readable page), published, type, venue, venue_type, retracted, cited_by, abstract and a
+        `level_hint` with its reason, from the catalogue's facts: propose it, the user confirms. `registered_as` names
+        the project's sources that are this work, and `same_title_as` those with its title, with their level, `usable`
+        and length (`chars`). `budget` is
         what OpenAlex says is left of the free daily budget a network shares without a key (about 100 searches).
         The engine runs one catalogue search at a time and retries once when OpenAlex asks it to slow down.
         `search-budget`: the budget is spent, search the web for the rest of the run. `search-rate-limited`: it
@@ -9502,7 +9582,10 @@ def _register(mcp, engine: KGEngine) -> None:
         own words. A passage with `cut` is part of a longer paragraph (characters left out `before` and `after`);
         `not_shown` names the matched words only there. `other_passages` are up to three more paragraphs, for the
         words the page holds and none of the passages shows; `words_not_shown` names any still left. All of them are
-        a few paragraphs, never the whole page. `registered_as` names a registered copy of the same page.
+        a few paragraphs, never the whole page. `registered_as` names a registered copy of the same page, and
+        `same_title_as` the sources with its title. `open_copies`, also given when the page cannot be read, are the
+        work's other open copies in the catalogue (asked by DOI for a refused page no search listed; `[]`: it lists
+        none): read those before you call the work unreadable.
         Logged for the item, so registering the page later wakes it."""
         return engine.kg_source_probe(url=url, item_id=item_id, terms=terms)
 
@@ -9516,8 +9599,8 @@ def _register(mcp, engine: KGEngine) -> None:
         empty ones too. `is_reported_work` is true for the work the item waits for (`reported_work` in
         kg_source_find). `missing` lists the required searches the log does not hold for this item yet (catalogue
         for, catalogue against, web for): run them and record them before you report the item. `check_stance` names
-        the candidates you logged as `supports` for an item that waits for another work: read the `hint`. Writes
-        only the search log."""
+        the candidates you logged as `supports` for an item that waits for another work, and `check_registered` those
+        the project has as sources already: read the `hint`. Writes only the search log."""
         return engine.kg_source_record_search(item_id, searches=searches, proposed=proposed, note=note)
 
     @mcp.tool()

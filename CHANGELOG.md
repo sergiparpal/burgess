@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.38.30 — 2026-12-30
+
+`/burgess:kg-sources find` no longer offers you as new a source you already have, and it looks at every open copy of an
+article before it says it cannot be read.
+
+### Fixed
+
+- **A source you already have is recognised by its title too.**
+  - A page saved from the browser may keep neither its DOI nor its address, and Burgess compared only those. In the
+    search of 2026-12-30 it proposed as new an article the project was built from.
+  - Now each result says when you have that work as a source, under which name and at what level. A searcher proposes
+    it again only when its version adds something: a level your project accepts, or the whole text where your copy has
+    little more than the abstract. The report then says so.
+- **Every open copy of an article is looked at, not only the first.**
+  - The catalogue lists the copies of each article, and Burgess passed on one: often the publisher's own page, which it
+    cannot always read. In that same search it said there was no open copy of an article that had three, one of them
+    whole on arXiv under another title.
+  - A searcher now gets up to four, and gets them again when a page cannot be read. If no search has met the article
+    yet, Burgess asks the catalogue for it by its DOI, which takes nothing from the daily search limit. When none
+    can be read, the report gives you their addresses, since one may open in your browser.
+
+### Limits
+
+- The title has to be the same, though a site's name after it does not matter. An article registered under a title you
+  changed is not recognised by it.
+- A preprint found this way tells what the article says. It does not take the article's level: to verify a claim you
+  still register the published version.
+- The copies are the ones OpenAlex lists. An article whose address does not show its DOI gets them only once a search
+  finds it.
+
+### Upgrading
+
+- Nothing to do. A session opened before the update keeps the old engine, so open a new one.
+
+### Checked
+
+- The two searches that had failed, run again on copies of that project as it was before them (Claude Code 2.1.316).
+  - One result was the article the project already has. The searcher was told, and did not propose it.
+  - The other article's page could not be read. The engine answered with its three other open copies, the searcher read
+    the one on arXiv, and the report gave the addresses of the other two.
+- OpenAlex says what each request takes from the daily limit: asking for one article took 0.
+
+### Tests
+
+- `tests/test_fix_find_registered_and_copies.py` (17 tests). On 0.38.29, 15 fail; the two that pass pin what does not
+  change.
+
 ## 0.38.29 — 2026-12-30
 
 When the checker of a claim asks for more passages, it can now read the answer. With a long source registered, the

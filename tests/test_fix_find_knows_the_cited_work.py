@@ -151,8 +151,9 @@ def test_the_work_waited_for_is_never_the_one_left_out(eng):
 
 def test_a_proposal_registered_since_says_so(eng):
     """A registered work the item still waits after was read, or is not usable: it is not to be proposed again."""
-    _log(eng, _proposed("2026-01-02T10:00:00+00:00", ORTIZ, NEAR))
-    page = (f"<html><head><title>{ORTIZ['title']}</title><meta name=\"citation_doi\" content=\"10.5/lamp\"></head>"
+    ortiz = {**ORTIZ, "doi": "10.5555/lamp", "url": "https://doi.org/10.5555/lamp"}
+    _log(eng, _proposed("2026-01-02T10:00:00+00:00", ortiz, NEAR))
+    page = (f"<html><head><title>{ORTIZ['title']}</title><meta name=\"citation_doi\" content=\"10.5555/lamp\"></head>"
             "<body><main><h2>Lamp</h2><p>The lamp was painted red and hung at head height.</p></main></body></html>")
     name = _add(eng, "lamp.html", page, level=5)                       # above the level the project accepts
     ours, near = _item(eng)["proposed"]

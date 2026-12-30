@@ -2183,10 +2183,10 @@ graph cannot; 0.21.0–0.23.1 built the registry, the levels and the policy, and
 - `reported_work` (0.38.28) — the work the item waits for, when it was recorded as another work's finding
   (`reported: <work>`, §1.26), else `""`. It is the start of that note, at most 200 characters.
 - `proposed` — the works earlier runs proposed for it, `{url, title, doi, level, stance, at, is_reported_work?,
-  registered_as?}`. Since 0.38.28 each work comes once (the same DOI, address or title), as it was last proposed, at
+  registered_as?, same_title_as?}`. Since 0.38.28 each work comes once (the same DOI, address or title), as it was last proposed, at
   most 8 with the work the item waits for always among them (`proposed_total` says how many there were), and
   `registered_as` names the source it is already: the item still waits, so its grounder was not convinced or the
-  source is not usable. `run_notes` are the last 3 notes the scouts left, `{at, note}`: a run that proposes nothing
+  source is not usable. `same_title_as` (0.38.30) names the sources that have only its title in common, as §1.32 does. `run_notes` are the last 3 notes the scouts left, `{at, note}`: a run that proposes nothing
   says there why. Through 0.38.27 `proposed` was the last 6 candidates with no date, and the notes were never read
   again.
 - With nothing recorded, `note` says that an item waits once a grounder judged it and recorded that no usable
@@ -2206,7 +2206,10 @@ engine never does.) Without a key every request from one network shares a free d
 {"ok": true, "backend": "openalex", "query": "stigmergy software agents coordination", "stance": "for", "count": 1,
  "results": [{"title": "Stigmergy in software teams", "authors": ["Ana Ruiz", "Ben Ode"], "authors_total": 2,
               "doi": "10.1234/stig.2025.7", "url": "https://example.org/stig",
-              "oa_url": "", "published": "2025-03-04", "type": "article", "venue": "Journal of Coordination",
+              "oa_url": "https://example.org/stig",
+              "open_copies": [{"url": "https://arxiv.org/abs/2501.01234", "where": "arXiv", "version": "submittedVersion",
+                               "html_url": "https://arxiv.org/html/2501.01234"}],
+              "published": "2025-03-04", "type": "article", "venue": "Journal of Coordination",
               "venue_type": "journal", "retracted": false, "cited_by": 12, "abstract": "Agents coordinate …",
               "level_hint": 1, "level_hint_reason": "an article in a journal: level 1 when the venue is peer-reviewed"}]}
 ```
@@ -2214,12 +2217,20 @@ engine never does.) Without a key every request from one network shares a free d
 - `authors` (0.25.1) — the first 3 authors the catalogue lists (each authorship's author as OpenAlex names it,
   else the name as the work printed it), and `authors_total` how many it lists, so a scout names a work's authors
   from the catalogue, never from memory.
+- `open_copies` (0.38.30, `evidence.open_copies`) — the open copies the catalogue lists besides the page at `url`, one
+  per site, at most 4; absent when there are none. `version` is the catalogue's word for each. An arXiv copy comes
+  first and carries `html_url`, the article as a page the engine can read. `oa_url` is the copy the catalogue puts
+  first, the only one given through 0.38.29: for an article that is open at its publisher it is the publisher's page.
+- `registered_as` and `same_title_as` (0.38.30, `KGEngine._source_already`; each absent when empty) — what the project
+  has of the work already. `registered_as` names the sources that are this work by DOI or address. `same_title_as`
+  lists those that have only its title in common, `{name, level, usable, published, doi, chars}`: the same text saved
+  from a browser, another version, or a page with only the abstract, which `level`, `usable` and `chars` help to tell.
 - `level_hint` comes from the catalogue's facts (`evidence.level_hint`): a journal or conference article 1, a
   preprint or repository copy 4, a book 3, a retracted work none. It is a proposal the user confirms or corrects.
 - `abstract` is rebuilt from OpenAlex's inverted index, at most 1200 characters. It is not a registered copy:
   only a registered page can carry a span.
 - Every search is logged in `<project>/.kg-source-searches.jsonl` (engine state, git-excluded, read fail-open)
-  with its item, stance, count and the results' titles, DOIs and URLs.
+  with its item, stance, count and the results' titles, DOIs, URLs and open copies.
 - `query-refused`: an empty or overlong query (over 200 characters), or one holding what the §1.9 scrub would
   redact (a secret, a personal detail, a ⟦CAT:N⟧ placeholder): nothing is sent. `item-not-found` for an unknown
   item. `search-failed`: anything else.
@@ -2265,7 +2276,14 @@ Read a candidate page for an item without registering it (0.24.0). The engine fe
   there are none). One word is enough for these; a paragraph of `passages` has to share two. `words_not_shown` names
   the words still left after them. All of these are a few paragraphs, never the whole page: they show what a page
   says, and not what it lacks.
-- `registered_as` names a registered copy of the same page (same bytes, URL or DOI).
+- `registered_as` names a registered copy of the same page (same bytes, URL or DOI), and `same_title_as` (0.38.30) the
+  other sources that have its title, as in §1.32. Through 0.38.29 only the first was looked for, and a page saved from
+  a browser often has neither URL nor DOI.
+- `open_copies` (0.38.30) — the work's other open copies, when a catalogue search in the ledger listed it (matched by
+  URL, DOI or the address of one of the copies), without the one just read. A refusal carries them too, with a `hint`
+  to read them first. When the ledger has none and the refused address names a DOI, the engine asks OpenAlex for that
+  work's record (`evidence.openalex_copies`): only the DOI leaves, and it takes nothing from the daily budget. On a
+  refusal `[]` means that the catalogue lists no other open copy; without the field the engine cannot tell.
 - `authors` / `authors_total` (0.25.1) — the names the page declares as its authors, as §1.27's preview gives
   them; empty when it names none.
 - Refusals: `fetch-blocked` (a site's bot check, with the hint to save the page from a browser and add the
@@ -2300,6 +2318,9 @@ Log for an item what the engine did not see (0.24.0): the scout's web searches a
   OpenAlex refused for want of budget in that window, both catalogue searches are owed to the web.
   The scout runs what is missing and records it before it reports the item. On the field run of 2026-11-23 two
   scouts with three items each ran no against search for any of the six, and the web search for two.
+- `check_registered` (0.38.30) — the candidates the project has as sources already, each `{title, registered_as?,
+  same_title_as?}` as in §1.32; absent when there are none. The `hint` says what to do: leave it out, unless it has only
+  the title in common and its version has what the source lacks. The proposal is logged all the same.
 - `check_stance` (0.38.28) — for an item with a `reported_work` (given here too), the titles of the candidates logged
   as `supports` that are not marked as that work. Another study with a similar result, or a text that reports the
   work, does not state the claim: it is `related`. The `hint` asks the scout to read those passages again and record
