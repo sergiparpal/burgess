@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.38.29 — 2026-12-30
+
+When the checker of a claim asks for more passages, it can now read the answer. With a long source registered, the
+answer could be too long to be shown, and the claim stayed without a verdict.
+
+### Fixed
+
+- **A claim no longer stays unjudged because the engine's answer was too long.**
+  - While it judges a claim, a grounder can ask once for more passages of your sources with its own words. The engine
+    sent them together with everything it had already shown. With a long source, that passed the 50,000 characters
+    Claude Code shows of an answer. It saved the rest to a file, which a grounder cannot open.
+  - In the field, the claim that waited for a 100,000-character article got an answer of 59,021 characters, and
+    `/burgess:kg-ground` gave it no verdict. Running it again would have ended the same way.
+  - The answer now brings the claim and the passages asked for, and nothing the grounder has read already. For that
+    claim it is 22,084 characters.
+- **A claim with several long sources is shown whole too.** Its first answer could also pass that limit, though none had
+  in the two field projects (42,105 characters at most). The engine now tells Claude Code to show up to 100,000.
+
+### Upgrading
+
+- Run `/burgess:kg-ground` again: a claim left without a verdict this way is still in the queue. A session opened before
+  the update keeps the old engine, so open a new one.
+
+### Checked
+
+- On copies of the two field projects, for each of the 131 items that wait for a source or had one found for them: with
+  a request, 4 answers passed 50,000 characters before, and now the longest is 23,977.
+- Claude Code 2.1.316 and 2.1.358 showed an answer of 65,802 characters whole from a tool that asks for it, and saved
+  the same answer to a file from one that does not.
+- `/burgess:kg-ground` twice on copies of that project. Both judged the claim. One grounder asked, read the answer whole
+  and quoted its two closest passages. Both found that the article does not state the claim, and it waits as before,
+  now with the reason on record.
+
+### Tests
+
+- `tests/test_fix_requested_context_fits.py` (9 tests). On 0.38.28, 6 fail; the 3 that pass pin what does not change:
+  the first answer, the refusals and the hold for a second grounder.
+
 ## 0.38.28 — 2026-12-30
 
 `/burgess:kg-sources find` now tells the work your claim waits for from works that are only close to it, and tells you

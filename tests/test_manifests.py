@@ -162,7 +162,7 @@ _NS = "mcp__plugin_burgess_burgess__"
 
 
 def _registered_mcp_tools() -> set:
-    """The set of MCP tool basenames the server actually registers (every @mcp.tool() in _register)."""
+    """The set of MCP tool basenames the server actually registers (every @mcp.tool(…) in _register)."""
     src = (ROOT / "scripts" / "kg_engine" / "server.py").read_text(encoding="utf-8")
     # tolerate intervening decorators between @mcp.tool() and the def (e.g. the @_tool_result transport
     # envelope) so the scrape stays robust to wrapper decorators.
@@ -175,7 +175,7 @@ def _registered_mcp_tools() -> set:
     # while this one stays flat at ~0.02 ms. Both scrape the same set of tools from server.py.
     return set(
         re.findall(
-            r"@mcp\.tool\(\)[ \t]*\n(?:[ \t]*@[\w.]+[ \t]*\n)*[ \t]*def[ \t]+(\w+)[ \t]*\(", src
+            r"@mcp\.tool\([^()\n]*\)[ \t]*\n(?:[ \t]*@[\w.]+[ \t]*\n)*[ \t]*def[ \t]+(\w+)[ \t]*\(", src
         )
     )
 

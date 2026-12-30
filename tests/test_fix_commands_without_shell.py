@@ -142,7 +142,7 @@ def test_every_engine_tool_the_three_commands_name_exists(engine):
         def __init__(self):
             self.tools = set()
 
-        def tool(self):
+        def tool(self, **_kw):
             def deco(fn):
                 self.tools.add(fn.__name__)
                 return fn

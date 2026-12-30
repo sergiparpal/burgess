@@ -250,7 +250,7 @@ def test_the_policy_tool_describes_the_notes_path():
         def __init__(self):
             self.tools = {}
 
-        def tool(self):
+        def tool(self, **_kw):
             def deco(fn):
                 self.tools[fn.__name__] = fn
                 return fn

@@ -1672,8 +1672,8 @@ under another, the relation already grounded, and the lead stayed pending, since
     item of more than 12), and is shown at that paragraph. A file found for the item with no such paragraph gives up
     to 3 sections that share two of its words. Every file gives its best section before any gives a second, at most 6
     in all (`WAITED_SECTIONS`); `not_shown` names the files with none.
-  - A section whose excerpt `source_context`, `support_context`, `requested_context`, `search_context` or
-    `against_context` already gives is counted in `repeated`, not given twice.
+  - A section whose excerpt `source_context`, `support_context`, `search_context` or `against_context` already
+    gives is counted in `repeated`, not given twice.
   - `edited`, when there are any: the notes among `new_files` that were there when the item was recorded and have
     been edited since. Only the paragraphs a note gained are ranked, the ones that can wake the item (0.37.1).
   - `new_files` is empty for an item asked for by a focus that no source brings back. Absent for an item never
@@ -1693,7 +1693,11 @@ under another, the relation already grounded, and the lead stayed pending, since
     `source_context` is, with `repeated` and a `note` (for a claim whose passage left its file, the sections of
     that file, with `files`: see `span_gone` above). One request per item while the item and the sources (and
     the policy) are what they are now (`_current_request`): asking again gives back the first words and
-    sections. Every request goes to `.kg-ground-requests.jsonl`. Refusals: `terms-too-many` (with `max`),
+    sections. Every request goes to `.kg-ground-requests.jsonl`. The answer holds the item (`edge` with its two
+    nodes and `span_in_source`, or `node`), `requested_context` and `not_repeated`, a line that says so, and none
+    of the other views (0.38.29): they are in the answer without `terms`, which a grounder reads first. Through
+    0.38.28 it repeated them all, and for a claim with a long source found for it that made 59,021 characters,
+    more than Claude Code shows (below). Refusals: `terms-too-many` (with `max`),
     `terms-empty`, and `terms-not-allowed` for an item with a held verdict. A refusal records nothing.
     Since 0.28.2 the request is due before an item a usable source was found for is recorded unsupported:
     `kg_record_unsupported` (§1.26) answers `terms-not-asked` until one is on record against the sources as they
@@ -1705,6 +1709,9 @@ under another, the relation already grounded, and the lead stayed pending, since
     used. The first grounder's note is kept in the ledger and not shown, since it would anchor the second one.
 - All free text leaves through the SESSION scrub (`kg_scrub`), so a `support_span` copied back to `kg_ground`,
   placeholders included, restores and verifies.
+- The tool declares `_meta["anthropic/maxResultSizeChars"]` = 100,000 (0.38.29). Claude Code saves an MCP tool's
+  answer past 50,000 characters to a file unless the tool declares more, and a grounder has no tool to read a file.
+  The longest first answer in the field was 42,105 characters.
 - `ok: false` for an unknown id, or a `kind` other than `edge`/`node`.
 
 ### 1.23 `mcp__plugin_burgess_burgess__kg_record_attack(hub_id, question, reason="no-span")`

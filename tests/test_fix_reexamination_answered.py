@@ -466,7 +466,7 @@ def test_the_tool_texts_describe_the_answer_and_the_queue():
         def __init__(self):
             self.tools = {}
 
-        def tool(self):
+        def tool(self, **_kw):
             def deco(fn):
                 self.tools[fn.__name__] = fn
                 return fn

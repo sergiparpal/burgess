@@ -302,7 +302,7 @@ def test_the_policy_tool_is_registered():
         def __init__(self):
             self.tools = {}
 
-        def tool(self):
+        def tool(self, **_kw):
             def deco(fn):
                 self.tools[fn.__name__] = fn
                 return fn

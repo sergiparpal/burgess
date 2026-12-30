@@ -41,7 +41,7 @@ class _FakeMCP:
     def __init__(self):
         self.tools: dict = {}
 
-    def tool(self):
+    def tool(self, **_kw):
         def deco(fn):
             self.tools[fn.__name__] = fn
             return fn

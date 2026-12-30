@@ -173,7 +173,7 @@ def test_the_command_and_the_tool_say_what_set_aside_holds(engine):
         def __init__(self):
             self.docs = {}
 
-        def tool(self):
+        def tool(self, **_kw):
             def deco(fn):
                 self.docs[fn.__name__] = fn.__doc__ or ""
                 return fn
