@@ -2157,8 +2157,9 @@ graph cannot; 0.21.0–0.23.1 built the registry, the levels and the policy, and
  "items": [{"id": "idea-atasco-fabrica-agentes-c1a", "kind": "node",
             "text": "Comprimir el historial de acciones del agente y vigilar la ratio de compresión: …",
             "terms": ["comprimir", "historial", "acciones", "agente", "vigilar", "ratio", "compresión"],
-            "looked_for": "Looked for … Closest: …", "waiting_since": "2026-11-22T17:28:00+00:00",
-            "searched": [], "proposed": []}]}
+            "looked_for": "Looked for … Closest: …", "reported_work": "",
+            "waiting_since": "2026-11-22T17:28:00+00:00",
+            "searched": [], "proposed": [], "run_notes": []}]}
 ```
 
 - `openalex_budget_left_usd` (0.24.3) — what OpenAlex said was left of the network's free daily budget at the
@@ -2170,8 +2171,17 @@ graph cannot; 0.21.0–0.23.1 built the registry, the levels and the policy, and
   (§1.21) still names nodes by id and label. `limit` is 1–20.
 - The order: the items never searched first, then the ones searched longest ago (the search ledger, §1.32).
 - `text` is what the item claims (a node's label and body without its lineage lines and verdict paragraphs; an
-  edge's ends, relation and span), `terms` its content words, `looked_for` its grounder's note, `searched` the
-  last 8 searches logged for it and `proposed` the last 6 candidates proposed for it. Egress-scrubbed.
+  edge's ends, relation and span), `terms` its content words, `looked_for` its grounder's note, and `searched` the
+  last 8 searches logged for it. Egress-scrubbed.
+- `reported_work` (0.38.28) — the work the item waits for, when it was recorded as another work's finding
+  (`reported: <work>`, §1.26), else `""`. It is the start of that note, at most 200 characters.
+- `proposed` — the works earlier runs proposed for it, `{url, title, doi, level, stance, at, is_reported_work?,
+  registered_as?}`. Since 0.38.28 each work comes once (the same DOI, address or title), as it was last proposed, at
+  most 8 with the work the item waits for always among them (`proposed_total` says how many there were), and
+  `registered_as` names the source it is already: the item still waits, so its grounder was not convinced or the
+  source is not usable. `run_notes` are the last 3 notes the scouts left, `{at, note}`: a run that proposes nothing
+  says there why. Through 0.38.27 `proposed` was the last 6 candidates with no date, and the notes were never read
+  again.
 - With nothing recorded, `note` says that an item waits once a grounder judged it and recorded that no usable
   source supports it; with records but nothing waiting, that the new sources are to be judged first.
 
@@ -2243,6 +2253,11 @@ Read a candidate page for an item without registering it (0.24.0). The engine fe
   names the words of the text shown. To read the rest, probe again with the `not_shown` words alone as `terms` and no
   `item_id`. Through 0.38.23 a line showed its first 900 characters without saying so, and `matched` named words that
   the text did not hold.
+- `other_passages` (0.38.28) — up to 3 more paragraphs, in the same form with at most 700 characters of a line, for
+  the words among `terms` that the page holds and none of the `passages` shows (`evidence.other_passages`; absent when
+  there are none). One word is enough for these; a paragraph of `passages` has to share two. `words_not_shown` names
+  the words still left after them. All of these are a few paragraphs, never the whole page: they show what a page
+  says, and not what it lacks.
 - `registered_as` names a registered copy of the same page (same bytes, URL or DOI).
 - `authors` / `authors_total` (0.25.1) — the names the page declares as its authors, as §1.27's preview gives
   them; empty when it names none.
@@ -2260,8 +2275,9 @@ Log for an item what the engine did not see (0.24.0): the scout's web searches a
 - `searches` — `[{query, stance, results}]`: each web search, `stance` for or against, `results` the number of
   hits looked at, 0 for an empty search. Empty searches are logged too: what was searched and found nothing is
   part of the record.
-- `proposed` — `[{url, title, doi, level, stance}]`: the candidates the scout proposes. `kg_source_add` matches a
-  page registered later to these by URL, DOI or title (§1.27).
+- `proposed` — `[{url, title, doi, level, stance, is_reported_work}]`: the candidates the scout proposes.
+  `kg_source_add` matches a page registered later to these by URL, DOI or title (§1.27). `is_reported_work` (0.38.28)
+  is true for the work the item waits for, false for any other.
 - `note` — what the scout found, or why nothing.
 
 ```json
@@ -2277,6 +2293,11 @@ Log for an item what the engine did not see (0.24.0): the scout's web searches a
   OpenAlex refused for want of budget in that window, both catalogue searches are owed to the web.
   The scout runs what is missing and records it before it reports the item. On the field run of 2026-11-23 two
   scouts with three items each ran no against search for any of the six, and the web search for two.
+- `check_stance` (0.38.28) — for an item with a `reported_work` (given here too), the titles of the candidates logged
+  as `supports` that are not marked as that work. Another study with a similar result, or a text that reports the
+  work, does not state the claim: it is `related`. The `hint` asks the scout to read those passages again and record
+  the corrected candidates, whose last stance is the one `kg_source_find` shows. The candidates are logged all the
+  same, and nothing is changed: whose finding a claim is, is not for the engine to tell.
 - `item-not-found`, or a refusal naming the malformed search or candidate; nothing is written then.
 
 ### 1.35 `mcp__plugin_burgess_burgess__kg_eval(step, run="", graph="", iterations="")`

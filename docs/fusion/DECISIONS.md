@@ -8507,3 +8507,48 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   with a span moved since the record, the claim is read as through 0.38.26.
 - **Pinned in:** `tests/test_fix_support_of_a_reported_claim.py` (22 tests). On 0.38.26, 16 fail; the 6 that pass pin
   what does not change.
+
+## A search knows the work a claim waits for, and what earlier searches found (2026-12-30)
+
+- **What it answers:** the review of the second test project's second `find 4` (2026-12-30, on 0.38.27). Its four items
+  are each recorded `reported: <work>` (0.29.5), so each waits for one work. The scouts proposed 12 other works and
+  called three of them support, and the command advised registering two experiments for the claim that a third
+  experiment's figure shows something. Neither states it, so a grounder would have recorded the claim again. The
+  26 searches, the quotations and the authors were right: what was wrong is what the results were said to be good for.
+  - The ledger already held where the cited works are: two proposed on 2026-12-28, the other two in the scouts' notes
+    («an arXiv preprint (level 4), above required_level 1; not proposed»). `kg_source_find` returned the last six
+    proposals with no date and never the notes, and neither the scout's contract nor the command said to show either.
+- **Decision:**
+  - `kg_source_find` names the work (`reported_work`) and gives the earlier runs' findings (`_earlier_find`): each work
+    once, as last proposed, with its date and `registered_as`, and the last three notes.
+  - `supports` needs a passage that states the claim itself, as that text's own finding. A claim about one study's
+    result can be stated by that study alone. The test is the claim, not the work: a claim that a lamp prevents
+    false starts, first met in a report, is supported by any study whose own finding is that.
+  - `kg_source_record_search` asks about a `supports` given to another work than the one waited for (`check_stance`),
+    as `missing` asks for a search left out (0.24.2). A rule in the contract alone had not held there either.
+  - The command recommends only the work waited for or a candidate that states the claim, and otherwise «Ninguno».
+  - `kg_source_probe` adds `other_passages`: up to three paragraphs for the words searched for that the page holds and
+    the best passages do not show. Whether the cited work states the claim now decides what is recommended, and the
+    three best paragraphs gather where a page speaks of its subject (below).
+- **Rejected alternatives:**
+  - *The engine turns such a `supports` into `related`.* Whether the passage states the claim is a reading, and the
+    replication of a cited study does support a claim that is not about that study.
+  - *Refuse `find` for an item whose work is known to be unusable.* A reviewed version may have appeared since, and
+    looking for it is the one search worth repeating.
+  - *Read the author and year in the note to recognize the work.* The note is prose («METR study [16]»), and a
+    candidate's record holds no authors. The scout says which one it is (`is_reported_work`).
+  - *Rewrite the stances already logged.* The ledger is a log. The command does not recommend an earlier run's
+    `supports` for such an item unless it is the work itself.
+  - *Tell the scout which words it was not shown, and leave it to ask* (`words_not_shown` alone). Tried live: the scout
+    did not ask. And asking showed nothing, since the best passages need two words in one paragraph.
+- **Checked live** (2026-12-30, headless on copies of the project, Claude Code 2.1.316):
+  - `find 4`: each cited work named with its state, 15 earlier works listed, no new candidate. Only BEACon-TD was
+    recommended, the one cited work at an accepted level, to be saved by hand. $1.15, 142 s.
+  - The BEACon-TD item three times more, $0.40 to $0.46 each. With the contract asking for the open copy, the scout saw
+    3 paragraphs of 79,000 characters and wrote that it had no passage on prioritizing. With `words_not_shown`, it
+    wrote «in the passages read» and did not ask. With `other_passages`, it quoted the study's sentence on
+    «prioritizing them based on severity», said why that is not the claim, and the command recommended «Ninguno».
+  - No scout logged a near work as `supports`, so `check_stance` was seen only in the tests and in a call by hand on
+    the project's copy.
+- **Pinned in:** `tests/test_fix_find_knows_the_cited_work.py` (22 tests). On 0.38.27, 20 fail; the 2 that pass pin
+  what does not change.

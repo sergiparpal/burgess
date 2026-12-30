@@ -168,6 +168,14 @@ and left unverified because no usable source supports them. It proposes; the use
    its completion notice. A launch is not a return (0.36.1).
 3. Show the candidates, numbered across the whole run, item by item:
    - the item: its id and the first line of its `text`;
+   - when it has a `reported_work`, the work it waits for and what is known of it (0.38.28): whether it is among the
+     candidates, or else where it is published and at what level, from the scout's `reported_work` line, the item's
+     `proposed` and its `run_notes`. Say it even when nothing changed since the last run;
+   - what earlier runs proposed for it (`proposed`, 0.38.28) that is not among this run's candidates, a line each:
+     title, date (`at`), level, stance and address. One whose level the project accepts and that is not a source yet
+     gets a number like the new ones, so the user can pick it. One with `registered_as` has none: it is a source
+     already, and the item still waits. One above `required_level` has none either: say that it can support nothing
+     in this project;
    - each candidate: its number, title, its authors when the scout's candidate carries them (`authors`, which
      the scout copies from the engine; with none, name no author), venue and year, the proposed level and role
      with the reason, the stance
@@ -182,8 +190,16 @@ and left unverified because no usable source supports them. It proposes; the use
    run of 2026-12-06 the report never told the user that 6 searched items were 6 of 120. Say once that a level is
    a proposal from the catalogue's facts and the page's metadata, and a stance is the scout's reading of one
    passage, never a verdict: `/burgess:kg-ground` judges after a source is registered.
-4. **Stop and ask which numbers to register**, with the exact reply to type, for example «Registra 1 y 4».
-   Several at once is fine. Register nothing before the user answers.
+4. **Stop and ask which numbers to register**, with the exact reply to type, for example «Registra 1 y 4», or
+   «Ninguno». Several at once is fine. Register nothing before the user answers.
+   **Recommend a candidate only for what it can do (0.38.28).** To verify an item, recommend the work it waits for,
+   when its level is accepted and its text was not found to lack the claim, or a candidate whose stance is
+   `supports`. For an item with a `reported_work`, one that an earlier run proposed as `supports` counts only when it
+   is that work: runs before 0.38.28 gave that stance to works that were only close. Never recommend a `related`
+   one to verify an item: say in a line that such a source leaves the item waiting.
+   When no item has one to recommend, say so plainly and recommend «Ninguno»: the items go on waiting, and nothing is
+   lost. (In the field run of 2026-12-30 the user was advised to register two other experiments for a claim about one
+   experiment's figure.)
 5. For the numbers the user picks, run `add` with each candidate's address: the previews, then the proposals
    together (start from the scout's level, role and reason, corrected by what each preview shows), then one
    confirmation for all of them, with the exact reply to type («Confirmo todas», or the corrections). Then call

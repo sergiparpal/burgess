@@ -5670,7 +5670,7 @@ class KGEngine:
     _search_lock = threading.Lock()   # one engine per session; its scouts log from parallel tool calls
     FIND_LIMIT = 6
     FIND_LIMIT_MAX = 20
-    _FIND_EGRESS_KEYS = frozenset({"text", "abstract", "looked_for", "query"})
+    _FIND_EGRESS_KEYS = frozenset({"text", "abstract", "looked_for", "reported_work", "query"})
 
     def _wake_context(self, state: dict, nodes) -> dict:
         """What `_new_source_wakes` needs for one plan: the usable files by hash with their texts, the items each
@@ -5949,8 +5949,9 @@ class KGEngine:
         (the word rules of `kg_ground_plan`; through 0.24.0 only the id and the label, and a pin's label is cut at
         80 characters). At most `limit` (default 6, at most 20) are returned, the ones
         never searched first, then the ones searched longest ago. Each comes with what it claims (`text`), its
-        content words (`terms`), what its grounder looked for and did not find (`looked_for`), and the searches
-        and proposals already logged for it. Read-only."""
+        content words (`terms`), what its grounder looked for and did not find (`looked_for`), the work it waits for
+        when it was recorded as another work's finding (`reported_work`, 0.38.28), and the searches, proposals and
+        notes already logged for it (`_earlier_find`). Read-only."""
         from .evidence import QUERY_MAX_CHARS
         from .groundplan import focus_matches, node_terms
         try:
@@ -5997,11 +5998,11 @@ class KGEngine:
             items.append({
                 "id": item.id, "kind": kind, "text": self._claim_text(kind, item, nodes),
                 "terms": [t for t in terms if not t.isdigit()][:16],
-                "looked_for": rec.get("note", ""), "waiting_since": rec.get("at", ""),
+                "looked_for": rec.get("note", ""), "reported_work": self._work_waited_for(rec),
+                "waiting_since": rec.get("at", ""),
                 "searched": [{k: r.get(k) for k in ("at", "backend", "query", "stance", "results")}
                              for r in history if r.get("type") == "search"][-8:],
-                "proposed": [c for r in history if r.get("type") == "proposed"
-                             for c in (r.get("candidates") or [])][-6:]})
+                **self._earlier_find(history)})
         today = utcnow()[:10]
         out = {"ok": True, "focus": focus, "items": items, "waiting_total": len(waiting),
                "never_searched": sum(1 for w in waiting if not last(w[1].id)), "limit": limit,
@@ -6021,6 +6022,70 @@ class KGEngine:
             out["note"] = ("no waiting item matches" if focus else
                            "every recorded item has a new usable source to be judged against: run /burgess:kg-ground")
         return self._scrub_egress(out, self._FIND_EGRESS_KEYS)
+
+    EARLIER_CANDIDATES = 8
+    EARLIER_NOTES = 3
+    WORK_NAME_CHARS = 200
+
+    @classmethod
+    def _work_waited_for(cls, rec: "dict | None") -> str:
+        """The work an unsupported record names (`groundplan.reported_work`), or "" (0.38.28). A grounder writes its
+        reason after the name in the same note, so what is given is the note's start: the whole of it is the
+        item's `looked_for`."""
+        from .groundplan import reported_work
+        work = reported_work((rec or {}).get("note", ""))
+        return work if len(work) <= cls.WORK_NAME_CHARS else work[:cls.WORK_NAME_CHARS].rstrip() + "…"
+
+    def _earlier_find(self, history: "list[dict]") -> dict:
+        """What the earlier runs found for an item, from its ledger records (0.38.28): `proposed`, each work once, as
+        it was last proposed (`at`), with `registered_as` when it is a source already; `proposed_total` when more
+        were proposed than the `EARLIER_CANDIDATES` shown, the work the item waits for never being one left out; and
+        `run_notes`, the last `EARLIER_NOTES` notes the scouts left, where a run says why it proposed nothing.
+        Through 0.38.27 the answer held the last six candidates with no date, a work proposed twice counted twice,
+        and the notes were never read again: in the field run of 2026-12-30 a second search found the cited works
+        of three claims in the log and told the user of none."""
+        from .evidence import same_title
+
+        def norm(u) -> str:
+            return str(u or "").strip().rstrip("/").lower()
+
+        def same(a: dict, b: dict) -> bool:
+            return bool((a.get("doi") and a.get("doi") == b.get("doi"))
+                        or (norm(a.get("url")) and norm(a.get("url")) == norm(b.get("url")))
+                        or same_title(str(a.get("title") or ""), [str(b.get("title") or "")])
+                        or same_title(str(b.get("title") or ""), [str(a.get("title") or "")]))
+
+        works: "list[dict]" = []
+        notes: "list[dict]" = []
+        for r in history:
+            if r.get("type") != "proposed":
+                continue
+            for c in r.get("candidates") or []:
+                if not isinstance(c, dict):
+                    continue
+                c = {**c, "at": r.get("at", "")}
+                known = next((w for w in works if same(w, c)), None)
+                if known is not None:   # proposed again: the later reading stands, in the later place
+                    works.remove(known)
+                    c = {**known, **c}
+                works.append(c)
+            if str(r.get("note") or "").strip():
+                notes.append({"at": r.get("at", ""), "note": r["note"]})
+        records = list(self.evidence_registry().records.values()) if works else []
+        for w in works:
+            names = sorted(r.name for r in records
+                           if same(w, {"doi": r.doi, "url": r.url, "title": r.title})
+                           or (norm(w.get("url")) and norm(w.get("url")) == norm(r.final_url)))
+            if names:
+                w["registered_as"] = names
+        named = [w for w in works if w.get("is_reported_work")]
+        rest = [w for w in works if not w.get("is_reported_work")]
+        room = max(0, self.EARLIER_CANDIDATES - len(named))
+        shown = named + (rest[-room:] if room else [])
+        out: dict = {"proposed": shown, "run_notes": notes[-self.EARLIER_NOTES:]}
+        if len(works) > len(shown):
+            out["proposed_total"] = len(works)
+        return out
 
     def kg_source_search(self, query: str, item_id: str = "", stance: str = "for", results=None) -> dict:
         """Search OpenAlex, the open catalogue of scholarly works, for `query` (0.24.0): through the engine, so the
@@ -6085,8 +6150,8 @@ class KGEngine:
         its title, the authors it names (0.25.1), the date and DOI it declares, its journal, the level hint its
         metadata gives, and the paragraphs
         that share the most of `terms` (the scout's search words, in the page's language) and of the item's own
-        words, cut from the page as the engine would copy it. `registered_as` names a registered copy of the same
-        page. The read is logged for the item, so registering the page later wakes it."""
+        words, cut from the page as the engine would copy it, then up to three more (`other_passages`, 0.38.28) for
+        the words the page holds and none of those shows. `words_not_shown` names any still left. `registered_as` names a registered copy of the same page. The read is logged for the item, so registering the page later wakes it."""
         from . import evidence as ev
         from .groundplan import node_terms
         url = (url or "").strip()
@@ -6116,6 +6181,7 @@ class KGEngine:
             own = node_terms(item.label, item.body) if kind == "node" else Projector._claim_words(item, kind, nodes)
             words += [w for w in own if w not in words and not w.isdigit()]
         passages = ev.best_passages(copy.text, words)
+        others = ev.other_passages(copy.text, words, passages)
         venue = copy.meta.get("citation_journal_title") or copy.meta.get("citation_conference_title") or ""
         hint, why = (1, f"declares a journal or conference ({venue}): level 1 when it is peer-reviewed") if venue \
             else (None, "the page's metadata names no journal or conference")
@@ -6132,6 +6198,11 @@ class KGEngine:
                "publisher": copy.meta.get("citation_publisher", ""), "site": copy.meta.get("og:site_name", ""),
                "chars": len(copy.text), "extractor": copy.extractor, "level_hint": hint, "level_hint_reason": why,
                "passages": passages, "terms": words}
+        if others:
+            out["other_passages"] = others
+        left_out = ev.words_not_shown(copy.text, words, passages + others)
+        if left_out:
+            out["words_not_shown"] = left_out
         if registered:
             out["registered_as"] = registered
         if logged:
@@ -6141,10 +6212,14 @@ class KGEngine:
     def kg_source_record_search(self, item_id: str, searches=None, proposed=None, note: str = "") -> dict:
         """Log what a scout did for an item that the engine did not see (0.24.0): its web searches (`searches`:
         `[{query, stance, results}]`, `results` the number of hits it looked at, 0 for an empty search) and the
-        candidates it proposes (`proposed`: `[{url, title, doi, level, stance}]`), with a `note`. Empty searches
-        are logged too: what was searched and found nothing is part of the record. Since 0.24.2 the answer names
-        the required searches still `missing` for the item (`_missing_searches`), so a scout that skipped one
-        learns it before it reports. Writes only the ledger."""
+        candidates it proposes (`proposed`: `[{url, title, doi, level, stance, is_reported_work}]`), with a `note`.
+        Empty searches are logged too: what was searched and found nothing is part of the record. Since 0.24.2 the
+        answer names the required searches still `missing` for the item (`_missing_searches`), so a scout that
+        skipped one learns it before it reports. Since 0.38.28 it names in `check_stance` the candidates logged as
+        `supports` for an item that waits for another work (`reported_work`) without being marked as that work
+        (`is_reported_work`): another study with a similar result does not state what that work found, and in the
+        field run of 2026-12-30 two such were recommended to the user. The engine cannot tell whose finding a claim
+        is, so it asks and changes nothing. Writes only the ledger."""
         kind, item, _nodes = self._canon_item(item_id)
         if item is None:
             return {"ok": False, "error": "item-not-found", "item": item_id}
@@ -6179,10 +6254,13 @@ class KGEngine:
             if not isinstance(c, dict) or not str(c.get("url") or c.get("doi") or "").strip():
                 return {"ok": False, "error": "each proposed candidate names its url (or doi)"}
             from .evidence import bare_doi
-            keep.append({"url": str(c.get("url") or "")[:500], "title": str(c.get("title") or "")[:200],
-                         "doi": bare_doi(c.get("doi") or c.get("url") or ""),
-                         "level": c.get("level") if c.get("level") in (1, 2, 3, 4, 5) else None,
-                         "stance": str(c.get("stance") or "")[:20]})
+            cand = {"url": str(c.get("url") or "")[:500], "title": str(c.get("title") or "")[:200],
+                    "doi": bare_doi(c.get("doi") or c.get("url") or ""),
+                    "level": c.get("level") if c.get("level") in (1, 2, 3, 4, 5) else None,
+                    "stance": str(c.get("stance") or "")[:20]}
+            if isinstance(c.get("is_reported_work"), bool):
+                cand["is_reported_work"] = c["is_reported_work"]
+            keep.append(cand)
         if keep or note:
             records.append({"type": "proposed", "item": item.id, "kind": kind, "candidates": keep,
                             "note": " ".join((note or "").split())[:1000]})
@@ -6191,10 +6269,23 @@ class KGEngine:
             return {"ok": False, "error": problem, "item": item.id}
         out = {"ok": True, "item": item.id, "searches": len(searches), "proposed": len(keep),
                "missing": self._missing_searches(item.id)}
+        hints = []
         if out["missing"]:
-            out["hint"] = ("run the missing searches for this item, then record them (searches only: the proposals "
-                           "are logged already)")
-        return out
+            hints.append("run the missing searches for this item, then record them (searches only: the proposals "
+                         "are logged already)")
+        work = self._work_waited_for(self._unsupported_pins().get((kind, item.id)))
+        near = [c["title"] or c["url"] or c["doi"] for c in keep
+                if c["stance"].strip().lower() == "supports" and not c.get("is_reported_work")] if work else []
+        if near:
+            out["reported_work"], out["check_stance"] = work, near
+            hints.append("this item waits for `reported_work`. A candidate that is not that work supports the claim "
+                         "only when its passage states the claim itself, as its own finding: a similar result of "
+                         "another study, or a report of that work, is `related`. Correct the stance in what you "
+                         "return and record the corrected candidates again (the last stance stands), with "
+                         "`is_reported_work: true` on the work itself")
+        if hints:
+            out["hint"] = "; ".join(hints)
+        return self._scrub_egress(out, self._FIND_EGRESS_KEYS)
 
     # The three searches a scout owes every item (0.24.2): the catalogue for and against, and the web for. On the
     # field run of 2026-11-23 two scouts with three items each ran no `against` search for any of the six and the
@@ -9351,8 +9442,11 @@ def _register(mcp, engine: KGEngine) -> None:
     def kg_source_find(focus: str = "", limit: int = 6) -> dict:
         """The graph items waiting for an outside source, for /burgess:kg-sources find: the ones a grounder judged
         and recorded as unsupported that no new usable source wakes. Each comes with what it claims (`text`), its
-        content words (`terms`), what its grounder looked for and did not find (`looked_for`), and the searches and
-        proposals already logged for it, the never-searched first. `focus` keeps the items whose text or id holds
+        content words (`terms`), what its grounder looked for and did not find (`looked_for`), the work it waits for
+        when a text only reported that work's finding (`reported_work`), and what earlier runs logged for it: the
+        searches (`searched`), the works `proposed` (each once, with its date, level and stance, and
+        `registered_as` when it is a source already) and the scouts' `run_notes`. The never-searched come first.
+        `focus` keeps the items whose text or id holds
         every one of its words (accents ignored); `limit` is 1-20 (default 6). Also `waiting_total`,
         `required_level` (the project's policy) and `openalex_searches_today`. Read-only."""
         return engine.kg_source_find(focus=focus, limit=limit)
@@ -9381,7 +9475,9 @@ def _register(mcp, engine: KGEngine) -> None:
         empty when it names none), published date, DOI, venue, a `level_hint`, and the `passages` (verbatim
         paragraphs) that share the most of `terms` (your search words, in the page's language) and of the item's
         own words. A passage with `cut` is part of a longer paragraph (characters left out `before` and `after`);
-        `not_shown` names the matched words only there. `registered_as` names a registered copy of the same page.
+        `not_shown` names the matched words only there. `other_passages` are up to three more paragraphs, for the
+        words the page holds and none of the passages shows; `words_not_shown` names any still left. All of them are
+        a few paragraphs, never the whole page. `registered_as` names a registered copy of the same page.
         Logged for the item, so registering the page later wakes it."""
         return engine.kg_source_probe(url=url, item_id=item_id, terms=terms)
 
@@ -9391,10 +9487,12 @@ def _register(mcp, engine: KGEngine) -> None:
                                 note: str = "") -> dict:
         """Log for an item what the engine did not see: your web searches (`searches`: [{query, stance: for |
         against, results: how many hits you looked at, 0 when none}]) and the candidates you propose
-        (`proposed`: [{url, title, doi, level, stance}]), with a `note`. Log every web search, the empty ones
-        too. `missing` lists the required searches the log does not hold for this item yet (catalogue for,
-        catalogue against, web for): run them and record them before you report the item. Writes only the search
-        log."""
+        (`proposed`: [{url, title, doi, level, stance, is_reported_work}]), with a `note`. Log every web search, the
+        empty ones too. `is_reported_work` is true for the work the item waits for (`reported_work` in
+        kg_source_find). `missing` lists the required searches the log does not hold for this item yet (catalogue
+        for, catalogue against, web for): run them and record them before you report the item. `check_stance` names
+        the candidates you logged as `supports` for an item that waits for another work: read the `hint`. Writes
+        only the search log."""
         return engine.kg_source_record_search(item_id, searches=searches, proposed=proposed, note=note)
 
     @mcp.tool()

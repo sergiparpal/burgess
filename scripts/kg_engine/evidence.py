@@ -1585,28 +1585,71 @@ def best_passages(text: str, terms: "list[str]", k: int = PASSAGES, max_chars: i
     the whole line. Of the 20 candidate pages the field's scouts had read by 2026-12-28, 15 were cut, and in 8 a
     matched word was in the part left out. In one it was the paper's own mechanism, so its scout proposed the paper as
     merely related and told the user that the page was cut short."""
-    from .buildplan import _forms
     from .groundplan import rank_units, text_forms, text_units
     units = text_units(text or "", max_chars)
     if not units or not terms:
         return []
     unit_forms = [text_forms(text[a:b]) for a, b in units]
+    return [_passage(text, units[i], matched, unit_forms, shown_chars)
+            for _score, i, matched in rank_units(unit_forms, terms)[:k]]
+
+
+def _passage(text: str, unit: "tuple[int, int]", matched: "list[str]", unit_forms: "list[set[str]]",
+             shown_chars: int) -> dict:
+    """One paragraph as `best_passages` gives it: whole, or its best run of sentences with what was left out."""
+    from .buildplan import _forms
+    from .groundplan import text_forms
+    a, b = unit
+    if b - a <= shown_chars:
+        return {"text": text[a:b], "matched": matched}
+    # log(1 + units / units that use it): `rank_units`' weight, kept above zero so that a page of one paragraph,
+    # where every word is in every unit, still tells one window from another.
+    weights = {t: math.log1p(len(unit_forms) / sum(1 for fs in unit_forms if _forms(t) & fs)) for t in matched}
+    b = a + len(text[a:b].rstrip())
+    s, e = _window(text, a, b, weights, shown_chars)
+    shown = text_forms(text[s:e])
+    entry = {"text": text[s:e], "matched": [t for t in matched if _forms(t) & shown],
+             "cut": {"before": s - a, "after": b - e}}
+    left_out = [t for t in matched if not _forms(t) & shown]
+    if left_out:
+        entry["not_shown"] = left_out
+    return entry
+
+
+def words_not_shown(text: str, terms: "list[str]", passages: "list[dict]") -> "list[str]":
+    """The `terms` that `text` holds and none of `passages` shows, by the same word rule (0.38.28)."""
+    from .buildplan import _forms
+    from .groundplan import text_forms
+    page = text_forms(text or "")
+    shown = {f for p in passages for f in text_forms(p["text"])}
+    return [t for t in terms if _forms(t) & page and not _forms(t) & shown]
+
+
+OTHER_PASSAGES = 3
+OTHER_SHOWN_CHARS = 700
+
+
+def other_passages(text: str, terms: "list[str]", passages: "list[dict]", k: int = OTHER_PASSAGES,
+                   max_chars: int = PASSAGE_CHARS, shown_chars: int = OTHER_SHOWN_CHARS) -> "list[dict]":
+    """Up to `k` more paragraphs of `text`, for the `terms` it holds and none of `passages` (`best_passages` of it)
+    shows (0.38.28): each time the one that holds the most of the words still missing, one being enough.
+
+    The best paragraphs share the most words, so they gather where the page speaks of its subject, and the one word a
+    claim turns on can sit elsewhere. On a live run of 2026-12-30 a scout saw 3 paragraphs of a study of 79,000
+    characters and wrote that it had nothing about setting priorities, a word it had searched for and the study uses
+    once, in the sentence nearest to the claim. Told which words it had not been shown, the next scout did not ask
+    for them, so they come with the answer. And asking for them had shown nothing: `best_passages` wants two words
+    in one paragraph, where these need not meet."""
+    from .groundplan import rank_units, text_forms, text_units
+    left = words_not_shown(text, terms, passages)
+    units = text_units(text or "", max_chars) if left else []
+    unit_forms = [text_forms(text[a:b]) for a, b in units]
     out: "list[dict]" = []
-    for _score, i, matched in rank_units(unit_forms, terms)[:k]:
-        a, b = units[i]
-        if b - a <= shown_chars:
-            out.append({"text": text[a:b], "matched": matched})
-            continue
-        # log(1 + units / units that use it): `rank_units`' weight, kept above zero so that a page of one paragraph,
-        # where every word is in every unit, still tells one window from another.
-        weights = {t: math.log1p(len(units) / sum(1 for fs in unit_forms if _forms(t) & fs)) for t in matched}
-        b = a + len(text[a:b].rstrip())
-        s, e = _window(text, a, b, weights, shown_chars)
-        shown = text_forms(text[s:e])
-        entry = {"text": text[s:e], "matched": [t for t in matched if _forms(t) & shown],
-                 "cut": {"before": s - a, "after": b - e}}
-        left_out = [t for t in matched if not _forms(t) & shown]
-        if left_out:
-            entry["not_shown"] = left_out
-        out.append(entry)
+    while left and len(out) < k:
+        ranked = rank_units(unit_forms, left, need=1)
+        if not ranked:
+            break
+        _score, i, matched = ranked[0]
+        out.append(_passage(text, units[i], matched, unit_forms, shown_chars))
+        left = words_not_shown(text, left, out)
     return out
