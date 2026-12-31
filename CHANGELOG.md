@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.38.33 — 2026-12-31
+
+When you tell a project where its notes are, `/burgess:kg-sources` no longer says that the next build will read them
+all.
+
+### Fixed
+
+- **The answer to `policy notes_path=…` says what the next build reads.**
+  - After a project's folder was moved, the command said that the next `/burgess:kg-build` would read its 13 notes,
+    939,000 characters, and advised a narrower path to avoid it. The graph already held every section, so there was
+    nothing to read.
+  - Now it says that a build reads only what the graph was not built from yet, and that the build tells how much that is.
+  - It no longer advises a narrower path. The claims written from a note you leave out would lose their file.
+- **A note that a build will take is no longer told as one the graph already holds.** The command took one for the other,
+  also for notes nobody had read yet.
+
+### Added
+
+- The manual says what to do when you move or rename a project's folder.
+
+### Upgrading
+
+- Nothing to do. A session opened before the update keeps the old text, so open a new one.
+
+### Checked
+
+- The same command on copies of the moved project (Claude Code 2.1.316). With the old text, three of three answers said
+  that the next build would read these notes. With the new one, five of five said that it reads only what is left.
+- On a new project with two notes nobody had read, none of four answers said that the graph held them.
+
+### Tests
+
+- `tests/test_fix_moved_notes_policy_text.py` (4 tests). On 0.38.32, the one on the texts fails; the other 3 pin what the
+  engine does and does not change.
+
 ## 0.38.32 — 2026-12-31
 
 Five fixes from an end-to-end test of every command. When you rewrite a sentence of your notes, its claim follows it,

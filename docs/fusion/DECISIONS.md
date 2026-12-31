@@ -8723,3 +8723,29 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   under Python 3.10 and 3.12 (4150), and under it on the 3.14 of the development machine (3846), because the compiler
   strips a docstring's indentation from 3.13 on. The text is shorter now (4040 at its longest), and
   `tests/test_fix_tool_descriptions_fit.py` measures the docstrings as the source indents them, on every Python.
+
+## Naming a project's notes does not make a build read them (2026-12-31)
+
+- **What it answers:** the user moved the test projects to another folder. One of them read its notes from the plugin's
+  `source_path`, which named the old place, so they typed `/burgess:kg-sources policy notes_path=.` in the new one. The
+  policy was right. The answer added that the next build would read the 13 notes, «some 939,000 characters», and to
+  limit the path first if they did not want that. The build plan had 269 sections: 222 covered, 35 recorded as holding
+  no edge, 12 skipped, none to read.
+- **Cause:** the command's text said «the next `/burgess:kg-build` reads the new notes». It was written in 0.23.0 for a
+  project that gets notes of its own, and a moved folder brings the same ones. The size came from adding each note's
+  `chars`. `built`, which says that a build takes the note, was also told as «already in the graph».
+- **Decision:** the text says that a build reads the sections the graph was not built from yet, that this result does not
+  count them, and what a narrower path costs. `built` is explained where the command reports the notes, in the tool's
+  description and in the reference. The list of `policy`'s fields names `notes_path`, which it left out.
+- **Rejected alternatives:**
+  - *Count the pending sections in the policy's answer.* The build plan already counts them, with the leads, the changed
+    sections and the cuts of long ones. A second count here would have to agree with it for ever.
+  - *Rename `built`.* It would break whoever reads the field, for a word the text can explain.
+  - *Warn when the new path leaves out a file that claims cite.* `/burgess:kg-ground` names those files (`files_missing`).
+    Nobody has narrowed a path by mistake yet; the text no longer advises it.
+- **Checked:** copies of the moved project and of a new one with two unread notes (Claude Code 2.1.316, 0.18 to 0.29 USD
+  each). On the moved project, the old text said 3 times of 3 that the next build would read the notes, and the new one
+  5 of 5 that it reads only what is left. `built` was told as «already in the graph» 4 of 4 with the old text, once of
+  the two unread notes, 1 of 3 with a first version that explained it further down, and none of 6 with it explained
+  first, 4 of them on the new project.
+- **Pinned in:** `tests/test_fix_moved_notes_policy_text.py` (4 tests).

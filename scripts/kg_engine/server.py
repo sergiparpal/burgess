@@ -6971,7 +6971,7 @@ class KGEngine:
 
     def _notes_listing(self) -> "list[dict]":
         """The configured files, each with its label under the policy, whether the user set its level, its
-        size, and whether it is built into the graph (0.22.0)."""
+        size, and whether a build extracts it (`built`: not that the graph already holds it; 0.22.0)."""
         vs, pol = self.verify_set(), self.evidence_policy()
         return [{"name": n, **note_label(pol, n), "recorded": pol.note(n)["recorded"], "chars": len(vs.for_file(n)),
                  "built": n in vs.content_names}
@@ -6982,7 +6982,7 @@ class KGEngine:
 
         `sources` are the registered external sources with their records; `notes` the configured files with
         their level (the policy's `notes_level` unless set per file), whether they are usable under the policy
-        and whether they are built into the graph; `policy` the project's evidence policy. `problems` and
+        and whether a build extracts them (`built`); `policy` the project's evidence policy. `problems` and
         `unregistered` name what the registry leaves out and why.
 
         `support` counts grounded edges and nodes by where their best support lies: `own` (the notes) and
@@ -9947,7 +9947,7 @@ def _register(mcp, engine: KGEngine) -> None:
     def kg_source_list() -> dict:
         """The registered external sources (name, title, url, level, role, marks, usable, build, dates, and the
         authors the page named when it was registered, since 0.25.1), the user's notes with their level and
-        whether they are usable and built, the project's `policy`, the
+        whether they are usable and whether a build extracts them (`built`), the project's `policy`, the
         files the registry leaves out and why (`problems`: an edited copy, a missing text, a bad policy;
         `unregistered`: a text with no record), and `support`: how many grounded edges and nodes rest on the
         notes and on external sources, each by level, or on an unchecked citation, with the claims whose

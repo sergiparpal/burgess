@@ -696,6 +696,10 @@ Each source also has a **role** (`primary`: the origin of the fact; `secondary`:
   them. `notes_path` names a folder, file or glob inside the project, `none` gives it no notes, and `default`
   goes back to `source_path`. A path outside the project is refused, so a repository you clone cannot point
   Burgess at your other files.
+- **If you move or rename the project's folder**, and its notes were the ones `source_path` names, name them again
+  from the new place: `policy notes_path=.` when they lie in the project's own folder. A build then reads only what the
+  graph was not built from yet, which may be nothing, and no verdict changes. A path that leaves out one of those notes
+  leaves its claims without their file: nothing judges them until the path covers it again.
 
 ### Arguments
 
