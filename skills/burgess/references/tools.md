@@ -2096,7 +2096,8 @@ The registered external sources and what the grounded claims rest on (0.21.0). R
   `chars`, and `authors` / `authors_total` when its page named them (registered since 0.25.1, §1.27); `by_level`
   and `usable` count them.
 - `notes[]` (0.22.0) — each configured file's `name`, label (`level`, `level_name`, `role`, `marks`, `usable`),
-  `recorded` (whether the user set its level), `chars` and `built`; `policy` — `{required_level, notes_level,
+  `recorded` (whether the user set its level), `chars` (its whole size) and `built` (a build extracts it; not that
+  the graph already holds it, which `kg_build_plan` says, §1.19); `policy` — `{required_level, notes_level,
   build_from_notes}` (§1.30); `usable_sources` (0.22.1) — how many files may support or refute, with a
   `warning` when none may.
 - `problems[]` — records left out, with `problem`: `text-edited` (the copy no longer matches its sha256, so the

@@ -67,7 +67,8 @@ Split it at the first space. The first word is the action, and the rest of the l
   spaces is wrapped in double quotes.
 - `policy` — the rest of the line is `key=value` pairs, or nothing to show the policy: `required` (1-4: the
   worst level that may still support or refute), `notes` (1-5: the level of a note with no level of its own),
-  `build_from_notes` (yes/no: whether the notes are extracted into the graph).
+  `build_from_notes` (yes/no: whether the notes are extracted into the graph), `notes_path` (where this project's
+  notes are: a path inside it, `none` or `default`).
 - Anything else: say which actions exist and stop.
 
 <!-- plain-words:begin (every command holds this block; tests/test_fix_annotators_and_plain_words.py keeps the ten identical) -->
@@ -233,8 +234,8 @@ Call `mcp__plugin_burgess_burgess__kg_source_list` and report:
 - `problems` (an edited copy is left out: the engine never vouches for a copy it did not write; the user
   registers the source again) and `unregistered` files, if any;
 - `notes`: each of the user's notes with its level (and whether the user set it or it is the default), and
-  whether it is usable and built into the graph; and the `policy`, with `usable_sources` (how many files may
-  support anything) and its `warning` when there is none.
+  whether it is usable and whether a build extracts it (`built`: not that the graph already holds it); and the
+  `policy`, with `usable_sources` (how many files may support anything) and its `warning` when there is none.
 - `support`: how many grounded edges and nodes rest on the user's notes (`own`) and on external sources, each by
   level, and on unchecked citations (support given as a citation the engine cannot check: registering that
   source and citing its span makes it checkable). Name the claims in `on_unusable` (whose support is no longer
@@ -257,10 +258,11 @@ idea that waits for a source comes back for it. Report `comes_back`, `found_for_
 ## policy
 
 Call `mcp__plugin_burgess_burgess__kg_source_policy` with only the fields the user gave (`required_level`,
-`notes_level`, `build_from_notes`, `notes_path`), or with none to read it. Report the policy, the notes with their levels, and
-how many grounded claims no longer rest on a usable source (`on_unusable_total`; they keep their verdict). **When
-the result carries `warning`** (`usable_sources` is 0), say it first and plainly: under this policy no source can
-support or refute anything, so nothing can be verified until a source at the required level is registered or
+`notes_level`, `build_from_notes`, `notes_path`), or with none to read it. Report the policy, the notes with
+their levels, and how many grounded claims no longer rest on a usable source (`on_unusable_total`; they keep
+their verdict). A note's `built` says that a build extracts it, never that the graph already holds it. **When
+the result carries `warning`** (`usable_sources` is 0), say it first and plainly: under this policy no source
+can support or refute anything, so nothing can be verified until a source at the required level is registered or
 the level is lowered, and `/burgess:kg-ground` leaves the items that need support out until then. Two common
 uses:
 - **Rely only on reviewed sources:** `policy required=1`. The notes still propose claims, and
@@ -273,8 +275,13 @@ uses:
   option is one value for every project (Claude Code keeps plugin options per user), so this is how two
   projects read different notes. A path outside the project is refused: a cloned repository must not choose
   files outside itself. Report `policy.notes_from` (`project`, `none` or `global`) and `policy.notes_folder`.
-  The notes are what a build extracts and what claims are verified against, so a change takes effect at once:
-  the next `/burgess:kg-build` reads the new notes, and verdicts already given keep their state.
+  The notes are what a build extracts and what claims are verified against, so a change takes effect at once, and
+  verdicts already given keep their state. The next `/burgess:kg-build` reads only the sections the graph was not
+  built from yet: when the project's folder was moved or renamed, these are the same notes and it may have nothing
+  to read. This result does not say how much is left (`chars` is a note's whole size), so never tell the user that
+  a build will read them all, nor how much it will read: the build says it before it starts. Never advise a
+  narrower path to read less, either: the claims written from a note the path leaves out lose their file, and
+  nothing judges them until the path covers it again.
 A looser policy brings back the items waiting for new sources only when it makes usable a source they were not
 judged against and that bears on them (their words, or a `find` for them); a stricter one leaves them waiting.
 Never tell the user that a policy change brings them back otherwise.
