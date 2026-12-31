@@ -7,9 +7,15 @@ grounder's rule, `obsolete` for a claim whose passage left its file, the withdra
 2026-12-07: no grounder acted on the cut, since only the two grounders hold these tools and their contracts state
 every one of those rules, in more detail. The two descriptions now list what the engine checks and returns and leave
 each case's rule to the contract, and this keeps every description under the cut.
+
+A description is a docstring, and its length depends on the Python that runs the engine: from 3.13 the compiler
+strips the indentation, before that each line goes out with its eight spaces. 0.38.32 passed here on 3.14 with 3846
+characters for `kg_ground_plan` and was over the cut, with 4150, on 3.10 and 3.12. So the longest form is measured,
+the one in the source, whatever Python runs the test.
 """
 from __future__ import annotations
 
+import ast
 import asyncio
 from pathlib import Path
 
@@ -41,6 +47,18 @@ def test_every_tool_description_fits(tmp_path):
     tools = _tools(tmp_path)
     assert len(tools) == 48
     assert {name: len(text) for name, text in tools.items() if len(text) > LIMIT} == {}
+
+
+def test_every_tool_description_fits_as_the_source_indents_it(tmp_path):
+    tree = ast.parse((REPO / "scripts" / "kg_engine" / "server.py").read_text(encoding="utf-8"))
+    register = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_register")
+    sent = _tools(tmp_path)
+    written = {n.name: n.body[0].value.value for n in register.body
+               if isinstance(n, ast.FunctionDef) and n.name in sent}
+    assert set(written) == set(sent)
+    for name, text in sent.items():
+        assert " ".join(written[name].split()) == " ".join(text.split()), name
+    assert {name: len(text) for name, text in written.items() if len(text) > LIMIT} == {}
 
 
 def test_the_grounding_tools_leave_each_rule_to_the_contract(tmp_path):

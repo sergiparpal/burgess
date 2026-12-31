@@ -8719,3 +8719,7 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   grounded the rejected one on the new passage (another file, so not held).
 - **Pinned in:** `tests/test_fix_e2e_five_defects.py` (31 tests). On 0.38.31, 20 fail; the 11 that pass pin what does not
   change. Two tests of 0.19.8 pinned the stale text and now pin the right one.
+- **Found by CI on the first push:** the description of `kg_ground_plan` was over Claude Code's cut of 4096 characters
+  under Python 3.10 and 3.12 (4150), and under it on the 3.14 of the development machine (3846), because the compiler
+  strips a docstring's indentation from 3.13 on. The text is shorter now (4040 at its longest), and
+  `tests/test_fix_tool_descriptions_fit.py` measures the docstrings as the source indents them, on every Python.

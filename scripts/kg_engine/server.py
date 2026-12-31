@@ -9738,18 +9738,18 @@ def _register(mcp, engine: KGEngine) -> None:
         `--reexamine`) also queues the rejected hypothesized nodes the focus names, each item marked
         `"reexamine": true` and counted in `queue.reexamine`: a node rejected before 0.20.2 was judged without
         source text. With a focus it also queues the GROUNDED nodes a promotion grounded that the focus names
-        (0.24.7), to have their grounding judged again; never without a focus. Every pass also queues, after everything new and marked `"reexamine": true`, the rejected
-        items a source changed under since they were judged (`queue.reexaminable`, the flags kg_context lists,
-        all of them), leaving out those no usable source flagged (`queue.reexaminable_held`) and the proposals, edges
-        with no span, that wait for a node judged not to stand (`queue.reexaminable_end_not_live`): each could only
-        be rejected again, and is queued once that node is live. `queue.restated` counts the claims among those
-        judged again that an extraction read stated in a passage no grounder judged. A grounder's new
-        verdict on such an item, whatever it is, answers its flag, so the item leaves the plan. Last come the
-        items with a grounded verdict held for a second grounder (0.24.6: the support came after the grounder's
-        own search), in batches of their own, each item marked `"confirm": true` and counted in
-        `queue.confirm`; give each such batch to a new grounder. `pin_attacks` (0.25.0, counted in
-        `queue.pin_attacks`): the `[diverge]` pins a usable registered source was found AGAINST and that nothing has
-        attacked since, `{id, label, sources}`, for the adversarial grounder in Stage 2 beside the hubs.
+        (0.24.7), to have their grounding judged again; never without a focus. Every pass also queues, after
+        everything new and marked `"reexamine": true`, the rejected items a source changed under since they were
+        judged (`queue.reexaminable`, the flags kg_context lists), leaving out those no usable source flagged
+        (`queue.reexaminable_held`) and the proposals, edges with no span, that wait for a node judged not to
+        stand (`queue.reexaminable_end_not_live`), each queued once that node is live. `queue.restated` counts
+        the claims among those judged again that an extraction read stated in a passage no grounder judged. Any
+        new verdict on such an item answers its flag. Last come the items with a grounded verdict held for a
+        second grounder (0.24.6: the support came after the grounder's own search), in batches of their own, each
+        marked `"confirm": true` and counted in `queue.confirm`; give each such batch to a new grounder.
+        `pin_attacks` (0.25.0, counted in `queue.pin_attacks`): the `[diverge]` pins a usable registered source
+        was found AGAINST and that nothing has attacked since, `{id, label, sources}`, for the adversarial grounder
+        in Stage 2 beside the hubs.
         Claims whose passage left their file (0.27.0: a sentence deleted or rewritten) are judged again, each item
         marked `"span_gone": true` and counted in `queue.spans_gone`: grounded ones after everything new,
         unverified ones in their usual place. An obsolete claim whose sentence is back, or whose file a build read

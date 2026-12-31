@@ -50,6 +50,8 @@ and when your notes come to state a claim that was rejected, Burgess judges it a
 ### Tests
 
 - `tests/test_fix_e2e_five_defects.py` (31 tests). On 0.38.31, 20 fail; the 11 that pass pin what does not change.
+- The length of a tool's description is now checked as it is before Python 3.13, which is its longest form, whatever
+  Python runs the test.
 
 ## 0.38.31 — 2026-12-30
 
