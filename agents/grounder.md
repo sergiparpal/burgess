@@ -356,6 +356,25 @@ because its file changed came with its own section only, so its grounder never s
 user wrote a caveat next to the figure it was about, as a grounder's report had asked, and the claim was rejected
 again on the old span.
 
+## A judged claim an extraction read elsewhere (0.38.32)
+
+An extraction never reopens a verdict: when an extractor writes a claim the canon holds as rejected or obsolete, the
+engine refuses the edge. But a verdict judges the passage the claim had, and the extractor may have read the claim in
+another one. So the engine keeps that passage, queues the claim again, and `kg_ground_item` gives `restated`:
+`passages` (at most three, each with its `span`, `source_file`, section and excerpt) and the `rule`. It may come beside
+`reexamine`, `since_rejection` or `span_gone`. Read it first:
+
+- **One of them states the claim** (this relation, in this direction, between what the two nodes name, specific and
+  defeasible): ground it with that passage as `support_span`, verbatim. On a rejected claim, a passage of its own file
+  is a move, held for a second grounder as above (`move: true`): report it as held, with the passage. On one whose span
+  left its file, the span moves there at once.
+- **None does:** the extractor was wrong about it. Judge the claim as its batch mark says, on the views that mark
+  gives, and say in your note what the passage says instead.
+
+The extractor only pointed at the passage. That it wrote the claim is no evidence for it: it read one section with no
+view of the verdict, and it may have forced the relation. Any verdict of yours answers the request, and the same
+passage does not bring the claim back.
+
 ## The edge.id format (target_id)
 
 Edge ids are deterministic, derived from the triple by the engine (`model.edge_id`):
@@ -425,6 +444,8 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
   - For a rejected edge whose span is still in its file, when the file has text written or rewritten since the claim
     was rejected (0.33.0): `since_rejection`, with `rejected_at`, `source_file`, `new_text` and `new_text_total`.
     See **A rejected claim stated elsewhere in its file**.
+  - For a judged claim an extraction has since read in a passage no grounder judged it on (0.38.32): `restated`, with
+    `passages` and `rule`. See **A judged claim an extraction read elsewhere**.
   - **Every source has a level (0.21.0, 0.22.0).** Each excerpt and section carries `source`: `class` is
     `own` (the user's notes) or `external` (an outside text the user registered with `/burgess:kg-sources`,
     copied by the engine), with its `level` (1 reviewed, 2 institutional, 3 editorial, 4 author or community,
@@ -860,6 +881,8 @@ concept as another node, `get_node` the id you suspect.
    none) or your grounding was held, and why; for its `confirm`, whether you confirmed the grounding or declined it.
    For each rejected claim you grounded on a passage of `since_rejection` (0.33.0), name the passage and say the
    grounding was held; for a `confirm` with `move`, whether you confirmed it (its span moved there) or declined it.
+   For each item that came with `restated` (0.38.32), quote the passage and say whether it states the claim, with the
+   verdict you gave.
    When the verdict's answer carries `lead_withdrawn`, name that lead: the engine withdrew it.
    Name every item you asked for passages with your own `terms` (0.24.6), with the words: say which one you
    grounded and was held (verdict `held`, with the span), and for a `confirm` item whether you confirmed or

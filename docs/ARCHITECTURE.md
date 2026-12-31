@@ -139,12 +139,18 @@ exception is pinned too, so nobody "consistently" widens it.
   parser authorship to skip the span check).
 - **QUARANTINED** — structurally valid but untrusted: `undeclared-node-type` /
   `undeclared-edge-type` (off-pack), `collapses-into-known-failure` (identity or reverse already
-  in `FAILURE_STATES` — failure memory binds re-extraction), `collapses-into-known-verdict`.
+  in `FAILURE_STATES` — failure memory binds re-extraction), `collapses-into-known-verdict`. The verdict stays, but
+  since 0.38.32 a passage no grounder judged is kept for one (`KGEngine._note_restated`, §1.4).
 - **REJECTED** — not written: `no-supporting-span`, `span-not-in-source` (fabrication),
   `span-not-in-named-source` (mis-attributed `source_file`), `span-too-short` (< 4 non-space
   chars), `empty-source`/`empty-relation`/`empty-target`, `self-loop` (both endpoints slug to one
   node, 0.5.2), `write-lane-hypothesis` (`kg_write` only, 0.5.1), `rate-limited-flood` (per-payload
   budget `max(64, kb·20)`), `truncated-payload` (`complete=false`), `schema-invalid`.
+
+**The file a span came from (0.38.32).** An accepted edge whose `source_file` names no configured file gets the one
+content file that holds its span (`SourceSet.one_holder`), and `kg_write` lists it in `placed`. When several hold it,
+nothing is recorded: coverage counts the claim in each, and a guess would tie it to a note its extractor may not have
+read. Which file a claim came from is what tells a sentence edited out of it from a file that is not there (§1.4).
 
 Only `truncated-payload` and `schema-invalid` are `retryable=true` (transport); everything else is
 semantic — fix the item, don't resend it. Every **non-deterministic edge must carry a verbatim
@@ -227,6 +233,20 @@ re-examination. A passage that holds the span (span and next sentence), one of a
 a claim that is not rejected, and a rejected claim whose span is gone (which moves at once, above: its own sentence
 was rewritten) keep their rules. Through 0.32.0 such a claim, judged again because its file changed, saw only its own
 span's section (`reexamine.context` is null for a span-file flag), and the sentence never reached it.
+
+**A judged claim an extraction reads elsewhere (0.38.32).** An extraction never reopens a verdict, so an edge the canon
+holds with one is quarantined (§3.3). But a verdict judges the claim's own passage, and the extractor may have read the
+claim in one nobody judged. After a text-claim `kg_write`, `_note_restated` keeps such a passage as a `restated` record
+in `.kg-ground-requests.jsonl` (`_restatable`: the claim is rejected or obsolete, or grounded with its own passage gone
+from its file; never `failed`, whose counter-edge stands). A passage counts once per claim: not when it is one
+statement with the claim's own, with one its notes hold, or with one kept before (`_same_statement`: the same words, one
+inside the other, or two cuts of one unit), so `--again` brings nothing back twice. It is open (`_open_restated`) while
+the claim keeps its state, no verdict on it is recorded past the audit log's size at the write (`mark`), and the passage
+verifies. `_open_reexaminations` adds the rejected ones to the projection's flags and `_obsolete_returns` the obsolete
+ones, so `kg_ground_plan` queues them `reexamine` (counted in `queue.restated`); a gone claim is queued already.
+`kg_ground_item` shows the passages (`restated`), and every rule above on what `support_span` does holds: a passage of
+a rejected claim's own file is a move held for a second grounder. It uses what the extractor read, not shared words: a
+flag needs three (`BEARING_WORDS`), and a claim whose ends are a word each shares two with a sentence that states it.
 
 **A lead names a node the graph has (0.35.2).** A `wrong-node` or `wrong-relation` rejection carries a lead, the edge
 its span does state, which `/burgess:kg-build --leads` writes. A grounder sees the edge's two nodes; asked with
@@ -572,7 +592,9 @@ asking at once keeps one placeholder per value.
    id, and `kg_write(..., construction=<name>, source=<second source>)` routes the same span-verified boundary
    to a separately-named alternate canon under `<project>/.kg/constructions/<slug>/`;
    `kg_generate(second_construction=<name>)` (or a pre-built `second_graph` path) projects + cross-generates
-   against it — no API key, no `backend` extra. Since 0.19.0 a candidate keeps the second construction's
+   against it — no API key, no `backend` extra. A session's first section or write of a name drops what an earlier
+   session left there; reading it never does (0.38.32), and `kg_generate`'s `note` says when a reading was not
+   written in this session. Since 0.19.0 a candidate keeps the second construction's
    relation and direction, and its `passage` (the span it was written from, with `in_source`); `kg_propose`
    keeps a passage that verifies against the graph's own sources at the head of the proposal's notes, and
    `kg_ground_item` shows it to the grounder. A passage is context, never a span: only one in the graph's own
@@ -635,7 +657,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   of the file, and since 0.34.0 every section of it recorded as holding no edge that the plan does not
   leave out, read whole as a section never built (`was_edgeless`); a file built before the ledger gets a `baseline`, its current text taken as the text its
   extraction read, and since 0.38.2 a file's first record lays it on no passage a section it records also
-  holds), the claims whose span the source no longer holds (`spans_gone`), the wave size; it
+  holds), the claims whose span the source no longer holds (`spans_gone`), the judged claims an extraction read in a
+  passage no grounder judged (`restated`, 0.38.32), the wave size; it
   reads the typed arguments and the option text it is handed, so the command needs no shell; with
   `--leads`, the sections holding the leads rejected claims carry; 0.30.0: every plan carries
   `planned_at`, and one given the build's first as `since` lists `possible_duplicates`, the pairs of
@@ -647,7 +670,9 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   nodes the section names, so the extractor can reuse their ids, on request its pending leads
   with their spans, and for a changed section the units no extraction read and the claims already written
   from it (one it states again included, 0.37.7), or, 0.34.1, `whole` in place of those units when every one is
-  new, as under `--again`, so the section's text is sent once, and since 0.38.7 `never_built` and no `since` on a
+  new, as under `--again`, so the section's text is sent once, and since 0.38.32 `spans_gone`, the live claims of
+  its file whose passage the file no longer holds, those nearest to the section first (`_section_spans_gone`), so a
+  sentence written in other words keeps its claim, and since 0.38.7 `never_built` and no `since` on a
   section no build drew a claim from; the extraction's `kg_write` then records the read
   by the passages it sent (0.37.7), and, 0.30.0, compares each node it creates
   with the nodes other writes added since the read, against the canon's ids the read kept), `kg_ground_plan` (the `/burgess:kg-ground`

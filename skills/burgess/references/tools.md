@@ -132,6 +132,17 @@ update the edge as before, carrying the kept passages: the same passage written 
 its own edge, with a new confidence or notes), and any write once the stored span no longer verifies, whose
 new passage re-anchors the edge.
 
+`placed` (0.38.32, present only when non-empty) lists `{id, source_file}` for each written edge that named no
+configured file: the engine recorded the one file that holds its span. A span several files hold keeps the
+`source_file` it came with. On 2026-12-31 an extractor left the file out of 18 edges, and with several notes such a
+claim cannot be told from one whose file is gone (`files_missing`, §1.21).
+
+`restated` (0.38.32, present only when non-empty) lists `{id, epistemic_state, source_file}` for each claim this write
+sent that the canon holds as `rejected` or `obsolete`, or as `grounded` with its own passage gone, on a passage no
+grounder has judged it on. The edge itself is QUARANTINED as before. The next `/burgess:kg-ground` judges the claim on
+that passage (`queue.restated`, §1.21; `restated`, §1.22). A passage counts once per claim; one already kept and not
+judged yet is listed again.
+
 `construction` (optional) routes this SAME key-free, span-verified write to a separately-named **second
 construction**'s alternate canon under `<project>/.kg/constructions/<slug>/` instead of the primary canon —
 the in-session second construction `/burgess:kg-perturb` cross-generates against (§9/§15, `kg_generate`'s
@@ -782,7 +793,8 @@ candidates through `kg_propose`.
   `kg_write(..., construction=<name>)`. The engine projects its alternate canon
   (`<project>/.kg/constructions/<slug>/`) here and cross-generates — no API key, no `backend` extra. Takes
   effect only when `second_graph` is not given (an explicit path wins); an absent/empty construction degrades
-  to `regroup` with a `note`. This is what `/burgess:kg-perturb` uses for its in-session exo move (§9/§15).
+  to `regroup` with a `note`. Reading it never deletes it (0.38.32): one written before this engine started is used as
+  it is, and `note` says when it was last written. This is what `/burgess:kg-perturb` uses for its in-session exo move (§9/§15).
 - `dpp: bool | None = None` — the **advisory-DPP presentation** (I5). `None` falls back to the pack's
   `divergence.dpp` (default **off**). When ON and >1 candidate came back, the SAME candidate set is
   reordered by hybrid-descriptor DPP — one semantic axis (batch k-NN novelty over candidate embeddings)
@@ -1169,6 +1181,9 @@ ledger.
   at the write (0.23.1). A claim whose file is not among the sources is not counted here (§1.21's
   `files_missing`). `grounded_ids` lists up to 10. Through 0.26.0 a grounded one kept its verdict unexamined, and
   an unverified one was rejected by its grounder.
+- `restated` (0.38.32, `{claims, ids}`, only when there are any) — the judged claims, most of them rejected, that an
+  extraction has read stated in a passage no grounder judged (§1.3): the next `/burgess:kg-ground` judges each again.
+  `ids` lists up to 10. The build's report names them.
 - **`--again` first on the line (0.26.0)** marks every covered section of the subset `changed`
   (`{again: true, units}`), and the plan carries `again: true`. It needs a subset (else `ok: false`), and it does
   not go with `--leads`. Since 0.34.0 it marks too every section of the subset an extraction recorded as holding
@@ -1307,6 +1322,14 @@ launched by `/burgess:kg-build` extracts from (0.5.0). `source_file` is a basena
   output limit. An uncovered section never carries it: it is extracted whole, as ever, and so is a section
   recorded as holding no edge that `--again` brings back (0.34.0).
 
+- `spans_gone` (0.38.32, never with `leads`, only when there are any) — the live claims, `grounded` or `unverified`, of
+  this file whose passage it no longer holds, whether or not the section comes back `changed`: `{id, source, relation,
+  target, epistemic_state, span}`, those that share the most words with the section first, up to 20
+  (`spans_gone_more` counts the rest). An extractor whose section states one in other words writes that same edge with
+  the words that state it now: an unverified claim takes the new span (§1.3), and a grounded one is moved there by the
+  next `/burgess:kg-ground` (`restated`). Through 0.38.31 nothing showed it the claim, and a rewritten sentence could
+  come back under new nodes.
+
 `ok: false` with `error` for a file that is not a configured source file (`files[]` lists the configured
 basenames), or a section number that is not 1…`of`. The session scrub is serialized (a lock), so a wave of
 extractors asking at once keeps one placeholder per value.
@@ -1397,6 +1420,11 @@ was saved to a file, and was read with scripts that auto mode stopped on permiss
   one whose own file a build read new text of since its verdict (a paragraph no read of that file held before,
   `buildplan.read_units`' `first`) that shares `BEARING_WORDS` (3) of its words. A plan's baseline is not a read.
   Any verdict answers it, so `obsolete` is not a one-way door.
+- **`queue.restated` (0.38.32, `KGEngine._open_restated`):** how many of the claims queued to be judged again an
+  extraction has read stated in a passage no grounder judged (§1.3). A rejected one is counted in `reexaminable` too
+  (and held back like any flag when no usable source holds the passage), an obsolete one in `obsolete_returned`, a
+  grounded one whose passage is gone in `spans_gone`. `kg_context`'s advisory does not list them: it reads the last
+  projection's flags. Any verdict answers it.
 - **`queue.rejudge` (0.31.0, `KGEngine._open_rejudges`):** the grounded claims the user asked to have judged again
   (`kg_rejudge`, §1.38), marked `rejudge: true`, after everything new, in the focus like any item. A request stays
   open until a verdict on the claim is recorded after it (a re-confirmation included), the claim changes or leaves
@@ -1406,8 +1434,9 @@ was saved to a file, and was read with scripts that auto mode stopped on permiss
   (0.32.0) is queued the same way while it stays `rejected`, and comes marked `confirm` while a grounding its
   grounder gave is held; with no usable source both are left out and counted in `blocked`.
 - **`files_missing` (0.27.0):** `null`, or `{grounded, unverified, files: [{file, claims}], hint}`: the live claims no
-  source holds whose file is not among the sources (a file moved or renamed, another notes folder; `file: null` for
-  claims that name no file when the graph is built from several). They are not queued, because a configuration
+  source holds whose file is not among the sources (a file moved or renamed, another notes folder; `file: null`, with
+  up to 10 `ids` since 0.38.32, for claims that name no file when the graph is built from several: no file is missing,
+  and `hint` says to name one in the claim's note. `kg_write` records the file itself since 0.38.32). They are not queued, because a configuration
   change looks the same as every sentence of a file deleted at once, and `kg_ground` takes no verdict on them but
   `failed`. The whole canon's, whatever the focus.
 - **The order:** `[diverge] pinned` items first, then the other hypothesized ones, then the text edges their
@@ -1550,6 +1579,10 @@ under another, the relation already grounded, and the lead stayed pending, since
   ledger holds no record of the file, for every other edge, and while a verdict is held on the claim (its `confirm`
   shows the held passage). Its grounder grounds the claim on a passage there that states it, as `support_span`,
   which moves its span there once a second grounder confirms it (§1.4).
+- `restated` (0.38.32, `KGEngine._restated_view`) — for a judged claim an extraction has read in a passage no grounder
+  judged (§1.3): `{passages, rule}`, the newest three, each with its `span`, `read_at`, `source_file`, section, excerpt
+  and `source`. Its grounder grounds the claim on one that states it, as `support_span`, or gives the verdict its other
+  views call for. `null` for every other edge, and while a verdict is held on the claim.
 - `span_source` (0.21.0) — where the span lies: a configured source's label (`class: "own"`, `file`, its
   `level` and `level_name` from the policy, `role`, `marks`, `usable`), a registered external source's label
   (`class: "external"`, the same plus `title`, `url`, `published`, `build`), `{"class": "none"}` when no file holds

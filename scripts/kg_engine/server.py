@@ -738,6 +738,8 @@ class KGEngine:
         # name. The PRIMARY canon (`construction=None` everywhere else) is never in this map, so the
         # default write path is byte-for-byte unchanged. See _construction_engine.
         self._constructions: "dict[str, KGEngine]" = {}
+        # the ones opened from disk by a read, with nothing written to them by this engine (0.38.32)
+        self._constructions_reopened: "set[str]" = set()
         # (file, section_digest) of every section text kg_section served for extraction since this engine
         # started (0.14.1). kg_record_edgeless_section records only a section whose CURRENT text one of these
         # reads served: a record says an extraction read the section and found nothing to write. On 0.14.0
@@ -1089,7 +1091,8 @@ class KGEngine:
         (`<project>/.kg/diverge`) under the gitignored `.kg/` runtime tree (§12 open-q: keep the two
         concerns in separate dirs). `.kg/` is gitignored but DURABLE on disk (it does not delete itself
         between sessions), so session-ephemerality is enforced by `_construction_engine`, which wipes a
-        stale root the first time a construction is materialized in a session (review-fix: M1)."""
+        stale root when a session's first section or write of that construction starts a new reading
+        (review-fix: M1), never when one is only read (0.38.32)."""
         return self.project_dir / ".kg" / "constructions" / _construction_slug(construction)
 
     def _new_construction_engine(self, root: Path, source) -> "KGEngine":
@@ -1104,7 +1107,7 @@ class KGEngine:
         eng.canon.git_enabled = False  # H1: never commit an ephemeral construction into the parent repo
         return eng
 
-    def _construction_engine(self, construction: str, source=None) -> "KGEngine":
+    def _construction_engine(self, construction: str, source=None, *, read: bool = False) -> "KGEngine":
         """Lazily create + cache a `KGEngine` bound to a SEPARATELY-NAMED alternate canon under
         `<project>/.kg/constructions/<slug>/` — the key-free, in-session "second construction" the
         `/kg-perturb` exo move cross-generates against (§9/§15). The PRIMARY canon is never touched;
@@ -1116,23 +1119,36 @@ class KGEngine:
         and spans verify against the construction's OWN `source`.
 
         Session-ephemerality + staleness (review-fix: M1). `.kg/` persists on disk across sessions, so
-        the FIRST materialization of a name this session WIPES any stale root left by a dead session —
+        the first section or write of a name this session WIPES any stale root left by a dead session —
         making the store genuinely session-fresh rather than silently merging yesterday's structure. A
         same-session re-point to a DIFFERENT `source` (an edited second source under the same name) also
         rebuilds from scratch; re-passing the SAME source (a per-section build wave) keeps the engine and
         its resolver memo. `source=None` is a projection-only resolve — keep the configured source (spans
         are verified + stored at write time, never re-verified; the projector degrades on an empty
-        corpus)."""
+        corpus).
+
+        **A read never wipes (0.38.32).** `read=True` (`kg_generate(second_construction=…)`, through
+        `_project_construction`) starts no reading: it opens the one on disk as it is, and the first section or
+        write after it still starts a new one. Through 0.38.31 the first call of any kind wiped the root, so when
+        the engine had started again between the two halves of `/kg-perturb` (a resumed session, a restarted
+        server) the step that crosses the two graphs deleted the reading it had come for, then said it was empty
+        and asked to build it first (the end-to-end run of 2026-12-31)."""
         name = str(construction)
         eng = self._constructions.get(name)
+        if eng is not None and not read and name in self._constructions_reopened:
+            eng = None   # opened from disk to be read, never written this session: a new reading starts clean
         if eng is None:
-            if len(self._constructions) >= _MAX_CONSTRUCTIONS:
+            if name not in self._constructions and len(self._constructions) >= _MAX_CONSTRUCTIONS:
                 raise ValueError(
                     f"too many second constructions this session (limit {_MAX_CONSTRUCTIONS}); reuse an "
                     "existing construction name instead of minting new ones")
             root = self._construction_root(name)
-            if root.exists():
-                shutil.rmtree(root, ignore_errors=True)  # M1: drop a stale prior-session build
+            if read:
+                self._constructions_reopened.add(name)
+            else:
+                self._constructions_reopened.discard(name)
+                if root.exists():
+                    shutil.rmtree(root, ignore_errors=True)  # M1: drop a stale prior-session build
             eng = self._new_construction_engine(root, source)
             self._constructions[name] = eng
         elif source is not None and eng.source_path != Path(source):
@@ -1326,6 +1342,10 @@ class KGEngine:
         if also_stated and not rolled_back:
             # edges already in the canon this write gave another passage, keeping the first (0.23.1)
             out["also_stated"] = also_stated
+        placed = [{"id": r.identity, "source_file": r.placed} for r in results if r.placed and r.written]
+        if placed and not rolled_back:
+            # claims that named no file among the sources, each with the one file that holds its span (0.38.32)
+            out["placed"] = placed
         if refused:
             # the lane refusals lead the details, and count as REJECTED, exactly as kg_propose folds its own
             out["details"] = refused + out["details"]
@@ -1337,6 +1357,10 @@ class KGEngine:
             self._record_reads_after_write(sent)
             # 0.30.0: and compares the nodes it created with those written since its section was read
             self._note_twins(sent, nodes, existing_nodes)
+            # 0.38.32: and keeps the passages it sent for claims already judged on another one
+            restated = self._note_restated(results, existing_edges)
+            if restated:
+                out["restated"] = restated
         # Cache the response under the idempotency key (bounded LRU) so an exact retry replays it verbatim.
         # Do NOT cache a rolled-back batch: a rollback is a transient failure (e.g. an I/O error), and a
         # retry should be allowed to actually write, not replay the failure.
@@ -3521,7 +3545,9 @@ class KGEngine:
         0.26.0, or the ledger lost) gets a ``baseline``: the plan records its covered sections' current text as
         the text their extraction read, so an edit made before that moment goes unseen. That record is the only
         thing the plan writes, with the non-blocking lease: a held lease leaves it for the next plan or the first
-        extraction (``baseline.not_recorded``). ``spans_gone`` (``_spans_gone``) counts the claims whose span no
+        extraction (``baseline.not_recorded``). ``restated`` (0.38.32) counts the judged claims an extraction read
+        stated in a passage no grounder has judged, which the next ``/burgess:kg-ground`` judges again
+        (``_note_restated``). ``spans_gone`` (``_spans_gone``) counts the claims whose span no
         longer verifies against these files, which `/burgess:kg-ground` judges again since 0.27.0. The plan is
         projection-free: it reads the canon spans, the source and the ledgers, and section titles and notes
         leave through the egress scrub.
@@ -3698,6 +3724,10 @@ class KGEngine:
         gone = self._spans_gone(set(names), edges)
         if gone:
             plan["spans_gone"] = gone
+        restated = sorted(self._open_restated())
+        if restated:
+            # judged claims an extraction read stated in a passage no grounder judged (0.38.32, `_note_restated`)
+            plan["restated"] = {"claims": len(restated), "ids": restated[:10]}
         if skipped:
             plan["skipped"] = skipped
             plan["note"] = "skipped files could not be read as UTF-8 text"
@@ -3872,7 +3902,11 @@ class KGEngine:
         drew a claim from says ``never_built: true`` and gives no ``since`` (0.38.7): no read of it is on record, its
         text did not change since a build, and its extractor reads it whole. An uncovered section
         gets no ``changed``: it is extracted whole, as ever, and so is one recorded as holding no edge that
-        ``--again`` brings back (0.34.0): no claim was written from it."""
+        ``--again`` brings back (0.34.0): no claim was written from it.
+
+        **A claim whose passage left the file (0.38.32).** Whether or not the section comes back changed, the read
+        carries ``spans_gone``, the file's live claims whose passage it no longer holds (`_section_spans_gone`), so
+        an extractor that reads a sentence rewritten in other words writes the claim it knows, not a second one."""
         if construction or source is not None:
             if not construction or not source:
                 return {"ok": False, "error": "construction and source go together: name the second "
@@ -3919,6 +3953,10 @@ class KGEngine:
             out["leads"] = self._section_leads(name, idx, texts)
         else:
             try:
+                out.update(self._section_spans_gone(name, s))
+            except Exception as e:  # noqa: BLE001 — the section text is what matters; serve it without them
+                logger.warning("gone claims skipped (%s)", type(e).__name__)
+            try:
                 view = self._changed_view(name, s, again=bool(again))
             except Exception as e:  # noqa: BLE001 — the section text is what matters; serve it whole
                 logger.warning("changed view skipped (%s)", type(e).__name__)
@@ -3926,6 +3964,42 @@ class KGEngine:
             if view:
                 out["changed"] = view
         return out
+
+    SPANS_GONE_MAX = 20   # the gone claims of its file kg_section shows with a section
+
+    def _section_spans_gone(self, name: str, s) -> dict:
+        """``{spans_gone, spans_gone_more}`` for a kg_section read of a file that no longer holds the passage of some
+        of its live claims (0.38.32), else ``{}``: those claims, grounded or unverified (`_span_gone`), the ones that
+        share the most words with this section first, each with its three parts, its state and the passage it had.
+
+        A sentence rewritten in other words states a claim the graph holds, and nothing else told its extractor so.
+        ``changed.written`` lists the claims whose passage the section still holds, which this one is not, and
+        ``known_nodes`` lists the nodes the text names, which a paraphrase may not. In the end-to-end run of
+        2026-12-31 «Pedir expresamente ideas originales mejora…» was rewritten as an instruction to look for the
+        original. Its extractor wrote the claim again under a new node, `decir-que-busquen-lo-original` beside
+        `pedir-ideas-originales`, and once /kg-ground had moved the old claim to the new sentence the graph held
+        it twice. The section the claim was written from is not known any more, so every section of the file
+        read again gets the list, and its extractor acts on a claim only when its own section states it.
+
+        An obsolete claim is left out: it is not live, so a new claim beside it repeats nothing."""
+        vs = self.verify_set()
+        by_id = self._canon_baseline()
+        gone = [e for n in by_id.values() for e in n.edges
+                if e.epistemic_state in (EpistemicState.GROUNDED, EpistemicState.UNVERIFIED)
+                and self._own_file(e, vs) == name and self._span_gone(e, vs) == "gone"]
+        if not gone:
+            return {}
+        from .groundplan import rank_units, text_forms
+        forms = [text_forms(s.text)]
+
+        def shared(e) -> int:
+            rows = rank_units(forms, Projector._claim_words(e, "edge", by_id), need=0)
+            return len(rows[0][2]) if rows else 0
+        gone.sort(key=lambda e: (-shared(e), e.id))
+        return {"spans_gone": [{"id": e.id, "source": e.source, "relation": e.relation, "target": e.target,
+                                "epistemic_state": e.epistemic_state.value, "span": self.kg_scrub(e.span)["scrubbed"]}
+                               for e in gone[:self.SPANS_GONE_MAX]],
+                "spans_gone_more": max(0, len(gone) - self.SPANS_GONE_MAX)}
 
     def _construction_section(self, construction: str, source, source_file: str, section: "int | str") -> dict:
         """One section of a second construction's source (0.19.0), for the extractor `/kg-perturb` launches.
@@ -4498,6 +4572,7 @@ class KGEngine:
         obsolete: "list[Edge]" = []
         missing: "Counter[str]" = Counter()
         missing_states: "Counter[str]" = Counter()
+        nameless: "list[str]" = []   # the ones that name no file at all (0.38.32)
         # Pins a grounder judged unsupported against these sources (0.20.1) wait for the sources to change.
         # A focus skips that memory, as it does for an attacked hub: naming a pin asks for a fresh look.
         unsupported = {} if focus else self._unsupported_pins()
@@ -4538,6 +4613,8 @@ class KGEngine:
                                                                          EpistemicState.OBSOLETE) else None)
                 if lane == "unplaced" and e.epistemic_state != EpistemicState.OBSOLETE:
                     missing[SourceSet._key(e.source_file) if e.source_file else ""] += 1
+                    if not e.source_file:
+                        nameless.append(e.id)
                     missing_states[e.epistemic_state.value] += 1
                     continue
                 in_scope = not focus or slug(e.source) in in_focus or slug(e.target) in in_focus
@@ -4767,6 +4844,7 @@ class KGEngine:
                                f"lower the required level with /burgess:kg-sources policy"}
             hubs = []
         reexamined = sum(1 for _, _, k in items if k == "node:reexamine")
+        restated = self._open_restated()
         return self._scrub_egress({
             "ok": True, "focus": focus or None,
             "queue": {"edges": sum(1 for _, i, k in items
@@ -4787,6 +4865,9 @@ class KGEngine:
                       "reexaminable": reexaminable, "reexaminable_held": reexaminable_held,
                       # rejected proposals a source changed under that wait for a node judged not to stand (0.38.11)
                       "reexaminable_end_not_live": reexaminable_end_not_live,
+                      # of the claims queued to be judged again, those an extraction read stated in a passage no
+                      # grounder judged (0.38.32, `_note_restated`)
+                      "restated": sum(1 for _, i, k in items if i in restated and k.startswith("edge:")),
                       # grounded verdicts held because their support came after the grounder's own search
                       # (0.24.6), queued last for a second grounder to confirm or decline
                       "confirm": len(confirm_rows),
@@ -4814,14 +4895,190 @@ class KGEngine:
             # file, the whole canon's whatever the focus; or None
             "files_missing": ({"grounded": missing_states.get(EpistemicState.GROUNDED.value, 0),
                                "unverified": missing_states.get(EpistemicState.UNVERIFIED.value, 0),
-                               "files": [{"file": f or None, "claims": c}
+                               "files": [{"file": f or None, "claims": c, **({} if f else {"ids": sorted(nameless)[:10]})}
                                          for f, c in sorted(missing.items(), key=lambda kv: (-kv[1], kv[0]))],
-                               "hint": "these claims cite a file that is not among the sources (moved, renamed, or "
-                                       "another notes folder), and no source holds their spans: nothing judges them "
-                                       "until the file is back. Restore it, or point the notes folder at it again"}
+                               "hint": self._missing_hint(len(nameless), sum(missing.values()))}
                               if missing else None)})
 
+    @staticmethod
+    def _missing_hint(nameless: int, total: int) -> str:
+        """What to do about the claims `kg_ground_plan` counts in `files_missing` (0.27.0). Those that name a file
+        wait for it; those that name none (0.38.32: written before kg_write recorded the file itself) wait for
+        nobody, since no file is missing. Through 0.38.31 one hint told the user to restore a file for both."""
+        parts = []
+        if total > nameless:
+            parts.append("claims that cite a file that is not among the sources (moved, renamed, or another notes "
+                         "folder), and whose span no source holds: nothing judges them until the file is back. "
+                         "Restore it, or point the notes folder at it again")
+        if nameless:
+            parts.append("claims that name no file (file null, listed in ids): no file is missing. They were written "
+                         "without one, and their sentence has since changed or gone from the notes, so nothing says "
+                         "which note to judge them against. In canon/<source node>.md, set the edge's source_file to "
+                         "the note it came from, and the next /burgess:kg-ground judges it again there")
+        return "; ".join(parts)
+
+    # ---- a judged claim an extraction reads stated elsewhere (0.38.32) ----------------------------------------
+    # Why a rejected claim is queued to be judged again when an extraction found it stated in another passage.
+    REEX_RESTATED = "stated-in-a-passage-not-judged"
+    RESTATED_MAX = 3   # the passages of one claim kg_ground_item shows
+
+    @staticmethod
+    def _same_statement(a: str, b: str, vs: "SourceSet", cache: dict) -> bool:
+        """Whether two passages are one statement of the text (0.38.32): the same words, one inside the other, or
+        two cuts of one paragraph, list item or table row (``buildplan.section_units``) of any source. Which file
+        each names does not matter: the same sentence copied into a second note says nothing new. ``cache`` keeps
+        each file's units for one pass."""
+        x, y = normalize_text(a or ""), normalize_text(b or "")
+        if not x or not y:
+            return False
+        if x in y or y in x:
+            return True
+        held = set(vs.files_containing(b))
+        for name in vs.files_containing(a):
+            if name in held:
+                if name not in cache:
+                    cache[name] = [normalize_text(u) for s in plan_sections(vs.for_file(name))[1]
+                                   for u in section_units(s.text)]
+                if any(x in u and y in u for u in cache[name]):
+                    return True
+        return False
+
+    def _restatable(self, edge, vs: "SourceSet") -> bool:
+        """Whether a passage that states `edge` anew is worth a grounder's look (0.38.32): a rejected claim, an
+        obsolete one, or a grounded one whose own passage left its file. A `failed` claim was refuted by a
+        counter-edge that still stands, and a grounded one whose passage is in place needs no second one."""
+        if edge.epistemic_state in (EpistemicState.REJECTED, EpistemicState.OBSOLETE):
+            return True
+        return edge.epistemic_state == EpistemicState.GROUNDED and self._span_gone(edge, vs) == "gone"
+
+    def _note_restated(self, results, existing_edges) -> "list[dict]":
+        """After a text-claim kg_write (0.38.32): keep each passage it sent for a claim the canon holds with a
+        verdict, when no grounder has judged the claim on that passage, and return those claims (`{id,
+        epistemic_state, source_file}`). `kg_ground_plan` then queues the claim, and `kg_ground_item` shows its
+        grounder the passage.
+
+        The boundary QUARANTINES such an edge (`collapses-into-known-failure`, `collapses-into-known-verdict`): an
+        extraction never reopens a verdict. But a verdict judges the claim's own passage, and an extractor that
+        reads the same claim in another one has found what nobody judged. Through 0.38.31 that finding was dropped
+        and its section recorded as read. The claim came back only when the new paragraph shared
+        `projector.BEARING_WORDS` of its words, so one whose two ends are a word each could stay rejected for good
+        while the notes stated it. In the end-to-end run of 2026-12-31 the extractor read «La mutación también
+        permite refinar, es decir, reforzar cada opción ya elegida» and wrote the rejected `mutacion enables
+        refinar`, the build said it was already rejected, and nothing said it could be judged again; asked for by
+        id, two grounders grounded it on that sentence.
+
+        One look per passage: a passage already kept for the claim (`_same_statement`) is not kept again, answered
+        or not, so an extractor that reads the same text again (`--again`) brings nothing back. Neither is one
+        that is the claim's own, or one its notes hold. Never fatal: the write already landed."""
+        from .boundary import KNOWN_VERDICT_REASONS
+        from .evidence import also_passages
+        try:
+            sent = [r for r in results if r.kind == "edge" and r.reason in KNOWN_VERDICT_REASONS
+                    and (r.item.span or "").strip()]
+            if not sent:
+                return []
+            by_id = {e.id: e for e in existing_edges}
+            vs, kept, audit, waiting = self.verify_set(), None, None, None
+            units: "dict[str, list[str]]" = {}
+            out: "dict[str, dict]" = {}
+            for r in sent:
+                prev = by_id.get(r.identity)
+                if prev is None or not self._restatable(prev, vs):
+                    continue
+                span, fname = r.item.span, SourceSet._key(r.item.source_file) if r.item.source_file else ""
+                judged = [prev.span] + [sp for sp, _f in also_passages(prev.notes)]
+                if any(self._same_statement(span, old, vs, units) for old in judged):
+                    continue
+                if kept is None:
+                    kept = [rec for rec in self._ground_requests() if rec.get("type") == "restated"]
+                row = {"id": prev.id, "epistemic_state": prev.epistemic_state.value, "source_file": fname}
+                if any(rec.get("item") == prev.id and self._same_statement(span, str(rec.get("span") or ""), vs, units)
+                       for rec in kept):
+                    if waiting is None:
+                        waiting = self._open_restated()
+                    if any(self._same_statement(span, rec["span"], vs, units) for rec in waiting.get(prev.id, ())):
+                        out.setdefault(prev.id, row)     # kept before, and still waiting for its grounder
+                    continue
+                if audit is None:
+                    from .groundaudit import read_audit_index
+                    audit = read_audit_index(self.canon.root / GROUND_AUDIT)
+                rec = {"type": "restated", "kind": "edge", "item": prev.id, "state": prev.epistemic_state.value,
+                       "span": span, "source_file": fname, "mark": audit.size}
+                problem = self._log_ground_request(rec)
+                if problem:
+                    logger.warning("a passage that states a judged claim was not kept (%s)", problem)
+                    continue
+                kept.append(rec)
+                out.setdefault(prev.id, row)
+            return list(out.values())
+        except Exception as e:  # noqa: BLE001 — the write already landed; never refuse or undo it for this
+            logger.warning("passages of judged claims not compared (%s)", type(e).__name__)
+            return []
+
+    def _open_restated(self) -> "dict[str, list[dict]]":
+        """`edge id -> passages` an extraction read stating a judged claim, that no verdict has answered (0.38.32,
+        `_note_restated`), oldest first: the claim still in the state it was in, no verdict on it in the grounding
+        audit log beyond the passage's `mark`, and the passage still in its file. Read without projecting."""
+        records = [r for r in self._ground_requests() if r.get("type") == "restated" and r.get("span")]
+        if not records:
+            return {}
+        from .groundaudit import audit_key, read_audit_index
+        audit = read_audit_index(self.canon.root / GROUND_AUDIT)
+        edges = {e.id: e for n in self._canon_baseline().values() for e in n.edges}
+        vs = self.verify_set()
+        out: "dict[str, list[dict]]" = {}
+        for rec in records:
+            e, mark = edges.get(rec.get("item")), rec.get("mark")
+            if (e is None or e.epistemic_state.value != rec.get("state") or not self._restatable(e, vs)
+                    or audit.judged_since(audit_key("edge", e.id), mark if isinstance(mark, int) else 0)
+                    or not vs.verifies(str(rec["span"]), str(rec.get("source_file") or ""))):
+                continue
+            out.setdefault(e.id, []).append(rec)
+        return out
+
+    def _restated_view(self, edge, scrub, names: "list[str] | None" = None) -> "dict | None":
+        """What kg_ground_item adds for a judged claim an extraction read in another passage (0.38.32): the newest
+        `RESTATED_MAX` of them, each with its file, its section and the text around it, and the rule; or None."""
+        rows = self._open_restated().get(edge.id)
+        if not rows:
+            return None
+        passages = []
+        for rec in rows[-self.RESTATED_MAX:]:
+            span, fname = str(rec["span"]), str(rec.get("source_file") or "")
+            passages.append({"span": scrub(span), "read_at": rec.get("at"),
+                             **(self._span_context(span, fname, scrub, names) or {"source_file": fname or None})})
+        return {"passages": passages,
+                "rule": ("an extraction read these passages as stating this claim, and no grounder has judged the claim "
+                         "on them. Judge that for yourself: if one states it, this relation in this direction between "
+                         "what the two nodes name, ground it with that passage as support_span, verbatim. If none does, "
+                         "give the verdict the claim's own views call for, and say in the note what the passage says "
+                         "instead. Any verdict answers this")}
+
     def _open_reexaminations(self) -> "list[dict]":
+        """The re-examination flags to judge (0.22.4): the ones the last projection stored (`_projected_flags`),
+        and one for each rejected claim an extraction has since read in a passage no grounder judged (0.38.32,
+        `_open_restated`), with the files that hold those passages. A claim flagged both ways keeps the
+        projection's flag, with both sets of files."""
+        flags = self._projected_flags()
+        restated = self._open_restated()
+        if not restated:
+            return flags
+        edges = {e.id: e for n in self._canon_baseline().values() for e in n.edges}
+        at = {f["item_id"]: i for i, f in enumerate(flags) if f.get("kind") == "edge"}
+        for eid, rows in restated.items():
+            if edges[eid].epistemic_state != EpistemicState.REJECTED:
+                continue
+            files = list(dict.fromkeys(str(r["source_file"]) for r in rows if r.get("source_file")))
+            if eid in at:
+                own = [f for f in (flags[at[eid]].get("files") or []) if f]
+                if own:   # a flag that names no file is held to any usable one: naming some would narrow it
+                    flags[at[eid]] = {**flags[at[eid]], "files": list(dict.fromkeys(own + files))}
+            else:
+                flags.append({"item_id": eid, "kind": "edge", "epistemic_state": EpistemicState.REJECTED.value,
+                              "reason": self.REEX_RESTATED, "files": files})
+        return flags
+
+    def _projected_flags(self) -> "list[dict]":
         """The re-examination flags the last projection stored (`advisory.reexaminable_verdicts`, every one,
         not the 50 the advisory shows) that no verdict has answered since (0.22.4). Read without projecting, as
         the plan reads: a verdict recorded in the grounding audit log beyond a flag's mark answers it
@@ -4880,7 +5137,8 @@ class KGEngine:
         `new_text` with `new_text_total` (0.38.17, `_flag_new_text`), the new paragraphs of those files that raised
         the flag, and `context`, the usable sections of those files that share the most of the item's words (of
         every usable source for a flag that names none), old text and new. An edge flagged because its own span's
-        file changed has no `context` here: its own `context` is that file's text now. Through 0.22.3 a proposal
+        file changed has no `context` here: its own `context` is that file's text now. Neither has one flagged
+        because an extraction read it in another passage (0.38.32): `restated` shows that. Through 0.22.3 a proposal
         re-checked this way came with the sections where its ends' spans lie, all in the notes it had been judged
         against, and nothing from the source that flagged it."""
         from .groundplan import node_terms
@@ -4893,8 +5151,8 @@ class KGEngine:
         names = [f for f in (flag.get("files") or []) if f]
         out = {"reason": flag.get("reason"), "files": [self._source_side(f, vs) for f in names],
                "new_text": None, "new_text_total": 0, "context": None}
-        if flag.get("reason") == REEX_SPAN_FILE:
-            return out
+        if flag.get("reason") in (REEX_SPAN_FILE, self.REEX_RESTATED):
+            return out   # its own context, or the passages in `restated`, say what changed
         if kind == "node":
             terms = node_terms(item.label, item.body)
         else:
@@ -4960,6 +5218,8 @@ class KGEngine:
           that file held before (`buildplan.read_units`' ``first``), and a paragraph of that text shares
           `BEARING_WORDS` of the claim's words (`Projector._claim_words`, the bar a re-examination flag and a new
           source's wake use).
+        - ``"restated"`` (0.38.32): an extraction read the claim in another passage (`_open_restated`), whatever
+          words the two share.
         Any verdict answers a return: the claim's latest record in the grounding audit log is then later than the
         read, and a verdict on a returned sentence changes the state. A plan's baseline is not a read: text a
         baseline took as read when the ledger began, or began again after a loss, brings nothing back. Without
@@ -4971,7 +5231,11 @@ class KGEngine:
         out: "dict[str, str]" = {}
         reads = audit = None
         units: "dict[str, list[tuple[str, str]]]" = {}
+        restated = self._open_restated()
         for e in edges:
+            if e.id in restated:
+                out[e.id] = "restated"
+                continue
             if not self._has_own_passage(e):
                 continue
             if vs.verifies(e.span, e.source_file):
@@ -6844,7 +7108,9 @@ class KGEngine:
         it is marked obsolete (`_obsolete_terms_not_asked`). A rejected claim whose span is still in its file gets
         `since_rejection` (0.33.0, `_since_rejection_view`): the paragraphs of its file written or rewritten since it
         was rejected, on which it may be grounded, its span moving there; every other edge, and one with a verdict
-        held on it, gets `since_rejection: null`. An item recorded unsupported before (0.38.25, `_waited_view`) gets
+        held on it, gets `since_rejection: null`. A judged claim an extraction has since read stated in a passage no
+        grounder judged gets `restated` (0.38.32, `_restated_view`), else null. An item recorded unsupported before
+        (0.38.25, `_waited_view`) gets
         `waited`: why it waited, the sources that bring it back, and their sections. All free text leaves through the
         SESSION
         scrub, the same as kg_section,
@@ -6943,7 +7209,10 @@ class KGEngine:
                 # judges the held passage, in `confirm`.
                 "since_rejection": (self._since_rejection_view(e, nodes, scrub, vs)
                                     if e.epistemic_state == EpistemicState.REJECTED and has_span and hold is None
-                                    and self._span_gone(e, vs) is None else None)}, "edge", e, scrub, terms)
+                                    and self._span_gone(e, vs) is None else None),
+                # a judged claim an extraction read stated in a passage no grounder judged (0.38.32), or None; left
+                # out, like since_rejection, while a verdict is held on it
+                "restated": self._restated_view(e, scrub, names) if hold is None else None}, "edge", e, scrub, terms)
         if known_nodes and out.get("ok"):
             out.update(self._lead_nodes(e, vs))
             self._nodes_asked.add(e.id)
@@ -7112,7 +7381,7 @@ class KGEngine:
                         rec = json.loads(line)
                     except ValueError:
                         continue
-                    if isinstance(rec, dict) and rec.get("type") in ("request", "hold", "rejudge"):
+                    if isinstance(rec, dict) and rec.get("type") in ("request", "hold", "rejudge", "restated"):
                         out.append(rec)
         except OSError:
             return []
@@ -8039,13 +8308,14 @@ class KGEngine:
         corpus = self.projector._corpus()
         failures = self._failure_ids(G)
         gate_on = int(next((G.nodes[n].get("gate_on", 0) for n in G.nodes()), 0) or 0)  # `or 0`: tolerate gate_on=None
-        G2, note = None, ""
+        G2, note, reopened = None, "", ""
         # §9/§15: a NAMED in-session second construction — project its alternate canon to a graph.json
         # and cross against it. Key-free (the session's kg-extractor built it via kg_write(construction=…)).
         # An explicit `second_graph` PATH (the pre-built escape hatch, §11) takes precedence.
         if second_construction and not second_graph:
             try:
                 second_graph = str(self._project_construction(second_construction))
+                reopened = self._reopened_note(second_construction)
             except Exception as e:  # noqa: BLE001 — an unbuilt/failed construction degrades to regroup, never crashes
                 # Scrubbed for the same §1.9 reason as the load failure below (the message can name a path).
                 note = (f"second_construction could not be built ({self._scrub_error(e)}); "
@@ -8077,6 +8347,8 @@ class KGEngine:
                 f"{unjudged} hypothesized edge(s) are not judged yet and count as graph structure here, so "
                 "these candidates were ranked partly on earlier proposals; run /burgess:kg-ground first to "
                 "rank on the judged graph")
+        if reopened:
+            note = ((note + "; ") if note else "") + reopened
         payload = {"mechanism": mechanism, "k": int(k), "gate_on": gate_on,
                    "unjudged_hypotheses": unjudged,
                    "count": len(cands), "candidates": [c.to_dict() for c in cands],
@@ -8200,7 +8472,7 @@ class KGEngine:
             raise FileNotFoundError(
                 f"construction {construction!r} does not exist — build it first with "
                 f"kg_write(..., construction={construction!r})")
-        eng = self._construction_engine(construction)
+        eng = self._construction_engine(construction, read=True)
         if not eng.canon.note_paths():
             raise ValueError(
                 f"construction {construction!r} is empty — build it first with "
@@ -8217,6 +8489,19 @@ class KGEngine:
         if not path.exists():
             raise FileNotFoundError(f"construction {construction!r} failed to project a graph.json")
         return path
+
+    def _reopened_note(self, construction: str) -> str:
+        """What kg_generate says of a second reading written before this engine started (0.38.32): when, since it may
+        be yesterday's, or one an interrupted session left half done. "" for one written in this session."""
+        if str(construction) not in self._constructions_reopened:
+            return ""
+        from datetime import datetime, timezone
+        paths = self._constructions[str(construction)].canon.note_paths()
+        when = max((p.stat().st_mtime for p in paths), default=0)
+        stamp = datetime.fromtimestamp(when, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        return (f"the second reading was not written in this session: this is the one on disk, last written {stamp}. "
+                "If it is not the one you mean, or its sections were not all read, build it again with "
+                "/burgess:kg-perturb")
 
     def kg_ensemble_graph(self, path: str) -> dict:
         """Load and summarise a SECOND construction's graph.json (PLAN Stage 7 — the §9/§15 ensemble /
@@ -9259,7 +9544,12 @@ def _register(mcp, engine: KGEngine) -> None:
 
         This is the TEXT-CLAIM lane: every edge it accepts carries a span verified against the source. An
         item claiming `provenance=hypothesized` is REJECTED with `write-lane-hypothesis` — use `inferred`
-        (still with a verbatim span) for a relation inferred across sentences; proposals go to kg_propose."""
+        (still with a verbatim span) for a relation inferred across sentences; proposals go to kg_propose.
+        An edge that names no configured `source_file` gets the one configured file that holds its span (`placed`
+        lists these); when several hold it, its file is left as sent. An edge the canon already holds with a
+        verdict is QUARANTINED (collapses-into-known-failure or -verdict). `restated` lists those a grounder will
+        judge again at the next /burgess:kg-ground, on the passage you sent: a rejected or obsolete claim, or a
+        grounded one whose own passage left its file, that no grounder has judged on it."""
         return engine.kg_write(payload, idempotency_key=idempotency_key,
                                construction=construction, source=source)
 
@@ -9410,8 +9700,10 @@ def _register(mcp, engine: KGEngine) -> None:
         a file's covered sections, built before such records existed, as the text their extraction read.
         `spans_gone` counts the claims whose span no longer verifies against these files (a sentence deleted
         or rewritten after they were written), `grounded` ones by id; the next /burgess:kg-ground judges them
-        again. A `##` section of 20,000 characters or more with two or more `###` subsections, or of 6,000 or more
-        with six or more, is planned at those subsections, one section and one extractor each, titled «section ›
+        again. `restated` (`claims`, `ids`) counts the claims judged before, most of them rejected, that an
+        extraction has since read stated in a passage no grounder judged: the next /burgess:kg-ground judges them
+        again too. A `##` section of 20,000 characters or more with two or more `###` subsections, or of 6,000 or
+        more with six or more, is planned at those subsections, one section and one extractor each, titled «section ›
         subsection»: the file's `long_sections` lists each such section with the first and last section numbers its
         pieces took.
         `ok: false` means do not build; `error`/`problems` say why. With `--leads` first on the line, the
@@ -9446,23 +9738,25 @@ def _register(mcp, engine: KGEngine) -> None:
         `--reexamine`) also queues the rejected hypothesized nodes the focus names, each item marked
         `"reexamine": true` and counted in `queue.reexamine`: a node rejected before 0.20.2 was judged without
         source text. With a focus it also queues the GROUNDED nodes a promotion grounded that the focus names
-        (0.24.7), to have their grounding judged again; never without a focus. Every pass also queues, after everything new and marked `"reexamine": true`, the rejected
-        items a source changed under since they were judged (`queue.reexaminable`, the flags kg_context lists,
-        all of them), leaving out those no usable source flagged (`queue.reexaminable_held`) and the proposals, edges
-        with no span, that wait for a node judged not to stand (`queue.reexaminable_end_not_live`): each could only
-        be rejected again, and is queued once that node is live. A grounder's new
-        verdict on such an item, whatever it is, answers its flag, so the item leaves the plan. Last come the
-        items with a grounded verdict held for a second grounder (0.24.6: the support came after the grounder's
-        own search), in batches of their own, each item marked `"confirm": true` and counted in
-        `queue.confirm`; give each such batch to a new grounder. `pin_attacks` (0.25.0, counted in
-        `queue.pin_attacks`): the `[diverge]` pins a usable registered source was found AGAINST and that nothing has
-        attacked since, `{id, label, sources}`, for the adversarial grounder in Stage 2 beside the hubs.
+        (0.24.7), to have their grounding judged again; never without a focus. Every pass also queues, after
+        everything new and marked `"reexamine": true`, the rejected items a source changed under since they were
+        judged (`queue.reexaminable`, the flags kg_context lists), leaving out those no usable source flagged
+        (`queue.reexaminable_held`) and the proposals, edges with no span, that wait for a node judged not to
+        stand (`queue.reexaminable_end_not_live`), each queued once that node is live. `queue.restated` counts
+        the claims among those judged again that an extraction read stated in a passage no grounder judged. Any
+        new verdict on such an item answers its flag. Last come the items with a grounded verdict held for a
+        second grounder (0.24.6: the support came after the grounder's own search), in batches of their own, each
+        marked `"confirm": true` and counted in `queue.confirm`; give each such batch to a new grounder.
+        `pin_attacks` (0.25.0, counted in `queue.pin_attacks`): the `[diverge]` pins a usable registered source
+        was found AGAINST and that nothing has attacked since, `{id, label, sources}`, for the adversarial grounder
+        in Stage 2 beside the hubs.
         Claims whose passage left their file (0.27.0: a sentence deleted or rewritten) are judged again, each item
         marked `"span_gone": true` and counted in `queue.spans_gone`: grounded ones after everything new,
         unverified ones in their usual place. An obsolete claim whose sentence is back, or whose file a build read
         new text of that bears on it, comes back marked `"reexamine": true` (`queue.obsolete_returned`).
         `files_missing`: the live claims no source holds whose file is not among the sources, per file; nothing
-        judges them until the file is back. A grounded claim asked to be judged again (0.31.0, kg_rejudge), or a
+        judges them until the file is back (or, for those that name no file, until their note names one: its
+        `hint`). A grounded claim asked to be judged again (0.31.0, kg_rejudge), or a
         rejected one (0.32.0), comes after everything new, marked `"rejudge": true` and counted in
         `queue.rejudge`, until a verdict answers it; a verdict held on it (a rejection or a withdrawal of a
         grounded claim, the grounding of a rejected one) comes marked `confirm` instead. Read-only."""
@@ -9494,7 +9788,8 @@ def _register(mcp, engine: KGEngine) -> None:
         `grounded_on`, what a promoted node was grounded on; `span_gone`, for a claim whose passage left its file
         (the sections of that file now, `elsewhere`, `also_present`, `new_text`); `rejudge`, for a claim judged
         again on request, whose `notes` then come back null; `since_rejection`, the text a rejected claim's file
-        gained since it was rejected; `waited`, for an item judged before and left waiting for a source (`since`,
+        gained since it was rejected; `restated`, passages an extraction read as stating a claim already judged, that
+        no grounder has judged it on; `waited`, for an item judged before and left waiting for a source (`since`,
         `reason`, `new_files`, the sources that bring it back, and `context`, their sections); `confirm`, a verdict
         held for a second grounder, with the held passage, its context and the rule.
         `terms` (at most 8 words, in the language of the sources) asks once for `requested_context`, the usable
@@ -9713,8 +10008,10 @@ def _register(mcp, engine: KGEngine) -> None:
         A section extracted before whose text has changed since adds `changed`: `new`, the paragraphs, list
         items and table rows no earlier extraction read, and `written`, the claims already written from the
         section (one another section wrote first comes with the words this section states it in, marked
-        `also_stated`). Write claims from `new` only, and none already in `written`. When every unit is new, as
-        always with `again=true` (for `/burgess:kg-build --again`), `changed` says `whole: true` instead of `new`:
+        `also_stated`). `spans_gone`, when present, lists claims of this file whose passage it no longer holds: if
+        this section states one in other words, write that same source, relation and target with the passage that
+        states it now, never new nodes. Write claims from `new` only, and none already in `written`. When every
+        unit is new, as always with `again=true` (for `/burgess:kg-build --again`), `changed` says `whole: true` instead of `new`:
         the new text is `text` itself, not sent twice. A section with no edge written from it (one recorded as
         holding none, which `--again` brings back) gets no `changed`: extract it whole. One that only claims
         written elsewhere quote, and no build drew a claim from, says `never_built: true` with `whole`: its text did

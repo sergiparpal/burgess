@@ -110,7 +110,8 @@ Find what is actually pending before spending any subagent budget.
      queued again with `--reexamine`. `reexaminable` (0.22.4) counts the rejected items queued again because a
      source changed after they were judged (Stage 0c), `reexaminable_held` those held back because no
      source that flagged them is usable, and `reexaminable_end_not_live` (0.38.11) the proposals that wait for a
-     node judged not to stand. Each item queued again comes marked `"reexamine": true`: in a batch, list it as
+     node judged not to stand. `restated` (0.38.32) counts the claims among those judged again that a build read
+     stated in a passage no grounder judged. Each item queued again comes marked `"reexamine": true`: in a batch, list it as
      `<id> (node, re-examine)` or `<id> (edge, re-examine)`. `spans_gone` (0.27.0) counts the claims whose passage
      left their file (Stage 0b), each marked `"span_gone": true`: list it as `<id> (edge, span gone)`.
      `obsolete_returned` counts the obsolete claims that come back, marked `"reexamine": true` like the others.
@@ -136,7 +137,8 @@ Find what is actually pending before spending any subagent budget.
      last pass, or a looser policy, brings back the items that were waiting for new sources; a source it does
      not accept, or a stricter policy, does not (0.22.1).
    - `files_missing` (0.27.0): set when live claims cite a file that is not among the sources and no source holds
-     their spans, with how many per file (Stage 0b). Nothing judges them.
+     their spans, with how many per file (Stage 0b). Nothing judges them. A row whose `file` is null (0.38.32) counts
+     claims that name no file, by `ids`: no file is missing, and its `hint` says what they need.
    - `blocked` (0.22.1): set when no source is usable under the project's policy, even when nothing was left
      out (0.22.2). Its `items` (the hypotheses: no source can ground them, and none may be rejected for its
      level) and `hubs` (an attack could fail nothing) are left out of the batches, which then hold only
@@ -154,7 +156,8 @@ wait for sources that support them (pinned ideas, and claims whose only statemen
 lies below the required level; a grounding withdrawn on `--rejudge` is one of these), and that naming one as the
 focus asks for a fresh look. When
 `files_missing` is set, say in either case how many claims cite files that are not among the sources, name the
-files, and give its `hint`. Otherwise tell the user in a line what this pass covers: items, batches, waves and
+files (for a row whose `file` is null, say how many claims name no file, with their `ids`), and give its `hint`.
+Otherwise tell the user in a line what this pass covers: items, batches, waves and
 hubs.
 
 > **Alternative prioritization (optional).** `mcp__plugin_burgess_burgess__kg_agenda()`'s
@@ -184,7 +187,9 @@ sentence, the claim rests on text that is gone: `kg_context`'s `advisory.stale_v
    words. Say how many.
 3. `files_missing`, when set, counts the claims that cite a file no longer among the sources, per file: a file
    moved or renamed, or another notes folder. Nothing judges them, because a configuration change looks the same
-   as every sentence of a file deleted at once. Tell the user, name the files, and give its `hint`.
+   as every sentence of a file deleted at once. Tell the user, name the files, and give its `hint`. A row whose
+   `file` is null is another case (0.38.32): claims written without a file, before the engine recorded it by itself.
+   Never tell the user to restore a file for those.
 4. A `failed` claim whose span left its file stays as it is: an adversarial grounder refuted it with a
    counter-edge, whose span still stands.
 
@@ -202,6 +207,10 @@ and span-less items included** (which R3 cannot see), that was judged against a 
 changed, so it may now be supportable and deserves a second look. The grounder queue never re-surfaces
 verdicted items on its own: these flags are how they come back up, and since 0.22.4 the plan queues them.
 
+0. When the plan's `queue.restated` is above 0 (0.38.32), a build read that many judged claims stated in a passage no
+   grounder has judged them on. They are in the batches already, marked `re-examine` (or `span gone`), whatever the
+   advisory below lists: say how many come back for this. Through 0.38.31 the build dropped what it had read, and such a
+   claim stayed rejected while the notes stated it.
 1. In Stage 0's `kg_context` advisory, read `advisory.reexaminable_verdicts[]` and its `_total`. Each entry is
    `{item_id, kind: "node"|"edge", state: "failed"|"rejected", reason, files}`. (Empty when the source set has not
    moved since these items were judged — the common case; if so, skip to Stage 1.) The `reason` says what changed
@@ -304,7 +313,11 @@ your verdict even though its `from` is that rejection: a rejection again is a ve
 re-examination. A rejected edge may also come with since_rejection, the paragraphs of its file written or rewritten
 since it was rejected, whatever their words: if one of them states the claim, ground it with that passage as
 support_span, verbatim; the engine holds that grounding for a second grounder and moves the claim's span there once
-it is confirmed, so report it as held. If none does, judge it on its span as before. An item marked span gone has
+it is confirmed, so report it as held. If none does, judge it on its span as before. An item judged before may come
+with restated: passages an extraction has since read as stating the claim, which no grounder judged it on. Read them
+first. If one states the claim, ground it with that passage as support_span, verbatim (held for a second grounder when
+kg_ground says so); if none does, judge the item as its mark says, and say in your note what the passage says instead.
+An item marked span gone has
 lost its passage: the user deleted or rewrote the sentence its span
 quotes, and kg_ground_item gives span_gone, the sections of its file as it reads now that share the claim's words,
 and new_text, the paragraphs of its file written or rewritten since it was last judged, whatever their words. If a
@@ -524,6 +537,10 @@ it. A held refutation still unanswered when the pass ends is waiting for its sec
 List every claim whose passage had left its file (0.27.0) apart: each one whose span moved, with the passage it
 now cites, and each one now obsolete, with what the grounder says the text says now. An obsolete claim is not a
 refutation, and it comes back if its sentence does. Name the files `files_missing` listed, if any.
+
+List apart every claim judged again because a build read it stated elsewhere (0.38.32, the items whose grounder names
+`restated`): grounded on that passage, held for or confirmed by a second grounder when the engine asked for one, or
+rejected again, with what the passage says instead. Quote the passage in each case.
 
 List every grounding judged again with `--reexamine` (0.24.7), each re-confirmed or withdrawn, with the reason the
 grounder gave: a withdrawn pin is back among the waiting pins, recorded unsupported, and its old support stays in
