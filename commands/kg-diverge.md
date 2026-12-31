@@ -283,8 +283,10 @@ reach — `wild` means further-out, never incoherent.
   reported `skipped`; re-ingest it first). When the user names an idea that is not pinned, pin it
   first with `kg_diverge_remember` (`{"type":"pin","id":…}`), then materialize it, and say what that
   pin also does: it is a parent of every later round of this brief, and it lifts the idea's discard
-  if it had one (pin and discard are exclusive per id; the latest wins). Each idea in the graph comes
-  back in every `/burgess:kg-ground` pass while it stays `unverified`. **Clichés go in the same way,
+  if it had one (pin and discard are exclusive per id; the latest wins). The next `/burgess:kg-ground`
+  judges each idea in the graph once. One that no source supports stays `unverified` and waits, out of
+  later passes, until a source that bears on it is registered or changes, the idea itself changes, or the
+  user names it as the focus of a pass (0.20.1). **Clichés go in the same way,
   on the user's word:** `kg_diverge_materialize(project, cliche_ids=["o1", …])` writes each as a
   `cliche-<brief>-<id>` node, hypothesized and `unverified`, with a `[cliche]` line in its body. A
   cliché needs no pin, and a call with `cliche_ids` alone carries no pins. /burgess:kg-ground judges

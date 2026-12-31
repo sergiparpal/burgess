@@ -42,8 +42,10 @@ section out of every later build.)
   With a **multi-file** build (the orchestrator hands you one file at a time from a directory/glob of
   `.md`/`.txt`), `source_file` is **load-bearing** (R4): the boundary verifies each span against *that*
   file specifically. Stamp every edge from a section with that section's file basename — never a span
-  from another document. A wrong basename is REJECTED `span-not-in-named-source`. (Single-file builds may
-  leave it as the one filename; an omitted `source_file` verifies against any declared source.)
+  from another document. A wrong basename is REJECTED `span-not-in-named-source`. **Never leave it out,** single-file
+  builds included: it says which note a claim came from, and once its sentence changes nothing else does. (0.38.32:
+  for an edge without one the engine records the one file that holds its span, and none when several hold it. In
+  the end-to-end run of 2026-12-31 one section's extractor left it out of 18 edges.)
 - Optionally a target section range. If none given, process the whole file, one `##` section per payload.
 
 **Under `/kg-build` you are launched per section, as one of a parallel wave: you are told WHERE your ONE
@@ -303,6 +305,8 @@ Field rules:
   boundary keeps a hypothesized item WITHOUT its span and checks nothing, so `kg_write` refuses it
   (REJECTED `write-lane-hypothesis`, since 0.5.1). Before that, an edge marked `hypothesized` here was
   accepted with its span silently dropped. If no span supports a relation, leave the relation out.
+- `source_file` is the basename you were given, on **every** edge, and so is `provenance`: an edge without one is
+  recorded as `inferred`, whatever its span states.
 - `authored_by` MUST be `agent`. **Never** `human` (the boundary DEMOTES it: `human-claim-stripped`), and never
   `deterministic` (that axis is reserved for the in-process parser, never an LLM — see below).
 - `epistemic_state` MUST be `unverified`. **Never** assert `grounded`/`rejected`/`failed`/`obsolete` — that is
@@ -373,6 +377,23 @@ which is final. When the new text states nothing new to write, write nothing and
 section says: the engine records your read, and the plan stops offering the section until its text changes
 again.
 
+**`spans_gone`: a claim whose sentence is gone (0.38.32).** `kg_section` may also give `spans_gone`, with or without
+`changed`: the claims written from this file, by any section of it, whose passage the file no longer holds, each with
+its `source`, `relation`, `target`, `epistemic_state` and the `span` it had, those that share the most words with your
+section first (`spans_gone_more` counts the ones past the list). The author deleted those sentences or wrote them in
+other words. For each one, ask whether your section states that same claim now, in whatever words:
+
+- **It does:** write that edge again, with the same `source`, `relation` and `target` copied from the list, and as its
+  `span` the words that state it now. Do not declare its ends again. Never write the claim under new node ids
+  because the new sentence uses other words: that leaves the graph holding one claim twice. An unverified claim takes
+  your span. A grounded one comes back QUARANTINED `collapses-into-known-verdict`, as it should: the engine keeps
+  your passage, and the next `/kg-ground` moves the claim there.
+- **It does not,** or it says something narrower, broader or opposite: leave the listed claim alone, and write what
+  your section does state, as always.
+
+(On the end-to-end run of 2026-12-31 a rewritten sentence came back under a new node, `decir-que-busquen-lo-original`
+beside `pedir-ideas-originales`, and the graph held the claim twice.)
+
 (Through 0.25.2 a built section was never read again. On the end-to-end run of 2026-11-25 a claim added to a
 built section never reached the graph, and the build said there was nothing to build.)
 
@@ -405,7 +426,9 @@ only a section you found nothing new to write in:
   already holds with a verdict: `collapses-into-known-failure` (rejected or failed) or
   `collapses-into-known-verdict` (grounded or obsolete). It is final: do not retry it, and do not rename one of
   its ends to get past the check, which would bring back a claim the canon has already judged under another
-  name. If every edge you wrote came back that way, the section holds nothing new to write: record it, and
+  name. When your passage is one no grounder judged the claim on, the engine keeps it, `kg_write` lists the claim
+  in `restated`, and the next `/kg-ground` judges it again there (0.38.32): say so in your report. If every edge you
+  wrote came back that way, the section holds nothing new to write: record it, and
   name the edge's id in the note. Learn it from `kg_write`, never from a note: send the edge even when you
   believe the canon already holds it, and record the section only once the quarantine comes back. (0.14.1: on 0.14.0 a vocabulary section whose only relation the canon had
   rejected stayed unrecorded, and every plan offered it again.)
@@ -448,7 +471,8 @@ no other edge from the section, and no known node redeclared. The next `/kg-grou
 ## Procedure
 1. Get your text. Under `/kg-build`: `kg_section(source_file, section)` → its `text` is your one section
    (`again=true` when your brief says `again: true`). When it carries `changed`, write only what `changed.new`
-   states, or `text` under `changed.whole` (**A section read again**, above).
+   states, or `text` under `changed.whole`; when it carries `spans_gone`, look for those claims in your section first
+   (**A section read again**, above).
    Under `/kg-perturb`: `kg_section(source_file, section, construction=…, source=…)`, one section at a time.
    Inline text in your prompt: that is your one section. Direct invocation with a path: `Read` the scrubbed
    source and note the section headers (`##`).
@@ -490,7 +514,8 @@ no other edge from the section, and no known node redeclared. The next `/kg-grou
      it to a pack type if the text supports it, else report and move on.
    - QUARANTINED `collapses-into-known-failure` / `collapses-into-known-verdict` → the canon already holds that
      edge with a verdict. **FINAL**: do not retry it and do not rename an end to get past it. Report it, with its
-     id (**A section that states no relation**, above, says when that leaves the section to record).
+     id, and whether the result lists it in `restated` (**A section that states no relation**, above, says when that
+     leaves the section to record).
 5. Under `/kg-build`, a section you wrote no edge from is recorded with `kg_record_edgeless_section`, and so is
    one whose every edge collapsed into an edge the canon already judged (**A section that states no relation**,
    above).

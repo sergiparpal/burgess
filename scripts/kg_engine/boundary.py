@@ -105,6 +105,7 @@ class ValidationResult:
     reason: str
     retryable: bool
     identity: str = ""        # the canonical id (node id / edge id) the dedup + flood sets key on
+    placed: str = ""          # the file the engine recorded for a claim that named none of the sources (0.38.32)
 
     @property
     def written(self) -> bool:
@@ -389,6 +390,11 @@ def _verify_span(edge, check_span, sources, norm_source) -> str | None:
     return None
 
 
+# Why an edge the canon already holds with a verdict is QUARANTINED: rejected or failed, grounded or obsolete.
+KNOWN_FAILURE, KNOWN_VERDICT = "collapses-into-known-failure", "collapses-into-known-verdict"
+KNOWN_VERDICT_REASONS = (KNOWN_FAILURE, KNOWN_VERDICT)
+
+
 def _durability_quarantine(edge, canonical_id, rev, failure_ids, verdict_ids,
                            *, check_reverse: bool) -> ValidationResult | None:
     """Failure-/verdict-memory guard (§1.7/§1.8): QUARANTINE an edge that collapses into a known
@@ -407,9 +413,9 @@ def _durability_quarantine(edge, canonical_id, rev, failure_ids, verdict_ids,
     quarantining here (review-r8-2).
     """
     if canonical_id in failure_ids or (check_reverse and rev in failure_ids):
-        return _result("edge", edge, Disposition.QUARANTINED, "collapses-into-known-failure", False, canonical_id)
+        return _result("edge", edge, Disposition.QUARANTINED, KNOWN_FAILURE, False, canonical_id)
     if not check_reverse and canonical_id in verdict_ids:
-        return _result("edge", edge, Disposition.QUARANTINED, "collapses-into-known-verdict", False, canonical_id)
+        return _result("edge", edge, Disposition.QUARANTINED, KNOWN_VERDICT, False, canonical_id)
     return None
 
 
@@ -470,6 +476,7 @@ def _validate_edge(edge_in: EdgeIn, ctx: _EdgeLaneContext, seen: set,
     # text claim, so promotion still flows only through kg_ground.
     disp, reason = _apply_forge_guards(edge, edge_in.epistemic_state, edge_in.authored_by, is_hypothesized)
 
+    placed = ""   # the file recorded for a claim that named none of the sources
     rev = edge_id(edge.target, edge.relation, edge.source)
     if is_hypothesized:
         # the hypothesized lane (PLAN Stage 1): a discovery-mechanism PROPOSAL, never a text claim, so
@@ -495,6 +502,16 @@ def _validate_edge(edge_in: EdgeIn, ctx: _EdgeLaneContext, seen: set,
         # (unscrubbed) span, recovered from the placeholder form the subagent emitted.
         if restore and check_span != edge.span:
             edge.span = check_span
+        # a claim that names no file, or a name that is not among the sources, records the one file that holds its
+        # span (0.38.32, `SourceSet.one_holder`). `source_file` is optional, and the span verified against any
+        # source, so an extractor that left it out wrote a claim with no file of its own: with two notes or more,
+        # nothing could tell later that its sentence had left its note (`KGEngine._own_file`), so it stayed grounded
+        # on text that was gone, and /kg-ground asked the user to restore a file that had never existed. In the
+        # end-to-end run of 2026-12-31 one extractor of six left it out of its 18 edges, and nothing said so.
+        if sources is not None and not sources.has_file(edge.source_file):
+            placed = sources.one_holder(check_span)
+            if placed:
+                edge.source_file = placed
         # provenance is deliberately left as the agent declared it — a verifying span does NOT
         # auto-promote inferred -> span-present (verifying the span is the epistemic_state axis's job,
         # not provenance's; the three axes stay orthogonal).
@@ -533,7 +550,9 @@ def _validate_edge(edge_in: EdgeIn, ctx: _EdgeLaneContext, seen: set,
             return _result("edge", edge, Disposition.REJECTED, "rate-limited-flood", False, canonical_id)
         seen.add(canonical_id)
 
-    return _result("edge", edge, disp, reason, retryable=False, identity=canonical_id)
+    result = _result("edge", edge, disp, reason, retryable=False, identity=canonical_id)
+    result.placed = placed
+    return result
 
 
 def merge_results_into_nodes(results: list[ValidationResult]) -> dict[str, Node]:

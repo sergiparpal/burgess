@@ -126,13 +126,13 @@ def test_the_command_says_how_to_carry_an_idea_that_is_not_pinned():
     assert "When the user names an idea that is not pinned, pin it first with `kg_diverge_remember`" in text
     assert "it is a parent of every later round of this brief" in text
     assert "it lifts the idea's discard if it had one" in text
-    assert "comes back in every `/burgess:kg-ground` pass while it stays `unverified`" in text
+    assert "The next `/burgess:kg-ground` judges each idea in the graph once" in text   # 0.38.32: it waits since 0.20.1
 
 
 def test_the_user_docs_say_it_too():
     commands = _flat(COMMANDS)
     assert "Each round ends with a one-line reminder: nothing goes into the graph unless you ask" in commands
     assert "To carry an idea you have not pinned, name it: Claude pins it first" in commands
-    assert "every `/burgess:kg-ground` pass judges it again" in commands
+    assert "The next `/burgess:kg-ground` judges each one once" in commands            # 0.38.32
     assert "Every round ends with a one-line reminder of this" in _flat(TUTORIAL)
     assert "To carry an idea the user names that is not pinned, pin it first with `kg_diverge_remember`" in _flat(TOOLS)

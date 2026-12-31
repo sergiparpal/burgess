@@ -129,7 +129,8 @@ def test_the_queue_is_the_unverified_edges_in_source_order(eng):
                              "confirm": 0,                                         # 0.24.6
                              "pin_attacks": 0,                                     # 0.25.0
                              "spans_gone": 0, "obsolete_returned": 0,              # 0.27.0
-                             "rejudge": 0}                                         # 0.31.0
+                             "rejudge": 0,                                         # 0.31.0
+                             "restated": 0}                                        # 0.38.32
     assert plan["source"]["files"] == ["doc.md"]
 
 

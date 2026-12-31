@@ -493,3 +493,13 @@ class SourceSet:
         item names none, and this says which file it was found in, so the promotion can record it
         (0.16.1)."""
         return [name for name, nt in self._norm.items() if span_present_in(span, nt)]
+
+    def one_holder(self, span: str) -> str:
+        """The one file that holds ``span``, or ``""`` when none does or several do (0.38.32): what a claim that
+        names no file among the sources records as its own (``boundary._validate_edge``). A file extraction reads
+        comes before one that is evidence only, since a claim written from a section lies in the former. Several
+        holders name none on purpose: such a claim counts for every section that states it, and a guess would
+        leave the section it was read from uncovered."""
+        held = self.files_containing(span)
+        held = [name for name in held if name in self._content] or held
+        return held[0] if len(held) == 1 else ""

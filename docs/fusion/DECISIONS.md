@@ -8672,3 +8672,50 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
     has not been seen live.
 - **Pinned in:** `tests/test_fix_find_report_facts.py` (10 tests). On 0.38.30, 6 fail; the 4 that pass pin what does
   not change.
+
+## An edited note reaches the claims it is about (2026-12-31)
+
+- **What it answers:** the third end-to-end run of every command (27 headless sessions on 0.38.31, a new graph). Every
+  command worked. Five defects:
+  - One section's extractor left `source_file` out of 18 edges. With one built file `_own_file` falls back on it; with
+    two, a claim with no file whose span no source holds is `unplaced`. A sentence was rewritten, its three claims stayed
+    grounded on the old one, and `files_missing` told the user to restore a file.
+  - The same sentence was extracted again as `decir-que-busquen-lo-original …` beside `pedir-ideas-originales …`.
+    `changed.written` lists the claims whose passage the section still holds, `known_nodes` the nodes the text names, and
+    a paraphrase has neither.
+  - A sentence that states a rejected claim was added. The extractor wrote that edge, the boundary quarantined it, and
+    the report counted it. The claim's flag needs three shared words (`BEARING_WORDS`) and its ends are a word each.
+  - `kg_generate(second_construction=…)` in an engine started after the reading wiped it (`_construction_engine`).
+  - `kg-diverge.md` and `COMMANDS.md` still told the rule from before 0.20.1.
+- **Decision:**
+  - The boundary records the file of an accepted edge that names no configured one, when one content file alone holds the
+    span (`SourceSet.one_holder`). `files_missing` tells a claim with no file apart, with its id.
+  - `kg_section` gives `spans_gone`, the live claims of the file whose passage it no longer holds, on every extraction
+    read of that file, and the extractor writes the claim it knows with the passage that states it now.
+  - `kg_write` keeps the passage of an edge it quarantines for a verdict, when no grounder judged the claim on it
+    (`_note_restated`), and the plan queues the claim. The verdict stays `kg_ground`'s: nothing is reopened by a write,
+    and the 0.33.0 hold for a second grounder applies as it did.
+  - Reading a second construction never wipes it. A session's first section or write of one still does (M1).
+- **Rejected alternatives:**
+  - *Refuse an edge without a file.* A good claim would be lost to a slip the engine can repair by itself. The contract
+    asks for it on every edge now.
+  - *Guess among several holders.* Coverage counts such a claim in each file. A guess would leave the section it was read
+    from as not built.
+  - *Take a missing `provenance` as `span-present`.* Those edges left it out too. `inferred` is the weaker claim, and the
+    engine cannot tell whether a span states its relation outright.
+  - *Match a rewritten sentence to its claim by similarity.* It would put a measure of closeness where a reading is
+    needed. The engine lists, and the extractor reads.
+  - *Lower `BEARING_WORDS` to two.* 0.24.5 raised it because two shared words flagged claims at random. An extractor that
+    wrote the claim is a better sign than any count of words.
+  - *Ask the user to type `--rejudge`.* The build knows the id and the passage. What it lacked was a way to hand them on.
+  - *Keep a second construction across engines when a write continues it.* A write cannot tell a reading that goes on
+    from a new one, and merging yesterday's structure is what M1 stopped.
+- **Known limits:** a rejected claim grounded on a passage of another file keeps its own span beside the new `support:`
+  segment and needs no second grounder, as since 0.22.0. A passage an extractor misread costs one grounder's look.
+- **Checked:** the plan, a `/burgess:kg-build` (0.97 USD) and a `/burgess:kg-ground` (1.85 USD) on a copy of the run's
+  graph (Claude Code 2.1.316, 2026-12-31), two sentences rewritten with almost none of their words and a new one stating
+  `alguien-que-tenga-algo-en-juego enables reconocer-ideas-creativas`, rejected that morning. The two extractors sent the
+  five edges under their ids and declared no node; the report named the five; the pass moved the four gone claims and
+  grounded the rejected one on the new passage (another file, so not held).
+- **Pinned in:** `tests/test_fix_e2e_five_defects.py` (31 tests). On 0.38.31, 20 fail; the 11 that pass pin what does not
+  change. Two tests of 0.19.8 pinned the stale text and now pin the right one.

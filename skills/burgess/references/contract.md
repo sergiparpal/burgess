@@ -72,7 +72,7 @@ these fields, no more.
 | `authored_by`     | enum           | `agent`      | extractors emit `agent`; never `human` (§4) |
 | `epistemic_state` | enum           | `unverified` | never emit a verdict (§4) |
 | `span`            | str            | `""`         | **VERBATIM** substring of the source — the §1.5 check. See §5 |
-| `source_file`     | str            | `""`         | **load-bearing (R4):** the basename of the file the span came from (e.g. `"source.md"`). With a multi-file source the span is verified against THIS file specifically; omit it for a single-source build (verifies against any declared source). See §5 |
+| `source_file`     | str            | `""`         | **load-bearing (R4):** the basename of the file the span came from (e.g. `"source.md"`). With a multi-file source the span is verified against THIS file specifically; stamp it on every edge. Without one (or with a name that is not configured) the span verifies against any declared source, and since 0.38.32 the engine records the one file that holds it. See §5 |
 | `confidence`      | enum           | `INFERRED`   | `EXTRACTED` \| `INFERRED` \| `AMBIGUOUS` (graphify tier, read by `f4_probe`) |
 | `confidence_score`| float \| null  | `null`       | |
 | `notes`           | str            | `""`         | |
@@ -138,6 +138,9 @@ Reasons:
 - `collapses-into-known-verdict` — a text-claim re-emit of an edge already `grounded`/`obsolete`; held so
   the canon's incoming-wins merge can't reset the verdict to a fresh `unverified` edge on an idempotent
   `/burgess:kg-build` re-run (§1.8).
+
+Since 0.38.32 either one, sent with a passage no grounder has judged that claim on, leaves the passage for the next
+`/burgess:kg-ground`, and `kg_write` lists the claim in `restated`.
 
 **Nodes have no `collapses-into-*` quarantine** — a re-emitted node id is deduped and ACCEPTED. But a node
 that already carries a verdict (`grounded`/`rejected`/`failed`/`obsolete`) keeps its **body** on that merge:
@@ -298,8 +301,8 @@ only now against the `source` document you name — and stores the result in a *
 canon** under `<project>/.kg/constructions/<slug>/` instead of the primary canon. This is the in-session
 **second construction** `/burgess:kg-perturb` cross-generates against (§9/§15): a `kg-extractor` subagent builds it
 with no API key and no `backend` extra, because the session does the language work and the engine only
-validates and stores. The store is session-ephemeral (git commits disabled; wiped fresh on the first
-materialization of a session), and `kg_generate(second_construction=<name>)` projects it to cross-generate.
+validates and stores. The store is session-ephemeral (git commits disabled; wiped fresh on a session's first
+section or write of it, never by a read, 0.38.32), and `kg_generate(second_construction=<name>)` projects it to cross-generate.
 Omit both params — the default — and the write is the byte-for-byte unchanged primary-canon path.
 
 Since 0.19.0 the extractor reads that source with `kg_section(source_file, section, construction=<name>,

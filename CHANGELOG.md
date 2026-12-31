@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.38.32 — 2026-12-31
+
+Five fixes from an end-to-end test of every command. When you rewrite a sentence of your notes, its claim follows it,
+and when your notes come to state a claim that was rejected, Burgess judges it again without being asked.
+
+### Fixed
+
+- **A sentence written in other words keeps its claim.**
+  - The build read the new sentence without knowing the graph held its claim, so it could write the claim a second time
+    under other names.
+  - Now it sees the claims whose sentence is gone from the file, and writes the same claim with the new sentence.
+- **A rejected claim your notes now state is judged again.**
+  - A build does not change verdicts, so when it found a rejected claim stated in a new sentence it left it rejected
+    and did not tell you. The claim stayed so unless you named it with `--rejudge`.
+  - Now the build's report names the claim, and the next `/burgess:kg-ground` judges it on that sentence. Each new
+    sentence brings a claim back once. The same holds for an obsolete claim.
+- **Every claim says which note it came from.**
+  - Some were written without it. Once their sentence changed they stayed verified on text that was gone, and the
+    report asked you to restore a file that was not missing.
+  - Now Burgess records the note itself. For a claim written before that, the report gives its id and what to add.
+- **Crossing two readings no longer deletes the second one.** When the session was interrupted between the two halves of
+  `/burgess:kg-perturb`, the second half deleted the reading it had come for. Now it uses it, and says when it was
+  written.
+- **The text on pinned ideas is right.** `/burgess:kg-diverge` and the manual said that an idea in the graph comes back
+  in every `/burgess:kg-ground` pass. Since 0.20.1 it is judged once, and waits until a source that bears on it arrives.
+
+### Limits
+
+- A sentence that several of your notes repeat word for word does not say which one its claim came from. When the
+  extractor does not say it either, the claim still names no note.
+- If the session is interrupted while the second reading is being written, that reading starts again from the beginning.
+- The build tells you of a rejected claim only when an extractor reads the new sentence as that claim.
+
+### Upgrading
+
+- Nothing to do. A session opened before the update keeps the old engine, so open a new one.
+- A claim that an earlier version wrote twice stays twice: ask Claude to merge the two nodes.
+
+### Checked
+
+- A real `/burgess:kg-build` and `/burgess:kg-ground` on a copy of the test's graph (Claude Code 2.1.316), with two
+  sentences rewritten in other words and a new one that states a rejected claim.
+  - The build wrote no node and no second claim. It sent the four claims of the two sentences with the new words, and
+    its report said that the five would be judged again.
+  - The pass moved the four claims to the new sentences, and grounded the rejected one on the new passage.
+- The deletion of the second reading was reproduced, and is checked, in the engine and not in a live session.
+
+### Tests
+
+- `tests/test_fix_e2e_five_defects.py` (31 tests). On 0.38.31, 20 fail; the 11 that pass pin what does not change.
+
 ## 0.38.31 — 2026-12-30
 
 The report of `/burgess:kg-sources find` now tells you which candidates you have to save from your browser, when an

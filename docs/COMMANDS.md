@@ -212,7 +212,9 @@ Each pin becomes a node in the hypothesized lane (`provenance=hypothesized`,
 implicitly: only on your word, only pins. To carry an idea you have not pinned, name it: Claude pins
 it first, which also makes it a parent of every later round of the brief and lifts its discard if it
 had one. If your project has no source document, they simply wait in the lane until you add one.
-While a materialized idea stays unverified, every `/burgess:kg-ground` pass judges it again.
+The next `/burgess:kg-ground` judges each one once. An idea that no source supports stays unverified and waits, out of
+later passes, until a source that bears on it is registered or changes, or until you name it:
+`/burgess:kg-ground <idea>`.
 
 ### Notes and honest limits
 
@@ -250,7 +252,8 @@ these sections apart (`sections_edgeless`). Through 0.13.6 every build launched 
 again, to read the same text and find nothing. Since 0.14.1 the extractor also records a section whose only
 relations are edges the graph has already judged, from another section's span: the engine quarantines a claim
 it already holds with a verdict, so a new read has nothing to add. Only the extractor that read a section
-records it, and the engine refuses a record no read of the section stands behind. To have one file's recorded
+records it, and the engine refuses a record no read of the section stands behind. (Since 0.38.32 a rejected claim
+your notes state in a new sentence is not lost this way: see below.) To have one file's recorded
 sections extracted once more, after an update that changed what the extractor writes, say, run
 `/burgess:kg-build --again <file>` (0.34.0); to have every recorded section extracted once more, delete
 `.kg-edgeless-sections.jsonl` from the project folder.
@@ -267,6 +270,17 @@ made before it goes unseen. `/burgess:kg-build --again <file>` reads a file you 
 whole. Since 0.34.0 it also reads again the sections of that file an extractor found nothing to write in, which
 no other build reads while their text and the pack's types stay the same. The plan also counts the claims whose sentence is no longer in your notes (`spans_gone`), and the next
 `/burgess:kg-ground` judges each one again.
+
+**A sentence you wrote in other words keeps its claim.** When the sentence a claim quotes is gone from its file, the
+extractor of any section of that file it reads sees the claim (0.38.32). If its section states the claim in other
+words, it writes that same claim with the new sentence, not a second one under new names. Through 0.38.31 it was not
+shown the old claim, so the graph could hold one claim twice.
+
+**A rejected claim your notes now state is judged again.** A build never changes a verdict. But when an extractor
+reads a rejected claim stated in a passage no grounder judged it on, the build keeps that passage and its report
+names the claim, and the next `/burgess:kg-ground` judges it there, with nothing for you to ask (0.38.32). The same
+holds for an obsolete claim. Each passage brings the claim back once. Through 0.38.31 the build only counted the edge
+as quarantined, and the claim stayed rejected unless you named it with `--rejudge`.
 
 **A section a claim cites, but no build drew a claim from, is read whole.** A section counts as built once any claim
 quotes it, and a claim written elsewhere can do that, such as a counter-edge from `/burgess:kg-ground`'s attack. The
@@ -415,7 +429,7 @@ The build reports **dispositions** summed across every section:
 | --- | --- |
 | `ACCEPTED` | Written to the canon as `unverified`. |
 | `DEMOTED` | The payload tried to assert a verdict or claim human authorship; the claim was stripped and the item written anyway. |
-| `QUARANTINED` | A node or edge type your pack doesn't declare. Not an error — a pack-coverage gap. Extend `pack/pack.yaml`. |
+| `QUARANTINED` | A node or edge type your pack doesn't declare: not an error, but a pack-coverage gap (extend `pack/pack.yaml`). Or a claim the graph already holds with a verdict, which a build never changes. |
 | `REJECTED` | No supporting span, or a span not found in the named source (fabrication), or a truncated/invalid payload. |
 
 A `REJECTED` reason of `no-supporting-span` or `span-not-in-source` is a *semantic* error and is not
@@ -460,7 +474,8 @@ from then on; the old one stays in its notes. If nothing states it any more, the
 leaves the graph's structure without counting as a refutation, and comes back to be judged if you restore the
 sentence or a build reads new text of that file about it. A claim whose file is no longer among your sources
 (moved, renamed, or a different notes folder) is not judged at all: the pass names the file instead, because
-that looks the same as every sentence of the file deleted. Through 0.26.0 a grounded claim kept resting on the
+that looks the same as every sentence of the file deleted. A claim that names no file at all is told apart
+(0.38.32), with its id and what to add to its note; since 0.38.32 the engine records the file itself. Through 0.26.0 a grounded claim kept resting on the
 deleted sentence, and an unverified one was rejected, which barred it for good.
 
 **A pinned idea that no source supports waits.** The grounder leaves it unverified rather than rejecting it,
@@ -498,7 +513,8 @@ it (a caveat next to the figure it is about, say), the grounder judging the clai
 gained since the rejection, whether the claim comes back because the file changed or because you named it with
 `--rejudge`. When one of them states the claim, its grounding waits for a second grounder, and once confirmed the
 claim cites that sentence instead of the old one, which stays in its notes. A sentence added right after the claim's
-own, or one in another file, is judged as before.
+own, or one in another file, is judged as before. Since 0.38.32 a claim also comes back when a build reads it stated
+in such a sentence, however few words the two share, and its grounder is shown that passage first.
 
 A proposed node comes in one batch with the proposals that touch it, such as a compression with its star,
 so one grounder judges them together. Once a proposed node is rejected, no proposal into it is grounded.
@@ -942,6 +958,9 @@ behaviours:
 | A path ending in `.json` | `graph` | Cross-generates directly against that pre-built `graph.json`. The escape hatch when you already have a second construction on disk. |
 | Any other path | `source` | An extractor builds that document into a **separately named alternate canon** under `.kg/constructions/<slug>/`, spans verified against *that* source. Your primary graph is untouched. Then cross-generation runs against it. |
 | *(omitted)* | `degrade` | No second construction. The `ensemble` mechanism degrades to `regroup` — a re-partition of your existing graph. Still useful, but internal: it does not attack coverage. |
+
+If your session is interrupted once the second construction is built, the step that crosses it still finds it in the
+next one, and says when it was written (0.38.32). Through 0.38.31 that step deleted it.
 
 The `source` mode is the real one. Reach for a document that covers the same territory from a
 different angle — a rival paper, a critic's essay, your own earlier draft.

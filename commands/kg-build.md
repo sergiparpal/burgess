@@ -320,6 +320,10 @@ read again»). Either way, write only the claims `changed.new` states (all of `t
 reading `text` for their context, and leave out every claim `changed.written` already holds. When that new text
 states nothing new to write, record the section as below, with a note that says so.
 
+If kg_section returns `spans_gone`, those are claims of this file whose sentence is gone. If your section states one of
+them in other words, write that same source, relation and target with the words that state it now as its span, never
+new nodes for it (your contract, «A section read again»).
+
 Follow your system contract: declared node_types (compression, primitive, claim, metric, operation, failure)
 and edge_types (grounds, attacked_by, reconciles_with, bridges, collapses_into, confounded_by, approximates,
 defends_against, projects, survives, enables, increases, decreases) only — anything else is QUARANTINED with a per-item
@@ -328,7 +332,8 @@ non-deterministic edge MUST carry a verbatim "span" that is a substring of the s
 REJECTED. Do NOT set epistemic_state to a verdict and do NOT set authored_by=human (§1.4) — those are DEMOTED
 ("forged-verdict-stripped" / "human-claim-stripped"). Emit exactly one payload with "complete": true, call
 kg_write with that payload only (never `source` or `construction`), and return the kg_write result
-(dispositions, details[], written_nodes[], rolled_back).
+(dispositions, details[], written_nodes[], rolled_back, and restated when it has it). Every edge names its
+source_file and its provenance.
 
 If nothing in the section states a relation the pack's types can carry, write no edge, and record that with
 mcp__plugin_burgess_burgess__kg_record_edgeless_section(source_file: "source.md", section: 1, note: "<why, in
@@ -421,6 +426,11 @@ hand and told the user that 184 sections were already built, for 204 (0.38.4).
   The reason alone does not tell rejected from failed: to name the edge's state, look it up (`query_graph`).
   Note `retryable=false` for SEMANTIC rejections (no-span, span-not-in-source) — those are extractor errors, not
   transport; `retryable=true` for TRANSPORT (truncation, schema).
+- **Judged claims the notes now state elsewhere** (0.38.32) — `restated` from the last plan, when it has it: `claims`
+  the canon holds with a verdict, most of them rejected, that an extractor has read in a passage no grounder judged.
+  Say how many, name up to 10 with their `ids`, and that the next `/burgess:kg-ground` judges each one again on that
+  passage, with nothing to ask for. Never say that such a claim simply stays rejected. Through 0.38.31 the build
+  only counted it as QUARANTINED, and nothing told the user that their new sentence had not changed its verdict.
 - **Node / edge counts** — from `kg_metrics()`: `nodes`, `edges`, and the `edges_by_epistemic_state` breakdown.
 - **Span-support** — every ACCEPTED non-deterministic edge carries a verifiable span by construction (the
   boundary rejects spanless edges). Call this out as the build's grounding guarantee, and surface any DEMOTED
