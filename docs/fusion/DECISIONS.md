@@ -8749,3 +8749,43 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   the two unread notes, 1 of 3 with a first version that explained it further down, and none of 6 with it explained
   first, 4 of them on the new project.
 - **Pinned in:** `tests/test_fix_moved_notes_policy_text.py` (4 tests).
+
+## The user is told when a verdict is undone (2026-12-31)
+
+- **What it answers:** two details of the end-to-end test of the same day. A verdict written by hand into the canon was
+  put back at the next session, 2 of 2, and only `provision.log` said so. And a grounding report in Spanish ended with
+  `Merge A and B? [y/N]`, four times in one day.
+- **Cause of the first:** the sweep runs in a detached worker started by the SessionStart hook, which is async so that no
+  session waits for a full re-hash. Claude Code shows the user nothing an async hook returns: what it returns goes to
+  the model at the next turn.
+- **Decision:** the sweep leaves what it undid in `<project>/.kg-verdict-reverts.json` (`Reconciler._note_reverts`), and
+  a second PostToolUse hook, `hooks/reverted-line.mjs`, shows it at the session's next Burgess call, as `build-line.mjs`
+  shows a build's line. It takes the file by renaming it, so it is told once.
+- **The line says «that it has no record of making», not «by hand».** A clone has no ledger, since git ignores it, so
+  its first sweep resets every verdict in it, and nobody edited anything. Found while testing this; the behaviour is
+  that of §1.8 and does not change. The line and the manual say what to copy.
+- **The model does not see it.** It may be about to launch grounders, and a verdict written by hand says which one
+  somebody would like. Grounders do not see an earlier verdict's reasons either (0.31.0).
+- **Rejected alternatives:**
+  - *Make the SessionStart hook synchronous.* Every session, in any folder, would wait for the sweep.
+  - *A field in the tools' answers, for the model to tell.* It tells the model, and the user only if the model does; that
+    is how the build line was lost through 0.36.2.
+  - *UserPromptExpansion, once per typed command.* It fires before the sweep of a session opened with a command has ended,
+    misses a question in plain words, and an older Claude Code does not know the event.
+  - *Run the hook on every Burgess tool.* It would start a Node process at each of the hundreds of calls of the
+    subagents, which are not the user's conversation. A list of the tools a command opens with is enough.
+- **The merge question** is written by the model, so the command asks for it in the report's language, with both labels,
+  what a merge does and the reply to type, as `/burgess:kg-build` does for its twins (0.30.0). The default stays: no
+  answer merges nothing.
+- **Known limits:** the line is in English, as the build's is, since a hook does not know the user's language. A sweep
+  killed at its cap of 120 s keeps what it undid and does not tell it. A grounded claim set to `unverified` by hand
+  stays so, as before, and is not told.
+- **Checked:** copies of the end-to-end test's graph with one rejected and one unverified claim written `grounded` by
+  hand (Claude Code 2.1.316, 2026-12-31). A `/burgess:kg-query` and a `/burgess:kg-ground` of five claims on each
+  version, 0.42 to 1.59 USD: with 0.38.33 nothing was said; now the line comes once, at the first Burgess call, and no
+  report mentions it, so it did not reach the model. Both passes flagged the same twin pair: the old one with
+  `Merge … and …? [y/N]`, the new one in Spanish, with «Fusiónalos» or «Déjalos separados», and «Fusiónalos» merged them.
+  The hook ran under Windows' Node with six calls ending at once, five times, and was shown once each time. In the
+  174 KB of the field machine's provision.log, the end-to-end test's is the only reversal, so the line is rare.
+- **Pinned in:** `tests/test_fix_verdict_reverts_told.py` (30 tests). `test_fix_build_line_hook.py` finds its hook
+  among the two.

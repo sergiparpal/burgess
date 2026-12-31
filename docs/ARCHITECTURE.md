@@ -465,7 +465,9 @@ refuted claim, and no later sweep can recover it. Its twin, `_restore_erased_neg
 the same erasure attempted directly (`failed`/`rejected` → `unverified`). The two guards are the
 two halves of one rule: **an out-of-band edit may never be the thing that ends a falsification**
 (§1.7). Forge detection is *counting*, not set-membership — each legitimate transition consumes
-exactly one audit record, defeating replay. State cache: `<project>/.kg-reconcile-state.json` (fails open). `rejected` and
+exactly one audit record, defeating replay. State cache: `<project>/.kg-reconcile-state.json` (fails open). The user is
+told what a sweep undid (0.38.34, `_note_reverts` and the `reverted-line.mjs` hook, §8). A graph copied without its
+ledger, a git clone for one, holds no record of any verdict, so its first sweep resets them all. `rejected` and
 `failed` edges are permanent negative memory — never pruned, surfaced in
 `kg_context.falsification_counters`.
 
@@ -1005,6 +1007,13 @@ divergence templates ship as pack fragments under `pack/domains/`.
   line itself. In an interactive session each extractor starts as soon as its call is written, so
   the line gave way to the first extractors' notices in the first field builds on 0.36.1 and 0.36.2.
   Asked for before the wave's calls, it stayed in the model's thinking.
+- **Undone verdicts** (0.38.34): `hooks/reverted-line.mjs` (PostToolUse on the tools a command opens with, a list of
+  exact names, 5 s cap) tells the user which changes of verdict the session-start sweep undid (§3). The sweep runs in
+  the detached worker of an async hook, and Claude Code shows the user nothing such a hook returns, so it leaves them
+  in `<project>/.kg-verdict-reverts.json` and the session's next Burgess call shows them, once, as the hook's
+  `systemMessage`. The model does not see the line: it may be about to launch grounders, and a verdict written by hand
+  says which one somebody would like. The hook takes the file by renaming it, so calls that end together show it once,
+  and it leaves the file alone in a subagent (`agent_id` in the hook's input).
 
 ## 9. Runtime: provisioning and supervision
 
@@ -1127,6 +1136,7 @@ in a bare dev launch without `KG_DATA` (`<project>/.kg-data`).
   .kg-session-lock(.q/)         single-writer lease + its FIFO waiter queue (gitignored)
   .kg-ground-audit.jsonl(.ckpt) verdict audit ledger (gitignored engine state)
   .kg-reconcile-state.json      reconciler cache (gitignored)
+  .kg-verdict-reverts.json      verdicts a sweep undid, until the user is told (gitignored, 0.38.34)
   .kg-hub-attacks.jsonl         attacks that wrote no counter-edge (gitignored engine state, 0.10.0)
   .kg-edgeless-sections.jsonl   build sections an extraction wrote no edge from (gitignored engine state, 0.14.0)
   .kg-read-sections.jsonl       the text each build extraction read, unit by unit (gitignored engine state, 0.26.0)

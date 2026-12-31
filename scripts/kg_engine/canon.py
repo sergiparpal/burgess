@@ -177,6 +177,10 @@ GROUND_REQUESTS = ".kg-ground-requests.jsonl"
 # a covered section again once it holds text no record holds. Engine state, not canon, like the five above: a
 # clone without it gets a new baseline at its next plan.
 READ_SECTIONS = ".kg-read-sections.jsonl"
+# The changes of verdict a sweep undid (0.38.34): `Reconciler._note_reverts` writes them, and the plugin's
+# `hooks/reverted-line.mjs` shows them to the user once and removes the file. A message on its way, not a ledger;
+# the hook mirrors the name.
+VERDICT_REVERTS = ".kg-verdict-reverts.json"
 
 
 # --------------------------------------------------------------------------- git helpers
@@ -901,10 +905,11 @@ class Canon:
         # likewise: a clone without it only offers those pins to one more grounder. The source-search ledger
         # (0.24.0) likewise: a clone without it only searches those items once more. The grounder-request
         # ledger (0.24.6) likewise: a clone without it only lets a grounder ask once more. The read-section
-        # ledger (0.26.0) likewise: a clone without it gets a new baseline at its next build plan.
+        # ledger (0.26.0) likewise: a clone without it gets a new baseline at its next build plan. The undone
+        # verdicts waiting to be told (0.38.34) are globbed for the name the hook claims the file under.
         patterns = [LOCK_NAME, f"{LOCK_QUEUE_DIRNAME}/", ".tmp-*", RECONCILE_STATE_NAME,
                     f"{GROUND_AUDIT}*", HUB_ATTACKS, EDGELESS_SECTIONS, UNSUPPORTED_PINS, SOURCE_SEARCHES,
-                    GROUND_REQUESTS, READ_SECTIONS]
+                    GROUND_REQUESTS, READ_SECTIONS, f"{VERDICT_REVERTS}*"]
         try:
             info.mkdir(parents=True, exist_ok=True)
             current = exclude.read_text(encoding="utf-8") if exclude.exists() else ""

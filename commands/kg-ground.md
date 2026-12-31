@@ -598,18 +598,19 @@ writes no edge itself.
 
 ## §Stage 6 — Merge checkpoint (NON-BLOCKING)
 
-If either grounder reports a genuinely ambiguous node merge (two nodes that may be the same concept), surface
-exactly ONE elicitation and do not block the pass:
+If either grounder reports a genuinely ambiguous node merge (two nodes that may be the same concept), ask the user
+about it in exactly ONE question, the last thing in the report, and do not hold the pass for the answer. Ask it in
+the language of the report: through 0.38.33 this step gave a fixed English line, `Merge A and B? [y/N]`, and a user
+writing in Spanish got it as it stood. Name both nodes by label and id, say in a few words what makes them look like
+one concept, and that merging leaves one node with the claims of both. Give the exact replies to type, for example
+«Fusiónalos» or «Déjalos separados»; with more than one pair, number them and take «Fusiona 1».
 
-```
-Merge A and B? [y/N]
-```
-
-Default is **N** (keep the nodes separate) after a brief wait — proceed without merging unless the human
-explicitly answers `y`. If accepted, perform the merge with **`kg_merge(from_id, into_id)`** — the
-deliberate node-merge tool: it rewrites + dedups the colliding edges (negative information stays sticky,
-`grounded` beats `unverified`, no verdict is forged) and re-keys any surviving verdict so the reconciler
-(§1.8) does not re-quarantine it. (`kg_rename` will NOT do this — it refuses a target-id collision.)
+The default is to **keep the nodes separate**: merge nothing unless the user's reply says so, and a reply about
+something else says nothing about the pair. If the user accepts, perform the merge with
+**`kg_merge(from_id, into_id)`** — the deliberate node-merge tool: it rewrites + dedups the colliding edges
+(negative information stays sticky, `grounded` beats `unverified`, no verdict is forged) and re-keys any
+surviving verdict so the reconciler (§1.8) does not re-quarantine it. (`kg_rename` will NOT do this — it refuses a
+target-id collision.)
 
 ## Invariants this command upholds
 

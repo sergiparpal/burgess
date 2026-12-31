@@ -638,8 +638,21 @@ groundable as a node. And because a pin is a genuinely novel idea, finding no sp
 current source is the **expected** outcome, not a failure: it is left `unverified`, waiting in the
 lane, rather than spending a rejection on it.
 
-If both grounders agree that two nodes may be the same concept, you get exactly one non-blocking
-question (`Merge A and B? [y/N]`). The default is **N** — the pass proceeds without merging.
+If a grounder finds that two nodes may be the same concept, the report ends with exactly one question,
+in the language of the report: whether to merge them, with the reply to type. Nothing waits for it, and
+the two stay separate unless you say to merge them.
+
+**A verdict you change by hand does not stay** (told since 0.38.34). You can edit a node's label or text in
+`canon/`, but only `/burgess:kg-ground` sets a verdict (`epistemic_state`). When a session opens, Burgess undoes
+what no pass recorded: a verdict you wrote becomes `unverified`, and a `rejected` or `failed` claim gets its state
+back. The next Burgess command you run shows one line, in English, with the claims, what their files said and what
+they say now. To question a verdict, have the claim judged again: `/burgess:kg-ground --rejudge <its id>` takes a
+grounded or a rejected claim. A grounded claim you set back to `unverified` does stay so, and the next pass judges it.
+
+The record of the verdicts is `.kg-ground-audit.jsonl`, in the project's folder, which git ignores. **If you
+copy a graph to another folder or computer, copy that file too.** Without it Burgess knows none of the verdicts and sets
+them all back to `unverified` when a session opens there. If that happened, copy the file and `canon/` again from the
+original, and open a new session.
 
 ---
 

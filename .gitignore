@@ -19,6 +19,7 @@ uv.lock
 .kg/
 .kg-session-lock*
 .kg-reconcile-state.json
+.kg-verdict-reverts.json*
 .kg-ground-audit.jsonl*
 .kg-hub-attacks.jsonl
 .kg-edgeless-sections.jsonl

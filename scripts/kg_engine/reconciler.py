@@ -13,7 +13,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .canon import Canon, GROUND_AUDIT, RECONCILE_STATE_NAME, _atomic_write
+from .canon import Canon, GROUND_AUDIT, RECONCILE_STATE_NAME, VERDICT_REVERTS, _atomic_write
 from .groundaudit import GroundAuditLog
 from .model import (
     EpistemicState, FAILURE_STATE_VALUES, GROUNDABLE_STATES, VERDICT_STATES,
@@ -34,6 +34,8 @@ class ReconcileReport:
     scanned: int = 0
     changed: list[str] = field(default_factory=list)
     requarantined: list[str] = field(default_factory=list)  # edge/node ids reset from a forged verdict
+    # The same items once their note is written, with the state the file held and the one it holds now (0.38.34).
+    reverts: list[dict] = field(default_factory=list)
     full_sweep: bool = False
 
 
@@ -259,17 +261,22 @@ class Reconciler:
         returns True iff anything was reset, so scan() knows the node must be re-persisted (§1.8)."""
         mutated = False
 
+        def revert(item_id: str, written: EpistemicState, now: EpistemicState) -> None:
+            report.requarantined.append(item_id)
+            report.reverts.append({"id": item_id, "written": written.value, "now": now.value})
+
         # node-level forged verdict
         nkey = f"node:{node.id}"
         last_node = epistemic.get(nkey)  # read BEFORE _check_and_spend, which owns the ledger, not this
+        written = node.epistemic_state
         restored = self._restore_erased_negative(node.epistemic_state, last_node)
         if restored is not None:
             node.epistemic_state = restored
-            report.requarantined.append(node.id)
+            revert(node.id, written, restored)
             mutated = True
         elif self._check_and_spend(nkey, node.epistemic_state, epistemic, consumed, audit):
             node.epistemic_state = self._requarantine_state(last_node)
-            report.requarantined.append(node.id)
+            revert(node.id, written, node.epistemic_state)
             mutated = True
         epistemic[nkey] = node.epistemic_state.value
 
@@ -277,10 +284,11 @@ class Reconciler:
         for e in node.edges:
             ekey = e.id
             last_edge = epistemic.get(ekey)
+            written = e.epistemic_state
             restored = self._restore_erased_negative(e.epistemic_state, last_edge)
             if restored is not None:
                 e.epistemic_state = restored  # keep verdict_by/at as canon holds them (the state is §1.7)
-                report.requarantined.append(e.id)
+                revert(e.id, written, restored)
                 mutated = True
             elif self._check_and_spend(ekey, e.epistemic_state, epistemic, consumed, audit):
                 e.epistemic_state = self._requarantine_state(last_edge)
@@ -289,7 +297,7 @@ class Reconciler:
                     # rejecter's verdict_by/at as canon holds them, exactly as _restore_erased_negative does.
                     e.verdict_by = None
                     e.verdict_at = None
-                report.requarantined.append(e.id)
+                revert(e.id, written, e.epistemic_state)
                 mutated = True
             epistemic[ekey] = e.epistemic_state.value
 
@@ -467,16 +475,19 @@ class Reconciler:
         except Exception:  # noqa: BLE001 — became malformed; no parseable keys, retry next
             sw.live_files.add(rel)
             return None
+        told = len(sw.report.reverts)
         mutated = self._requarantine_forged(node, sw.epistemic, sw.consumed, sw.audit, sw.report)
         if mutated:
             relocated = self._relocate_to_canonical(node, p, rel, sw.files_state, sw.live_files)
             if relocated is None:
+                del sw.report.reverts[told:]  # nothing was written, so nothing was undone yet
                 return None  # collision pre-check failed: keep the original, retry next sweep
             p, rel = relocated
             try:
                 self.canon.write_one(node)
             except Exception:  # noqa: BLE001 — one unwritable/colliding note must not abort sweep
                 sw.live_files.add(rel)
+                del sw.report.reverts[told:]
                 return None
             try:
                 st = p.stat()
@@ -485,6 +496,37 @@ class Reconciler:
                 sw.live_files.add(rel)  # vanished right after our write; cache it next sweep
                 return None
         return st, digest, node, p, rel
+
+    def _note_reverts(self, reverts: list[dict]) -> None:
+        """Leave the changes of verdict this sweep undid where the plugin tells the user (0.38.34).
+
+        The sweep runs in a detached worker at session start, whose output goes to provision.log, and Claude Code
+        shows the user nothing an async hook returns. So through 0.38.33 a verdict changed by hand in the canon was
+        put back and nobody was told. `hooks/reverted-line.mjs` shows what this file holds at the session's next
+        Burgess call and removes it.
+
+        What earlier sweeps left untold is kept, by id. Under the writer lease, since two sessions opening together
+        run two sweeps. The hook takes the file without the lease, by renaming it: a sweep that had already read it
+        then tells an item twice, never loses one. Best-effort: a message must not break the sweep."""
+        if not reverts:
+            return
+        path = self.canon.root / VERDICT_REVERTS
+        try:
+            self.canon.acquire_lock()
+        except RuntimeError:
+            return
+        try:
+            try:
+                kept = json.loads(path.read_text(encoding="utf-8"))["reverts"]
+                items = {r["id"]: r for r in kept}
+            except (OSError, ValueError, KeyError, TypeError):
+                items = {}  # none waiting, or not a file this method wrote
+            items.update((r["id"], r) for r in reverts)
+            _atomic_write(path, json.dumps({"reverts": list(items.values())}, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+        finally:
+            self.canon.release_lock()
 
     def _prune_dead_baseline(self, sw: "_Sweep") -> None:
         """Prune the `epistemic` BASELINE (and the files cache) for anything no longer live. Edge ids
@@ -586,6 +628,10 @@ class Reconciler:
             self._scan_note(p, sweep)
 
         self._prune_dead_baseline(sweep)
+
+        # Before anything else: the notes are already corrected, so no later sweep sees these again, and one that
+        # died first would leave them undone and untold.
+        self._note_reverts(report.reverts)
 
         self._save_state({"files": files_state, "epistemic": epistemic, "consumed": consumed})
 
