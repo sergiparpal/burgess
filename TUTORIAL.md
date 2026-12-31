@@ -363,7 +363,9 @@ is in the [command manual](docs/COMMANDS.md).
 - **Nothing important happens behind your back.** Ideas don't enter your graph until you materialize
   them; nothing is marked trusted until you ground it; the viewer never edits anything.
 - **You can edit by hand.** Every concept is a plain Markdown file. If you want to fix a label or a
-  description yourself, you can — the graph is yours, not a black box.
+  description yourself, you can — the graph is yours, not a black box. The one thing to leave alone is
+  a verdict (green, red): Burgess puts it back and tells you. To question one, have it judged again
+  with `/burgess:kg-ground --rejudge` and the claim's id.
 - **Failures are features.** Red lines aren't clutter to clean up; they're memory. They're what stops
   Burgess from walking you into the same dead end twice.
 - **Bad ideas can still reach you — on purpose.** The diversity engine can nudge, but it can't veto.

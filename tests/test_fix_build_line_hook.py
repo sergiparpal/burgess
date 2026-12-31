@@ -183,7 +183,7 @@ def test_the_hook_never_outlives_its_cap():
 
 def test_the_hook_is_registered_on_the_plan_tool_alone():
     hooks = json.loads((REPO / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
-    (entry,) = hooks["PostToolUse"]
+    (entry,) = [e for e in hooks["PostToolUse"] if "build-line.mjs" in e["hooks"][0]["command"]]
     plugin = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["name"]
     (server,) = json.loads((REPO / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]
     # A matcher of letters, digits and `_` alone is an exact name: it fires on this tool and no other.

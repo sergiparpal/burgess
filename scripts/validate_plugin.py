@@ -63,11 +63,13 @@ REQUIRED_FILES = ("skills/burgess/SKILL.md",
                   "scripts/kg_engine/server.py", "pack/pack.yaml",
                   # cross-platform install system: SessionStart dispatcher + OS launchers,
                   # the self-provisioning bootstrap, the Node MCP launcher, and the
-                  # PreToolUse precontext launcher, and the PostToolUse hook that shows a build's line (0.36.3)
+                  # PreToolUse precontext launcher, and the PostToolUse hooks that show a build's line (0.36.3)
+                  # and the verdicts the sweep undid (0.38.34)
                   # (all referenced by .mcp.json/hooks.json).
                   "scripts/bootstrap.py", "scripts/launch_server.mjs",
                   "hooks/provision.mjs", "hooks/provision.sh", "hooks/provision.ps1",
                   "hooks/precontext.mjs", "hooks/precontext.py", "hooks/build-line.mjs",
+                  "hooks/reverted-line.mjs",
                   # semantic canon merge driver (R5): the engine module, its Node launcher, and the
                   # .gitattributes that routes canon/*.md through it.
                   "scripts/kg_engine/canonmerge.py", "scripts/canon_merge_driver.mjs",

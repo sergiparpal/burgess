@@ -152,7 +152,8 @@ Label and `node_type` still update. To revise a grounded node's prose, edit the 
 The reconciler also **re-quarantines** any out-of-band `epistemic_state` transition (a forged verdict
 edited straight into canon, bypassing `kg_ground`). When the edit forges *over* a `rejected`/`failed`
 state, the reconciler restores that failure rather than resetting to `unverified` — an out-of-band edit may
-never be the thing that ends a falsification (§1.7).
+never be the thing that ends a falsification (§1.7). A hook tells the user what was undone (0.38.34), at the
+session's next Burgess call: a line that you do not see, with each id, what its file said and what it says now.
 
 ### REJECTED — not written
 | reason                | retryable | meaning |

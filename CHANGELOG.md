@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.38.34 — 2026-12-31
+
+Burgess tells you when it undoes a verdict that was changed outside `/burgess:kg-ground`, and asks about merging two
+nodes in the language of its report.
+
+### Fixed
+
+- **A verdict you changed by hand is no longer put back in silence.**
+  - Only `/burgess:kg-ground` sets a verdict, so Burgess undoes, when a session opens, one that was written in the files
+    of `canon/`. Until now the only trace was a line in the plugin's log.
+  - Now the next Burgess command you run shows one line, once: the claims, what their files said and what they say now,
+    and how to have them judged again.
+  - It also covers a graph copied without its record of verdicts, `.kg-ground-audit.jsonl`, which git ignores. Such a
+    copy loses all its verdicts when a session opens, and the line says what to copy to get them back.
+- **The question about merging two nodes is in the language of the report.** `/burgess:kg-ground` used to end a report
+  written in Spanish with `Merge A and B? [y/N]`. Now it names the two nodes, says what merging does and gives the reply
+  to type. The two still stay separate unless you say to merge them.
+
+### Added
+
+- The manual says what happens to a verdict changed by hand, and which file to copy with a graph.
+
+### Upgrading
+
+- Nothing to do. Open a new session after the update. The line is in English, like the one that says what a build is
+  building.
+
+### Checked
+
+- Four sessions on copies of a real graph (Claude Code 2.1.316), with two verdicts changed by hand first. On 0.38.33 a
+  query and a grounding pass said nothing of them; now both show the line, once, at their first Burgess call.
+- The same two grounding passes found the same pair of twin nodes. The old one asked `Merge … and …? [y/N]`; the new one
+  asked in Spanish, and answering «Fusiónalos» merged them with every claim and verdict kept.
+- The hook on Windows too, in a folder with spaces and accents, and with six calls ending at once.
+
 ## 0.38.33 — 2026-12-31
 
 When you tell a project where its notes are, `/burgess:kg-sources` no longer says that the next build will read them
