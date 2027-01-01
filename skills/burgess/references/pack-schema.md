@@ -55,7 +55,7 @@ node_types:
   - failure          # a recorded falsified claim (negative information)
 ```
 
-### `edge_types` (13) — relation types drawn from the source prose
+### `edge_types` (14) — relation types drawn from the source prose
 ```yaml
 edge_types:
   # Directed edges read  HEAD <relation> TAIL.  Reversing HEAD/TAIL was the dominant Stage-4 miss
@@ -74,6 +74,7 @@ edge_types:
   - enables          # HEAD = precondition/means, TAIL = what it makes possible. NOT evidence (grounds).
   - increases        # HEAD = factor/treatment, TAIL = the quantity it raises. NOT an association or a predictor.
   - decreases        # HEAD = factor/treatment, TAIL = the quantity it lowers. NOT a remedy adopted (defends_against).
+  - descends_from    # HEAD = later idea, TAIL = the earlier one it came from. NOT a means (enables), NOT its author or paper.
 ```
 
 **Relation direction is load-bearing (§Stage 4).** Every directed edge reads `HEAD <relation> TAIL`; the
@@ -91,6 +92,9 @@ possible) again and again, extractors filed those claims under `grounds`, and gr
 a precondition is evidence. `increases` and `decreases` (0.29.0) come from the field too: two empirical
 papers stated most of their findings as effects, and extractors restated each one as a claim node with
 `grounds` hung on it, or wrote no edge for it. Their sign is in the name, so the canon format does not change.
+`descends_from` (0.39.0) comes from it as well: a history of machine learning said again and again that one idea
+is the root, the precursor or the inspiration of another, and extractors filed some of those claims under
+`enables` and left the rest out.
 
 The relation words of those ten are wrapped in markdown emphasis in the source, and `normalize_text`
 does not strip the `*`, so a verbatim span must include the asterisks exactly — e.g. the real substrings

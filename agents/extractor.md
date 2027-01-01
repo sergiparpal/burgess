@@ -128,7 +128,7 @@ no-op — 0 redactions — so the examples below copy plain source text unchange
 - **node_type**: `compression`, `primitive`, `claim`, `metric`, `operation`, `failure`
 - **relation**: `grounds`, `attacked_by`, `reconciles_with`, `bridges`, `collapses_into`,
   `confounded_by`, `approximates`, `defends_against`, `projects`, `survives`, `enables`, `increases`,
-  `decreases`
+  `decreases`, `descends_from`
 
 If the prose expresses a relation that is not in this list, do **not** coin a new type, and do not force the
 nearest one either: leave the edge out. A claim filed under a relation that does not fit is rejected at
@@ -160,6 +160,7 @@ name the HEAD by its role:
 | enables          | the precondition or means    | what it makes possible                  |
 | increases        | the factor (cause/treatment) | the quantity it raises                  |
 | decreases        | the factor (cause/treatment) | the quantity it lowers                  |
+| descends_from    | the later idea or system     | the earlier one it came from            |
 
 (`reconciles_with` and `bridges` feel symmetric but are still typed HEAD→TAIL: for `reconciles_with`,
 HEAD is the resolution and TAIL is the intuition it rescues; for `bridges`, HEAD is the node that joins
@@ -197,6 +198,17 @@ cannot hear the others drift off pitch, so we expect a ring arrangement to keep 
 TAIL possible is `enables`. A remedy the source adopts or recommends against a threat is `defends_against`
 («to limit fatigue, we added a break»), while a fall it reports in a quantity is `decreases` («the break lowered
 the fatigue scores»). A bias of a figure is `confounded_by`.
+
+`descends_from` states where an idea came from (0.39.0): the span says that the HEAD, an idea, a technique or a
+system, came historically out of the TAIL, an earlier one, as its root, its precursor, its inspiration or what it
+inherited («es la raíz de», «precursor de», «inspirado en», «hereda de», «deriva de», «its successor»). The HEAD
+is the later one, whichever the sentence names first: «Jacquard's punched cards are the direct root of the
+tabulating machine» states `tabulating-machine descends_from punched-cards`. An origin is not a means. It
+happened once, and stays true of a HEAD that uses nothing of the TAIL today, while `enables` says what makes the
+TAIL possible or makes it work, each time («the tabulating machine runs on electricity», «X es la base de Y»).
+None of these states an origin: who proposed the HEAD, where, when or in which paper («Origin: Hollerith,
+1889»); that one thing came after another, or replaced it; the source a figure or a piece of data was taken from;
+and a kind or a case of something. What is computed again from its source is `projects`.
 <!-- relation-roles:end -->
 
 **An attack does not have to refute (0.34.0).** `attacked_by` holds when the span sets a more specific case,
@@ -245,6 +257,11 @@ wrote 14 of the 15 limits still missing, and fewer of those relations.)
   written as that edge: never a claim node that restates the effect («experts-more-productive-with-…») with
   `grounds` hung on it. A hypothesis, an association or a difference the source calls not significant gets no
   effect edge. A hypothesis is a claim node, and the reason the text gives for it is `grounds` to it (0.29.7).
+- an origin («X is the root of Y», «Y is inspired by X», «Y's precursor is X») → `Y descends_from X`, the later
+  one first, never `enables` (0.39.0). «X es la base de Y» is no origin: it is `enables`. Who proposed something,
+  when or in which paper gets no edge, and nor does a bare sequence («after X came Y»). Each end is an idea, never
+  its author: where the text names the earlier one by its people («inherited from Hollerith»), the TAIL is the
+  idea of theirs that your section names, and with none named there is no edge.
 - two merely complementary / paired concepts → emit no edge (use `reconciles_with` **only** if the prose
   states a real tension one resolves).
 - "reveals / makes detectable" → NOT `projects`.
@@ -376,6 +393,12 @@ with the new span. An unverified claim then takes the new span (0.23.1); a judge
 which is final. When the new text states nothing new to write, write nothing and record the section as the next
 section says: the engine records your read, and the plan stops offering the section until its text changes
 again.
+
+**An origin filed as `enables` is not written yet (0.39.0).** Through 0.38.34 the pack had no relation for an
+origin, so `changed.written` may hold one as `X enables Y`. That is another claim: when the text says that Y came
+from X, write `Y descends_from X`, with those words as its span and the ids of both ends reused, whether the
+`enables` edge is grounded or rejected. It is no way past a verdict, since that verdict was on `enables`. Leave the
+`enables` edge as it is.
 
 **`spans_gone`: a claim whose sentence is gone (0.38.32).** `kg_section` may also give `spans_gone`, with or without
 `changed`: the claims written from this file, by any section of it, whose passage the file no longer holds, each with

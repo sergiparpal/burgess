@@ -336,7 +336,8 @@ Anything outside these lists QUARANTINES as undeclared-type (§3). Use these in 
 
 - **node_types:** `compression`, `primitive`, `claim`, `metric`, `operation`, `failure`
 - **edge_types:** `grounds`, `attacked_by`, `reconciles_with`, `bridges`, `collapses_into`, `confounded_by`,
-  `approximates`, `defends_against`, `projects`, `survives`, `enables`, `increases`, `decreases`
+  `approximates`, `defends_against`, `projects`, `survives`, `enables`, `increases`, `decreases`,
+  `descends_from`
 - An expectation states no effect, so no `increases` or `decreases` edge rests on it; the reason a text gives for
   its own hypothesis is `grounds` to that hypothesis (0.29.7).
 - An attack does not have to refute: a limit the source sets against a claim is `attacked_by`, the case its TAIL

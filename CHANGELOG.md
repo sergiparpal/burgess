@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.39.0 — 2027-01-01
+
+Burgess can now say where an idea came from. «El control óptimo es la raíz directa del aprendizaje por refuerzo»
+becomes `aprendizaje-por-refuerzo descends_from control-optimo`.
+
+### Added
+
+- **`descends_from`, the pack's fourteenth relation.** It goes from the later idea, technique or system to the earlier
+  one it came out of: its root, its precursor, its inspiration, or what it inherited.
+  - Until now there was no relation for an origin. On a history of machine learning, a build filed some origins as
+    `enables` («makes possible») and left the others out. One sentence gave four such claims, which the grounders judged
+    three to one and then, looking again, rejected. So the graph could not say where reinforcement learning comes from,
+    though the note says it.
+- **The table that the extractor, the grounder and the annotator share says what states an origin.** None of these does:
+  - what makes something possible, or is its basis («X es la base de Y»), which stays `enables`;
+  - who proposed it, when or in which paper;
+  - that one thing came after another, or replaced it;
+  - the source a figure was taken from, and a kind or a case of something.
+- **The grounder corrects an origin filed wrongly.** It rejects an origin filed as `enables`, or written backwards, and
+  notes the right claim, which `/burgess:kg-build --leads` writes.
+
+### Not changed
+
+- **Claims already grounded stay as they are.** An origin that an earlier build filed as `enables` keeps its verdict
+  until you ask for it to be judged again: `/burgess:kg-ground --rejudge <id>`.
+
+### Upgrading
+
+- **To get the origins of a note you already built, read it again:** `/burgess:kg-build --again <file>`, then
+  `/burgess:kg-ground`. A plain build does not go back to sections that already have claims.
+- **The next `/burgess:kg-build` reads again every section recorded with no claims,** as with any new relation, because
+  it may hold an origin. On copies of the field's graphs that is 28 sections of 269 in the largest one, 21 of 50 in
+  another, and 1 or none in four more. A build launches its whole plan without asking, so name a file to read only that
+  one.
+- A session opened before the update keeps the old version, so open a new one.
+
+### Checked
+
+- One note of real paragraphs on origins, with traps among them, read by both versions (Claude Code 2.1.316). 0.38.34
+  wrote 1 origin, as `enables`. This version wrote 24, 22 and 20 in three builds, all in the right direction.
+  - In the first two, two or three were wrong in another way: a basis, or the authors of an idea as its origin. With the
+    rule made clearer, the third had none.
+- The grounders judged the first build with eight wrong claims added. They accepted its 21 good origins and rejected the
+  other 11, each for the right reason.
+- On a copy of the graph where this was found, `--again` wrote 18 origins and 17 were grounded, the four of that sentence
+  among them. Asked where reinforcement learning comes from, `/burgess:kg-query` now answers, quoting the note.
+
 ## 0.38.34 — 2026-12-31
 
 Burgess tells you when it undoes a verdict that was changed outside `/burgess:kg-ground`, and asks about merging two

@@ -8789,3 +8789,64 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   174 KB of the field machine's provision.log, the end-to-end test's is the only reversal, so the line is rare.
 - **Pinned in:** `tests/test_fix_verdict_reverts_told.py` (30 tests). `test_fix_build_line_hook.py` finds its hook
   among the two.
+
+## The pack gains `descends_from`: an origin runs from the later idea to the earlier one (2027-01-01)
+
+- **What it answers:** the end-to-end test of 2027-01-01, on a history of machine learning. Its sentences say again and
+  again that one idea is the root, the precursor or the inspiration of another, and no relation carries that.
+  - «El control óptimo y la programación dinámica … son la raíz directa del aprendizaje por refuerzo y … de la propia
+    retropropagación» gave four `enables` claims. The grounders judged them three to one, and a second look rejected the
+    four, each note saying that the pack has no relation for an origin.
+  - Other origins were left out: `neocognitron`, the thermodynamics behind diffusion models and the McCulloch-Pitts
+    neuron behind the perceptron had no node or no such edge.
+  - The user's other reports state origins too («muchos de esos solucionadores derivan
+    del procedimiento DPLL», «su antecedente es PICARD», «precursoras de las lógicas descriptivas»).
+
+  It is the pattern of `enables` (0.8.0) and of the effects (0.29.0): a kind of claim the field states again and again,
+  filed under the nearest relation or left out.
+- **Decision:**
+  - **One relation, `descends_from`.** The HEAD is the later idea, technique or system, the TAIL the earlier one it came
+    out of. The boundary checks a relation's name alone, so nothing else in the engine changes.
+  - **The test against `enables`:** an origin happened once, and stays true of a HEAD that uses nothing of the TAIL
+    today. `enables` says what makes the TAIL possible or makes it work, each time. «X es la base de Y» is `enables`: a
+    line has to be drawn somewhere, and a grounder that had to guess whether a basis is also an ancestor would split as
+    before.
+  - **What states no origin:** authorship, a date or a paper, a bare sequence or a replacement, the source of a figure,
+    a kind or a case of something. The user's reports have a field «Origen» in each sheet that names authors and a year,
+    about 75 in two of them, so this had to be said.
+  - **The grounder's rejections** are `wrong-relation`: with the `descends_from` edge as its lead for an origin filed as
+    `enables` or reversed, with the `enables` edge for a means, and with none for what the pack does not carry.
+  - **An origin that `changed.written` holds as `enables` is still to be written.** Found live: under `--again` the
+    extractor saw the four rejected `enables` claims and left the origin out as already there.
+- **Why this name.** `derives_from` is already a field of a registered source, and it reads as a derivation in
+  mathematics or as data taken from a place. `comes_from` and `originates_in` invite authors, places and papers.
+- **Rejected alternatives:**
+  - *Only a rule that an origin is not `enables`.* The claims would be rejected alike, and the graph would still not say
+    where an idea came from.
+  - *The other direction, `gives_rise_to`.* It follows «X es la raíz de Y», but it also reads as a cause («gives rise to
+    errors»), and the sheets state the origin from the later idea. In three live builds all the directions were right.
+  - *Widening `enables` to hold origins.* One relation would mean two things, and «what does X need?» would answer with
+    its ancestors.
+  - *A relation for authorship or dates.* The pack has no type for a person or a document, and no field case asks for it.
+  - *Keeping the edgeless records across this change.* Declined in 0.29.0 for the reason that still holds: whether a
+    section holds an edge of a new type is known only by reading it. Measured on copies: 28 sections of 269, 21 of 50,
+    1 of 19, none in three more, and the 95 of 215 that 0.29.0 had already reopened in the last one.
+- **Live test** (WSL, Claude Code 2.1.316, `--plugin-dir`, 0 permission denials, about 18 USD at list price). A note of
+  eight sections: real paragraphs of the user's reports, and two sections written for it with traps.
+  - 0.38.34 wrote one origin, as `enables`, and its report named others as left out. This version wrote 24, 22 and 20
+    `descends_from` edges in three builds, none reversed.
+  - In the first two builds, «Latent Diffusion Models, base de Stable Diffusion» went in as an origin, and «heredada
+    directamente de Gauss/Legendre» with the two authors as its TAIL. Two sentences in the extractor's contract say both,
+    and the third build had neither.
+  - The grounders had the first build with eight wrong claims written through the engine: an author, a sequence, a
+    replacement, a means, the source of a figure, a kind, a reversed origin, and an origin as `enables`. They grounded the
+    21 good origins and rejected those eight and the three the extractors got wrong, each with the reason and the lead
+    the table gives.
+  - On a copy of the graph of the end-to-end test, `/burgess:kg-build --again` wrote 18 origins. 17 were grounded, the
+    four of the sentence above among them, and one was rejected as `wrong-node`. `/burgess:kg-query` then said where
+    reinforcement learning comes from, with the sentence.
+- **Known limits:** an `enables` claim grounded on an origin before this version stays, beside the new edge, until it is
+  judged again. «Fueron precursores», with its object left unsaid, was grounded for the one model the paragraph
+  describes, and the grounding report said so.
+- **Pinned in:** `tests/test_feat_origin_relation.py`. `tests/test_fix_relation_rules.py` keeps the three tables identical
+  and every list of the relations complete.

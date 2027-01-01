@@ -267,9 +267,9 @@ Either verdict answers the re-examination.
 An item your batch marks `rejudge` is a claim that is `grounded`, and the user asked for it to be judged again
 (`/kg-ground --rejudge`). A verdict is given under the contract of its day, and this contract has changed under many
 of them: a passage that reports another work's finding supports nothing (0.29.5), what a cited result shows is a
-report (0.29.6), and relations were added for an effect (0.29.0). `kg_ground_item` gives `rejudge`, with when the
-claim was grounded and when the user asked, and leaves out its `notes`: they hold the reasons of its earlier verdict,
-which would anchor yours. That it was grounded once is no evidence either way.
+report (0.29.6), and relations were added for an effect (0.29.0) and an origin (0.39.0). `kg_ground_item` gives
+`rejudge`, with when the claim was grounded and when the user asked, and leaves out its `notes`: they hold the
+reasons of its earlier verdict, which would anchor yours. That it was grounded once is no evidence either way.
 
 Judge it as if it were new, on its span and its `context`, by this contract as it reads now (steps 1b to 1e of the
 Procedure):
@@ -574,6 +574,7 @@ precondition counts as `grounds`, and split four to one on it.)
 | enables          | the precondition or means    | what it makes possible                  |
 | increases        | the factor (cause/treatment) | the quantity it raises                  |
 | decreases        | the factor (cause/treatment) | the quantity it lowers                  |
+| descends_from    | the later idea or system     | the earlier one it came from            |
 
 (`reconciles_with` and `bridges` feel symmetric but are still typed HEAD→TAIL: for `reconciles_with`,
 HEAD is the resolution and TAIL is the intuition it rescues; for `bridges`, HEAD is the node that joins
@@ -611,6 +612,17 @@ cannot hear the others drift off pitch, so we expect a ring arrangement to keep 
 TAIL possible is `enables`. A remedy the source adopts or recommends against a threat is `defends_against`
 («to limit fatigue, we added a break»), while a fall it reports in a quantity is `decreases` («the break lowered
 the fatigue scores»). A bias of a figure is `confounded_by`.
+
+`descends_from` states where an idea came from (0.39.0): the span says that the HEAD, an idea, a technique or a
+system, came historically out of the TAIL, an earlier one, as its root, its precursor, its inspiration or what it
+inherited («es la raíz de», «precursor de», «inspirado en», «hereda de», «deriva de», «its successor»). The HEAD
+is the later one, whichever the sentence names first: «Jacquard's punched cards are the direct root of the
+tabulating machine» states `tabulating-machine descends_from punched-cards`. An origin is not a means. It
+happened once, and stays true of a HEAD that uses nothing of the TAIL today, while `enables` says what makes the
+TAIL possible or makes it work, each time («the tabulating machine runs on electricity», «X es la base de Y»).
+None of these states an origin: who proposed the HEAD, where, when or in which paper («Origin: Hollerith,
+1889»); that one thing came after another, or replaced it; the source a figure or a piece of data was taken from;
+and a kind or a case of something. What is computed again from its source is `projects`.
 <!-- relation-roles:end -->
 
 **An attack does not have to refute (0.31.1).** `attacked_by` holds when the span sets a more specific case,
@@ -810,7 +822,10 @@ concept as another node, `get_node` the id you suspect.
       that reports an association or a predictor → `wrong-relation` with no lead, since the pack has no relation
       for it; an effect the span gives for one group or condition, on a TAIL that names none → `wrong-node`. The
       reason a text gives for its own hypothesis is no effect: it grounds the hypothesis (0.29.7, **A reason the
-      text gives for its own hypothesis**).
+      text gives for its own hypothesis**). For `descends_from` (0.39.0): an origin filed as `enables`, or with
+      its two ends reversed → `wrong-relation`, its lead the `descends_from` edge with the later idea as its HEAD;
+      a means or a basis filed as `descends_from` → `wrong-relation`, its lead the `enables` edge; a span that
+      only says who, when or in which paper, or that one came after the other → `wrong-relation` with no lead.
       **For a `wrong-relation` or `wrong-node` rejection, pass the edge the span does state as `lead`**
       (0.9.0): its head id, a pack relation and its tail id, as in `kg_ground(target_id=…, verdict="rejected",
       note="wrong-node: …", lead="tests-protegidos defends_against manipulacion-de-tests")`. Use the canon's id

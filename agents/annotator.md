@@ -36,6 +36,7 @@ These four are the entire space. Every edge gets exactly one:
   dominant Stage-4 miss, so check HEAD/TAIL against the prose — not just the label. The endpoints can be
   right and the span verbatim yet the edge still be `wrong_type` because it points the wrong way. A wrong
   sign is `wrong_type` too (0.29.0): `increases` where the source says the quantity falls, or the reverse.
+  So is an origin with its ends reversed (0.39.0): `descends_from` runs from the later idea to the earlier one.
 
 And the orthogonal **span_found ∈ {y | n}** flag — the span-present check (§1.5, §2 of the source):
 
@@ -81,6 +82,7 @@ other direction.
 | enables          | the precondition or means    | what it makes possible                  |
 | increases        | the factor (cause/treatment) | the quantity it raises                  |
 | decreases        | the factor (cause/treatment) | the quantity it lowers                  |
+| descends_from    | the later idea or system     | the earlier one it came from            |
 
 (`reconciles_with` and `bridges` feel symmetric but are still typed HEAD→TAIL: for `reconciles_with`,
 HEAD is the resolution and TAIL is the intuition it rescues; for `bridges`, HEAD is the node that joins
@@ -118,6 +120,17 @@ cannot hear the others drift off pitch, so we expect a ring arrangement to keep 
 TAIL possible is `enables`. A remedy the source adopts or recommends against a threat is `defends_against`
 («to limit fatigue, we added a break»), while a fall it reports in a quantity is `decreases` («the break lowered
 the fatigue scores»). A bias of a figure is `confounded_by`.
+
+`descends_from` states where an idea came from (0.39.0): the span says that the HEAD, an idea, a technique or a
+system, came historically out of the TAIL, an earlier one, as its root, its precursor, its inspiration or what it
+inherited («es la raíz de», «precursor de», «inspirado en», «hereda de», «deriva de», «its successor»). The HEAD
+is the later one, whichever the sentence names first: «Jacquard's punched cards are the direct root of the
+tabulating machine» states `tabulating-machine descends_from punched-cards`. An origin is not a means. It
+happened once, and stays true of a HEAD that uses nothing of the TAIL today, while `enables` says what makes the
+TAIL possible or makes it work, each time («the tabulating machine runs on electricity», «X es la base de Y»).
+None of these states an origin: who proposed the HEAD, where, when or in which paper («Origin: Hollerith,
+1889»); that one thing came after another, or replaced it; the source a figure or a piece of data was taken from;
+and a kind or a case of something. What is computed again from its source is `projects`.
 <!-- relation-roles:end -->
 
 **The table decides, not the source's word for the relation (0.29.1).** A source may name a relation loosely,

@@ -35,6 +35,9 @@ edge_types:
   # hung on it, or left the section edgeless (field report, 2026-11-22). The sign is in the relation's name.
   - increases        # HEAD = factor/treatment, TAIL = the quantity it raises. NOT an association or a predictor.
   - decreases        # HEAD = factor/treatment, TAIL = the quantity it lowers. NOT a remedy adopted (defends_against).
+  # 0.39.0: where an idea came from is not what makes it possible. With no relation for it, «X es la raíz de Y»
+  # went under `enables`, where one sentence's four claims were judged three to one, or was left out (2027-01-01).
+  - descends_from    # HEAD = later idea, TAIL = the earlier one it came from. NOT a means (enables), NOT its author or paper.
 
 glossary:
   compression: "A single idea that stands in for many observations; earns its keep only when it predicts."
