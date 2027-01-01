@@ -39,7 +39,7 @@ verdict path.
 | `envconfig.py` | Stdlib-only leaf: env-value cleaning + project/data/source/pack resolution rules |
 | `atomicio.py` | Stdlib-only leaf: crash-safe atomic writes (temp + fsync + replace) |
 | `graphio.py` | Version-robust NetworkX node-link (de)serialization for `graph.json` |
-| `sources.py` | `SourceSet`: resolve a file/dir/glob of `.md`/`.txt` into ordered `{basename → text}`, source-aware span verification, `##` section splitting, and the sections a build plans (`plan_sections`: a file whose only `##` is its title at its `###` subsections, and since 0.36.0 a `##` section of `LONG_SECTION_CHARS` or more with two or more `###` subsections at those subsections, titled «section › subsection» with `parent`, and since 0.37.0 one of `MANY_SUBSECTIONS_CHARS` or more with `MANY_SUBSECTIONS` or more too, `_cut_at_subsections`) |
+| `sources.py` | `SourceSet`: resolve a file/dir/glob of `.md`/`.txt` into ordered `{basename → text}`, source-aware span verification, `##` section splitting, and the sections a build plans (`plan_sections`: a file whose only `##` is its title at its `###` subsections, and since 0.36.0 a `##` section of `LONG_SECTION_CHARS` or more with two or more `###` subsections at those subsections, titled «section › subsection» with `parent`, and since 0.37.0 one of `MANY_SUBSECTIONS_CHARS` or more with `MANY_SUBSECTIONS` or more too, `_cut_at_subsections`; since 0.42.0 the text before a file's first heading is section 0, `preamble`, when it says something, `preamble_says_something`) |
 | `evidence.py` | Sources and levels (0.21.0, 0.22.0): the level/role/marks vocabulary, the engine's own fetch and fixed HTML→text rule, the `evidence/` registry with its integrity check, the project `Policy` (required level, the notes' levels, building from notes), the `support:` segment, and the level veto on `failed` |
 | `scrub.py` | Egress PII/secret scrubbing (§1.9) with consistent placeholders |
 | `pack.py` | Domain-pack contract/loader/coverage |
@@ -665,7 +665,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   span verification does, and so does each `also stated:` passage an edge written again keeps beside its
   first one (0.23.1), as a merge keeps the passages of the edge it folds away (0.37.6, `KGEngine._carry_passages`),
   + the engine-resolved `source`), `kg_build_plan` (the `/burgess:kg-build` plan:
-  files, sections at each file's heading level, a long `##` section at its `###` subsections (0.36.0), and one
+  files, sections at each file's heading level, the text before its first heading as section 0 when it says something
+  (0.42.0), a long `##` section at its `###` subsections (0.36.0), and one
   with many of them (0.37.0), both listed in `long_sections`, per-section coverage (since 0.38.3 a covered section
   with nothing new to read only by its number (`covered_sections`, counted in `sections_covered` since 0.38.4), so
   a plan stays short once a project is built), the sections an extraction

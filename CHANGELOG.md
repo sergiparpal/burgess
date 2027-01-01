@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.42.0 — 2027-01-02
+
+Burgess now reads the text before a file's first heading. Until now it skipped it without telling you.
+
+### Fixed
+
+- **`/burgess:kg-build` reads that text when it says something:** the introduction of an article, or the conclusion a
+  report opens with. A file that opens with only a title, a date and a byline gives nothing to read, as before.
+  - In a test with an encyclopedia article, its whole introduction was skipped (4,761 characters), and the build said
+    there was nothing left to read.
+- **`/burgess:kg-ground` sees it too.** In the same test, an idea the introduction states was rejected, because whoever
+  checked it was never shown that text.
+- **`/burgess:kg-perturb` reads it in the second document,** and the coverage `kg_status` gives no longer counts a title and
+  a byline as a section still to read.
+
+### What to do with a graph you already have
+
+- **Run `/burgess:kg-build`.** It offers each of those texts once, as «(text before the first heading)». The sections you
+  already built are not read again.
+- **An idea rejected before this version stays rejected.** If the text before the first heading states it, ask for it again
+  with `/burgess:kg-ground --reexamine <id>`.
+
+### Checked
+
+- On copies of four real projects: the next build offers four such texts in one, two in another and none in the other two.
+  Reading them changed no verdict.
+- On a copy of the test project (Claude Code 2.1.316): each of two builds wrote 10 claims from the introduction, and the
+  rejected idea was verified with a passage of it.
+
 ## 0.41.2 — 2027-01-01
 
 When you ask for repeated concepts, the question now warns you that a merge cannot be undone.

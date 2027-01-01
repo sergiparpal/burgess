@@ -55,8 +55,8 @@ from .buildplan import (WRITTEN_LIMIT, edgeless_records, file_units, other_names
                         read_record, read_units, related_nodes, resolve_subset, section_digest, section_units,
                         section_was_read, twin_names, unit_digest, unread_units, vocabulary_digest)
 from .scrub import Scrubber, placeholders_in
-from .sources import (LONG_SECTION_CHARS, MANY_SUBSECTIONS, MANY_SUBSECTIONS_CHARS, SourceSet, plan_sections,
-                      split_sections)
+from .sources import (LONG_SECTION_CHARS, MANY_SUBSECTIONS, MANY_SUBSECTIONS_CHARS, PREAMBLE_TITLE, SourceSet,
+                      opens_with_a_byline, plan_sections, section_numbered, split_sections)
 from .evidence import (CITATION_MARK, COUNTER_RELATIONS, NOTES_NONE, OWN, REFUTED_BY_MARK, VETO_HINTS as _VETO_HINTS,
                        EvidenceRegistry, Policy, evidence_dir, failed_veto, label as evidence_label,
                        level_unusable, load_policy, load_registry, note_label, registry_signature,
@@ -3417,7 +3417,11 @@ class KGEngine:
             spans = named.get(fname, set()) | anywhere
             # the SAME `##` unit /kg-build extracts per subagent — the rule is single-homed in
             # sources.split_sections (review-r5), shared with the headless backend's slicer.
-            secs = split_sections(raw, preamble_title="(preamble)")
+            secs = split_sections(raw, preamble_title=PREAMBLE_TITLE)
+            # 0.42.0: a title and a byline before the first heading are no section here either. Through 0.41.2 they
+            # were one, which no build planned, so such a file never counted as covered in full.
+            if opens_with_a_byline(raw):
+                secs = secs[1:]
             norm_bodies = [normalize_text(body) for _title, body in secs]
             covered_flags = [False] * len(secs)
             norm_file = normalize_text(raw)
@@ -3668,6 +3672,8 @@ class KGEngine:
                 norm = normalize_text(s.text)
                 row = {"section": s.index, "title": s.title or "(whole file)", "chars": len(s.text),
                        "covered": any(sp in norm for sp in spans)}
+                if s.preamble:
+                    row["preamble"] = True      # 0.42.0: the text before the file's first heading
                 if row["covered"]:
                     # 0.26.0: a covered section is offered again once it holds text no extraction read
                     units = section_units(s.text)
@@ -3968,22 +3974,23 @@ class KGEngine:
             return {"ok": False, "error": "section must be a section number kg_build_plan listed",
                     "source_file": name}
         level, secs = plan_sections(texts[name])
-        if not 1 <= idx <= len(secs):
-            return {"ok": False, "error": f"{name} has {len(secs)} section(s), so there is no section {idx}",
-                    "source_file": name, "of": len(secs)}
-        s = secs[idx - 1]
+        s = section_numbered(secs, idx)
+        if s is None:
+            return self._no_section(name, secs, idx)
         if not leads:
             self._sections_read.add((name, section_digest(s.text)))
         self._note_seen(name, s)
         scrubbed = self.kg_scrub(s.text)
         # 0.36.0: a `###` subsection cut from a long `##` section sits at level 3 in a level-2 file
-        out = {"ok": True, "source_file": name, "section": idx, "of": len(secs),
+        out = {"ok": True, "source_file": name, "section": idx, "of": secs[-1].index,
                "heading_level": 3 if s.parent and s.heading_title != s.title else level,
                "title": self.kg_scrub(s.title)["scrubbed"] if s.title else "(whole file)",
                "text": scrubbed["scrubbed"], "redactions": scrubbed["redactions"],
                "categories": scrubbed["categories"], "sensitivity": scrubbed["sensitivity"]}
         if s.parent:
             out["parent"] = self.kg_scrub(s.parent)["scrubbed"]
+        if s.preamble:
+            out["preamble"] = True              # 0.42.0: the text before the file's first heading
         out.update(self._known_nodes(s.text))
         if leads:
             out["leads"] = self._section_leads(name, idx, texts)
@@ -4000,6 +4007,15 @@ class KGEngine:
             if view:
                 out["changed"] = view
         return out
+
+    @staticmethod
+    def _no_section(name: str, secs, idx: int) -> dict:
+        """The refusal of a section number `kg_build_plan` never gave. ``of`` is the last section's number; a file
+        whose opening text is a section has a section 0 as well (0.42.0)."""
+        last = secs[-1].index if secs else 0
+        zero = " and a section 0, the text before its first heading" if secs and secs[0].preamble else ""
+        return {"ok": False, "error": f"{name} has {last} section(s){zero}, so there is no section {idx}",
+                "source_file": name, "of": last}
 
     SPANS_GONE_MAX = 20   # the gone claims of its file kg_section shows with a section
 
@@ -4052,7 +4068,7 @@ class KGEngine:
         out = eng.kg_section(source_file, section)
         if not out.get("ok"):
             return out
-        text = plan_sections(eng.source_set().texts[out["source_file"]])[1][out["section"] - 1].text
+        text = section_numbered(plan_sections(eng.source_set().texts[out["source_file"]])[1], out["section"]).text
         out.update(self._known_nodes(text))
         out["construction"] = construction
         return out
@@ -4550,9 +4566,9 @@ class KGEngine:
             return {"ok": False, "error": "section must be a section number kg_build_plan listed",
                     "source_file": name}
         _level, secs = plan_sections(texts[name])
-        if not 1 <= idx <= len(secs):
-            return {"ok": False, "error": f"{name} has {len(secs)} section(s), so there is no section {idx}",
-                    "source_file": name, "of": len(secs)}
+        s = section_numbered(secs, idx)
+        if s is None:
+            return self._no_section(name, secs, idx)
         note = " ".join((note or "").split())
         if not note:
             return {"ok": False, "error": "a record carries a note saying why the section held nothing to "
@@ -4560,7 +4576,6 @@ class KGEngine:
         if len(note) > MAX_EDGELESS_NOTE_CHARS:
             return {"ok": False, "error": f"the note is over {MAX_EDGELESS_NOTE_CHARS} characters",
                     "source_file": name, "section": idx}
-        s = secs[idx - 1]
         title = s.title or "(whole file)"
         digest = section_digest(s.text)
         if (name, digest) not in self._sections_read:
@@ -8939,6 +8954,8 @@ class KGEngine:
             return t.lstrip("\ufeff").replace("\r\n", "\n")
         return {"ok": True, "mode": "source", "construction": name, "second_source": str(path),
                 "source_file": path.name, "sections": len(planned),
+                # 0.42.0: 0 when the text before its first heading is a section, so that the second reading has it too
+                "first_section": planned[0].index if planned else 1,
                 "own_source": own is not None and norm(own) == norm(text)}
 
     def kg_operate(self, op: str, *, target: str | None = None, label: str = "", body: str = "",
@@ -9883,8 +9900,9 @@ def _register(mcp, engine: KGEngine) -> None:
     @mcp.tool()
     @_tool_result
     def kg_build_plan(arguments: str = "", configured_wave_size: str | int | None = "", since: str = "") -> dict:
-        """Plan a /burgess:kg-build: the configured source files to build, each file's sections (numbered, with
-        title, size and whether a span-present edge already covers them), and the wave size. A covered section
+        """Plan a /burgess:kg-build: the configured source files to build, each file's sections (numbered, 0 being
+        the text before the first heading, with title, size and whether a span-present edge covers them), and the
+        wave size. A covered section
         with nothing new to read is no row: its number is in the file's `covered_sections`, and
         `sections_covered` counts them. Pass the
         command's typed `$ARGUMENTS` VERBATIM as `arguments` — the engine splits it: an optional subset
@@ -10205,8 +10223,9 @@ def _register(mcp, engine: KGEngine) -> None:
                    construction: str | None = None, source: str | None = None, again: bool = False) -> dict:
         """The text of ONE section to extract, cut from the configured source and egress-scrubbed by the
         engine: `source_file` and `section` come from kg_build_plan. Returns `text` (the section's heading
-        line and body, verbatim but for ⟦CAT:N⟧ placeholders), its `title`, `of` (how many sections the
-        file has), and `known_nodes`, the canon nodes the section names. Copy spans from `text` exactly,
+        line and body, verbatim but for ⟦CAT:N⟧ placeholders), its `title`, `of` (the last section's
+        number), and `known_nodes`, the canon nodes the section names. Section 0, `preamble: true`, is the text
+        before the file's first heading. Copy spans from `text` exactly,
         placeholders included — kg_write restores them to the original. `leads=true` (for
         `/burgess:kg-build --leads`) adds `leads`: the edges grounders found stated by spans of this section
         under claims they rejected, each with that span.

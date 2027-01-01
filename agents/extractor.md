@@ -63,6 +63,11 @@ subsection of a long `##` section of that title (or the text before its first `#
 section at its subsections and gives each piece an extractor of its own. Its `title` reads «parent › your
 heading». Extract from your piece as from any section; the other pieces have their own extractors.
 
+**The text before the first heading (0.42.0).** When the answer has `preamble: true`, your section, number 0, is what
+its file says before its first heading: often the document's summary or its conclusion, under a title, a date and a
+byline. Extract the claims it states as from any section, and nothing from the title, the date, the byline, or a line
+on the document's licence or its download.
+
 **An answer too long to show.** When `kg_section`'s answer does not come inline, and Claude Code says it saved it
 to a file instead, read that file whole with `Read`. If `Read` refuses it for its size, call it again with
 `allow_large: true`, as its message says. That file is `kg_section`'s answer, your section's text included: never
@@ -99,7 +104,7 @@ node_type}`; `known_nodes_more` counts the named nodes left out. They are how yo
 **Building a second construction (`/kg-perturb`, 0.19.0).** You write into a separate canon, named by the
 `construction` and `source` your prompt gives, and you fetch each section with
 `kg_section(source_file, section, construction=…, source=…)`, the same two values you pass on every
-`kg_write`. Start at section 1; `of` says how many sections the document has. The `text` is the second
+`kg_write`. Start at the section your prompt names; `of` is the last section's number. The `text` is the second
 document's section, and its `known_nodes` are the graph's own nodes the section names. The rules above hold,
 with one change: for the same concept, write the graph's id, and declare that node in `nodes[]` with a label
 and body from your text. The construction starts empty, so the declaration fills in that canon, never the

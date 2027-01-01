@@ -123,6 +123,71 @@ MANY_SUBSECTIONS_CHARS = 6_000
 SUBSECTION_SEPARATOR = " › "
 
 
+# The title a file's preamble takes, the text before its first section heading (0.42.0, `plan_sections`). In
+# parentheses, as `(untitled)` and `(whole file)` are: no heading of the file says it.
+PREAMBLE_TITLE = "(text before the first heading)"
+# A preamble unit says something (`preamble_says_something`) in this many words or more: «La fábrica funciona cuando
+# verifica cada cambio.» has 7, «Nov 6, 2026 · @Ana» 2, and a line of a journal's page menu 1 to 4.
+PREAMBLE_WORDS = 5
+# Where a sentence ends: a full stop, a question or exclamation mark or an ellipsis after a word of two letters or more
+# (an initial, «J. Yang», ends none), with any quotes, brackets or emphasis marks around it, before a space or the end
+# of the unit; or a colon at the unit's end, which opens what follows.
+_SENTENCE_END_RE = re.compile(r"""\w{2,}[)\]}"'»”’*_`]*[.!?…]+[)\]}"'»”’*_`]*(?:\s|$)|:[*_]*\s*$|[。！？]""")
+_CJK_END = ("。", "！", "？")    # no spaces to count words by, so the mark alone is enough
+_ANY_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}(?:\s|$)")
+_ITEM_OR_ROW_RE = re.compile(r"^\s*(?:[-*+]\s|\d+[.)]\s|\|)")
+_HAS_LETTER_RE = re.compile(r"[^\W\d_]")
+_FRONT_MATTER_RE = re.compile(r"\A\s*---[ \t]*\n.*?\n(?:---|\.\.\.)[ \t]*(?:\n|\Z)", re.DOTALL)
+_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+
+
+def preamble_says_something(text: str) -> bool:
+    """Whether a file's preamble holds text a claim could quote (0.42.0), rather than a title, a date and a byline:
+    a paragraph with a sentence in it, or a list item or table row, of ``PREAMBLE_WORDS`` words or more. Heading
+    lines, a YAML front matter block and HTML comments say nothing here.
+
+    Measured on 2027-01-01 over the 61 sources of the test projects: 25 open with text that says something, 27 with a
+    title, a byline or a page's menu, and 9 with a heading. In the first test project, whose notes are the user's own, 4
+    of 13 pass: two open with their conclusion («Muy pocas cosas del andamiaje mejoran muchas tareas a la vez y
+    siempre…»), one with a summary and one with what the document is for. A paper's page can pass on its licence or its
+    citation: that costs one extractor, once, and only when the copy is built."""
+    text = _COMMENT_RE.sub(" ", _FRONT_MATTER_RE.sub("", text or "", count=1))
+
+    def long_enough(part: str) -> bool:
+        return sum(1 for w in part.split() if _HAS_LETTER_RE.search(w)) >= PREAMBLE_WORDS
+
+    def says(unit: str, item: bool) -> bool:
+        if item and long_enough(unit):
+            return True
+        start = 0
+        for end in _SENTENCE_END_RE.finditer(unit):
+            # the sentence itself has to be long enough: a page menu's «Why HTML?» is not
+            if end.group() in _CJK_END or long_enough(unit[start:end.end()]):
+                return True
+            start = end.end()
+        return False
+
+    paragraph: "list[str]" = []
+    for line in text.splitlines() + [""]:
+        item = _ITEM_OR_ROW_RE.match(line) is not None
+        if line.strip() and not item and not _ANY_HEADING_RE.match(line):
+            paragraph.append(line)
+            continue
+        if paragraph and says(" ".join(paragraph), False):
+            return True
+        paragraph = []
+        if item and says(line, True):
+            return True
+    return False
+
+
+def opens_with_a_byline(text: str) -> bool:
+    """Whether the first of ``split_sections``' sections is a preamble that says nothing (0.42.0): lines before the
+    file's first ``##`` heading, blank ones included, that hold no more than a title and a byline."""
+    chunks = _chunks(text, 2)
+    return len(chunks) > 1 and chunks[0][0] is None and not preamble_says_something("\n".join(chunks[0][2]))
+
+
 @dataclass(frozen=True)
 class PlannedSection:
     """One section of a /kg-build plan: the unit ONE extractor receives (0.5.0, kg_build_plan and
@@ -133,12 +198,17 @@ class PlannedSection:
     ``parent`` (0.36.0) is the title of the `##` section a `###` subsection was cut from
     (``_cut_at_subsections``: a long one, or since 0.37.0 one with many subsections); the subsection's
     ``title`` is then ``parent › its own heading``, and the text the section held before its first `###`,
-    when it holds any, is a section of its own titled ``parent``. ``""`` for every other section."""
+    when it holds any, is a section of its own titled ``parent``. ``""`` for every other section.
+
+    ``preamble`` (0.42.0) marks the text before the file's first section heading, titled ``PREAMBLE_TITLE``. Its
+    ``index`` is 0, so the headed sections keep the numbers they have without it. It has no heading line of its own,
+    so its ``text`` and its ``body`` are the same."""
     index: int
     title: str
     text: str
     body: str
     parent: str = ""
+    preamble: bool = False
 
     @property
     def heading_title(self) -> str:
@@ -197,12 +267,22 @@ def _long_section_parts(section: str) -> "list[tuple[str | None, str, str]] | No
 def plan_sections(text: str) -> "tuple[int, list[PlannedSection]]":
     """``(level, sections)``: what /kg-build extracts from one file, one extractor per section.
 
-    The sections are the file's headed sections at ``section_level(text)``. The preamble before the
-    first heading is not one of them: through 0.4.6 Step 0b enumerated headings only, and the preamble
-    is usually a title and a byline. A file with no heading at that level is one section holding the
+    The sections are the file's headed sections at ``section_level(text)``, after its preamble when that
+    says something (below). A file with no heading at that level is one section holding the
     whole file, so a headingless note still gets built. ``kg_build_plan`` numbers sections and
     ``kg_section`` serves them through this one function, so a plan's section N is always the text an
     extractor asking for N receives.
+
+    **The text before the first heading is section 0 (0.42.0)**, titled ``PREAMBLE_TITLE``, when it says
+    something (``preamble_says_something``): a title, a date and a byline are still no section. It is 0 and not 1 so
+    that «## 1. …» stays section 1, as the user's headings and the notes of earlier verdicts number it, and a file
+    whose opening gains or loses its text renumbers nothing. Through 0.41.2 it never was a section: Step 0b of 0.4.6
+    enumerated headings only, and a preamble was taken for a title and a byline. But a downloaded page opens with its
+    summary there, and three reports of the first test project with their conclusion or summary. Everything that reads a source by its sections goes through this function, so no extractor
+    read that text, no grounder was shown it, and no report said so. In the end-to-end run of 2027-01-01 an
+    encyclopedia article's 4,761-character introduction was left out of a build that said no section was left to
+    read, and an idea it states was rejected as ``no-support``. Once a heading was put before that text, 11 of the new
+    claims rested on it alone.
 
     **A long section is planned at its subsections (0.36.0).** In a file whose sections are `##` sections, one of
     ``LONG_SECTION_CHARS`` or more whose body holds two or more `###` subsections gives one section per subsection,
@@ -216,23 +296,37 @@ def plan_sections(text: str) -> "tuple[int, list[PlannedSection]]":
     claims from a few of its items."""
     level = section_level(text)
     sections: "list[PlannedSection]" = []
-    for heading, title, lines in _chunks(text, level):
+    chunks = _chunks(text, level)
+    count = 0                                       # the headed sections so far: the preamble takes no number of theirs
+    for heading, title, lines in chunks:
         if heading is None:
+            # the preamble; alone, it is a file with no heading at this level, the whole-file section below
+            opening = "\n".join(lines)
+            if len(chunks) > 1 and preamble_says_something(opening):
+                sections.append(PlannedSection(0, PREAMBLE_TITLE, opening, opening, preamble=True))
             continue
         # An empty heading (`## ` alone) is still a section of its own; only the whole-file case is "".
         name = title or "(untitled)"
         whole = "\n".join([heading] + lines)
         parts = _long_section_parts(whole) if level == 2 else None
         if parts is None:
-            sections.append(PlannedSection(len(sections) + 1, name, whole, "\n".join(lines)))
+            count += 1
+            sections.append(PlannedSection(count, name, whole, "\n".join(lines)))
             continue
         for sub, piece, body in parts:
             piece_title = name if sub is None else name + SUBSECTION_SEPARATOR + sub
-            sections.append(PlannedSection(len(sections) + 1, piece_title, piece, body, parent=name))
+            count += 1
+            sections.append(PlannedSection(count, piece_title, piece, body, parent=name))
     if not sections and text.strip():
         whole = text[1:] if text.startswith("﻿") else text
         sections.append(PlannedSection(1, "", whole, whole))
     return level, sections
+
+
+def section_numbered(sections: "list[PlannedSection]", number: int) -> "PlannedSection | None":
+    """The section ``number`` of ``plan_sections``' list, or None. By its ``index``, never by its place in the list: the
+    two differ in a file whose preamble is section 0 (0.42.0)."""
+    return next((s for s in sections if s.index == number), None)
 
 
 def section_corpus(text: str) -> "list[str]":

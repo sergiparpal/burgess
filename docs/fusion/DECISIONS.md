@@ -229,7 +229,8 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - (d) *Grow `kg_status` into the plan:* `kg_status` is the argument-free cheap probe whose `##`-level coverage other callers read, while a plan needs the typed arguments.
 - **Accepted trade-offs:**
   - Subagent launches still go through the classifier in auto mode, a few seconds each. The `Task` grant is stripped by design, and in the measured builds no launch waited for the user.
-  - The preamble before a file's first heading is still not extracted, as with Step 0b.
+  - The preamble before a file's first heading is still not extracted, as with Step 0b. (It is since 0.42.0; see the
+    2027-01-02 entry on the text before the first heading.)
   - Headings inside fenced code no longer count toward the `###` rule; Step 0b's `grep` counted them.
   - `kg_status`'s coverage stays at `##` level, so for a `###` file it can differ from the plan's.
   - The new tests cannot fail on 0.4.6 in an informative way: the tools they call did not exist. The fix was
@@ -9001,3 +9002,44 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   before the question, and the reply to type. Before the change, one of five had warned: the user's review and four of the
   live runs of 0.41.0 and 0.41.1, where nobody had looked for it.
 - **Pinned in:** `tests/test_feat_build_finds_same_concepts.py`.
+
+## The text before a file's first heading is read, as section 0 (2027-01-02)
+
+- **Found in the fifth end-to-end run (0.41.2).** The note was an encyclopedia article, whose introduction stands before
+  its first `##`. The build read every other section and reported nothing left to read. The introduction's 4,761
+  characters were shown to no extractor, and no report said so. An idea of `/burgess:kg-diverge` that the introduction
+  states was then rejected as `no-support`, because what a grounder is shown is cut by the same rule. With a `##` heading
+  put above the same text, the next build wrote 11 claims from it, and the idea was grounded.
+- **The cause is one line.** `sources.plan_sections` left that text out, as «usually a title and a byline» (0.5.0), and it
+  is the one function by which a build plans, `kg_section` serves and every view of a grounder reads. The assumption held
+  for half of the sources: of the 61 of the test projects, 25 open with text that says something, 27 with a title, a
+  byline or a page's menu, and 9 with a heading. Three reports of the first test project open with their
+  conclusion or summary.
+- **Decision (0.42.0):** that text is a section when it says something (`sources.preamble_says_something`): one sentence,
+  list item or table row of five words or more, outside headings, YAML front matter and HTML comments. It is titled
+  `(text before the first heading)`, and the plan and `kg_section` mark it `preamble: true`.
+  - **It is section 0.** The headed sections keep their numbers, so «## 1. …» stays section 1, as earlier notes of
+    grounders cite it, and a file whose opening gains or loses its text renumbers nothing. The ledgers hold titles and
+    digests, so they needed no change. Code finds a section by its number with `section_numbered`, since a number is no
+    longer a place in the list.
+  - **The rule is about words, and errs on the side of reading.** A line on a document's licence or its download passes
+    it, and costs one short extraction, recorded as holding no edge. What the rule leaves out nobody reads.
+  - **`kg_status` names the section alike,** and no longer counts a title and a byline as an uncovered section.
+  - **A second construction gets it too** (`kg_perturb_plan`'s `first_section`).
+- **What an existing graph sees.** The next build offers each such text once: four sections in the first test project, two
+  in another, none in two more. Reading them reopened no verdict there. A claim or an idea rejected while the text was
+  invisible does not come back by itself, since its file did not change: `--reexamine <id>` judges it again.
+- **Rejected alternatives:**
+  - *Every text before a first heading.* 27 of the 61 would launch an extractor for a title, a date or a menu.
+  - *A minimum length.* A menu is longer than a conclusion of one sentence.
+  - *Joining it to the first section.* The text of that section would change, so every graph would read it again, and a
+    claim of the introduction would be shown under a heading it does not belong to.
+  - *Only saying in the report that it was not read.* The user would have to add a heading to each note, and a registered
+    copy of a page cannot be edited.
+  - *Numbering it 1.* Every later section of 25 sources would change its number.
+- **Live test:** on copies of that run's project (Claude Code 2.1.316). The next build offered the two openings the
+  sources hold, and its report named them. With Sonnet 5.6 as the extractor, two builds each wrote 10 claims from the
+  introduction; with Sonnet 5.5, three builds wrote 3, 2 and 2, and three with the same text under a heading 3, 2 and 2
+  too, so what an opening yields depends on the model and not on where the text stands. The rejected idea, judged again
+  with `--reexamine`, was grounded on a passage of the introduction.
+- **Pinned in:** `tests/test_feat_preamble_section.py`.
