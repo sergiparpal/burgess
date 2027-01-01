@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 import sqlite3
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -130,6 +132,34 @@ def test_a_merge_of_two_types_keeps_every_verdict(eng):
     sweep.scan(full_sweep=True)
     edge = next(e for e in eng.canon.all_edges() if e.target == "interacciones")
     assert edge.epistemic_state == EpistemicState.GROUNDED and edge.span == SPAN_RL2
+
+
+@pytest.mark.parametrize("way, kept", [("canon and the sweep's file", True), ("canon alone", False), ("git revert", False)])
+def test_what_an_undone_merge_gives_back(eng, tmp_path_factory, way, kept):
+    """Why the manual says to copy the whole folder. The sweep drops the baseline of a claim whose id is gone, so that one
+    deleted and written again cannot carry a forged verdict, and it cannot tell an undone merge from that. And a verdict is
+    not committed when it is given, so reverting the merge's commit drops it, whatever that file says."""
+    held, root, state = edge_id("rl", "enables", "interacciones"), eng.canon.root, ".kg-reconcile-state.json"
+
+    def sweep():
+        Reconciler(eng.canon).scan(full_sweep=True)
+
+    assert eng.kg_ground(held, "grounded", by="agent", note="it says so")["ok"]
+    sweep()
+    copy = tmp_path_factory.mktemp("copy")
+    shutil.copytree(root / "canon", copy / "canon")
+    shutil.copy2(root / state, copy / state)
+    _merge(eng, "rl", "aprendizaje-por-refuerzo", "operation")
+    sweep()
+    if way == "git revert":
+        subprocess.run(["git", "revert", "--no-edit", "HEAD"], cwd=root, check=True, capture_output=True)
+    else:
+        shutil.copytree(copy / "canon", root / "canon", dirs_exist_ok=True)
+    if way != "canon alone":
+        shutil.copy2(copy / state, root / state)
+    sweep()
+    edge = next(e for e in eng.canon.all_edges() if e.id == held)
+    assert edge.epistemic_state == (EpistemicState.GROUNDED if kept else EpistemicState.UNVERIFIED)
 
 
 def test_the_tool_says_the_type_is_the_user_s_choice(eng):
@@ -364,7 +394,8 @@ def test_an_index_from_before_is_rebuilt_and_read_meanwhile(eng):
 def test_the_manual_says_how_to_ask_and_how_to_answer():
     part = MANUAL.split("## One concept under two names", 1)[1].split("\n## ", 1)[0]
     for said in ("no fusiones nada todavía", "merge nothing yet", "«Fusiona 7 y deja el tipo operation»", "`also_called`",
-                 "No build or grounding looks for these pairs"):
+                 "No build or grounding looks for these pairs", "copy the project's whole folder first",
+                 "**Do not bring back `canon/` alone.**", "**A project under git needs the copy too.**"):
         assert said in part, said
     assert "[ask for that review yourself](#one-concept-under-two-names)" in " ".join(MANUAL.split())
 

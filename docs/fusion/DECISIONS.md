@@ -8912,4 +8912,13 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Known limits:** nothing looks for these pairs unasked. Wrong merges have no undo but git's. The ranking of a source's
   sections by a claim's own words, and the words that wake a waiting item, do not read the other names. A focus of one
   short name (`/burgess:kg-ground RL`) has no word to match by, so it still takes the whole queue.
+- **Corrected the same day: an undone merge loses verdicts unless the whole folder comes back.** The manual said to revert
+  the merge's commit, or to copy `canon/` first. Neither brings the verdicts back.
+  - Once a sweep has run on the merged canon, `_prune_dead_baseline` has dropped the baseline of the claims whose ids are
+    gone. They come back as verdicts no pass recorded, and the next sweep sets them to `unverified`. That is the guard
+    against a claim deleted and written again with a forged verdict, and it stays. On a copy of a graph of 475 claims, ten
+    merges undone by restoring `canon/` lost 16 verdicts; with the `.kg-reconcile-state.json` of that moment, none.
+  - `kg_ground` writes the canon and does not commit, so the merge's commit takes in the verdicts given since the last one,
+    and reverting it drops them whatever that file says.
+  - The manual now says to copy the whole folder, in a project under git too.
 - **Pinned in:** `tests/test_feat_merge_two_names.py`.
