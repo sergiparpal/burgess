@@ -447,7 +447,7 @@ Failure: `{"ok": false, "error": "node not found"}` or `"target id exists"`. `ok
 `kg_rename` stays **strict** — `"target id exists"` is a refusal, never a silent merge. To collapse two
 nodes that genuinely name the same concept, use `kg_merge` (below).
 
-### 1.5b `mcp__plugin_burgess_burgess__kg_merge(from_id, into_id)`
+### 1.5b `mcp__plugin_burgess_burgess__kg_merge(from_id, into_id, node_type="")`
 
 The **deliberate node-merge** `kg_rename` refuses. Folds `from_id` into the existing `into_id` (both must
 exist), rewrites every edge endpoint `from_id`→`into_id`, then RETIRES `from_id`. Where the rewrite makes
@@ -467,19 +467,31 @@ two edges share one canonical id they are **deduped** (never duplicated, never a
   edge lying directly between the two merged concepts survives as a degenerate self-loop so its verdict +
   span stay in `falsification_counters`.
 
-Keeps `into_id`'s `node_type`/`label`, and **refuses** (`"node_type conflict — refusing to merge"`) a merge
-across two *different declared* node types so a wrong merge can't corrupt typing. A surviving verdict whose
+**Two types (0.40.0).** Keeps `into_id`'s `node_type`/`label`, and **refuses** (`"node_type conflict — refusing to
+merge"`, with `from_type`, `into_type` and a `hint`) a merge across two *different declared* node types unless
+`node_type` names which of the two the one node keeps. That is the user's choice, as the merge is: ask, and never
+choose it yourself. A type of neither node is refused. Through 0.39.0 such a pair could not be merged at all, and no
+tool changes a node's type; of 70 pairs of nodes that two readers called one concept in seven graphs, 24 had two types.
+
+**The retired names stay (0.40.0).** `into_id` keeps in `also_called` what the retired node was called: its label, its
+id when that says another word, and its own other names. `known_nodes` (§1.20), `query_graph(text=…)`, `kg_context`,
+the focus of `/burgess:kg-ground` and the placing of a repeated passage read them as they read a label, so a section
+or a question in the other language finds the node. Only a merge and a hand edit of the note write them: a write
+payload that carries the field is refused.
+
+A surviving verdict whose
 edge id changed is re-keyed via the same id-migrating audit record as `kg_rename`, so it survives the
 reconciler's §1.8 forgery sweep.
 
 ```json
 {"ok": true, "from": "dpp", "into": "dpp-selection",
  "touched": ["dpp-selection", "collapse-toward-typical"],
+ "node_type": "operation", "also_called": ["DPP"],
  "edges_rewritten": 3, "edges_deduped": [{"id": "e_dpp-selection__defends-against__collapse-toward-typical", "state": "grounded"}],
  "self_loops_dropped": [], "nodes": 41, "edges": 87}
 ```
 
-Failure: `{"ok": false, "error": "source node not found" | "target node not found" | "cannot merge a node into itself" | "node_type conflict — refusing to merge"}`; `ok` is `false` (`error: "merge rolled back: …"`) if the multi-file write rolled back — the graph is left untouched.
+Failure: `{"ok": false, "error": "source node not found" | "target node not found" | "cannot merge a node into itself" | "node_type conflict — refusing to merge" | "node_type must be the type of one of the two nodes"}`; `ok` is `false` (`error: "merge rolled back: …"`) if the multi-file write rolled back — the graph is left untouched.
 
 ### 1.6 `mcp__plugin_burgess_burgess__kg_metrics(digest=False)`
 
@@ -507,9 +519,11 @@ they touch; `epistemic_state` keeps the nodes and the edges in that state, each 
 deterministic, byte-stable top-N), each half capped at `limit`. All filters optional.
 
 `text` (0.11.5) searches by what nodes and edges say. Of what the other filters keep, it keeps the nodes whose
-id or label, and the edges whose span, relation or endpoint ids and labels, share a search word with `text`.
+id, label or other names (`also_called`, 0.40.0), and the edges whose span, relation or endpoint names, share a search
+word with `text`. A name too short to have a search word, such as «RL» or «k-NN», is matched whole when `text` writes
+it as the graph does (0.40.0).
 It ranks them as `kg_context` ranks a query (§1.11), then in the order above. The result gains `query_terms`
-(the words searched on, at most 12, as for `kg_context`) and `matched: {nodes, edges}` (how many matched before
+(the words searched on, at most 12 and those short names, as for `kg_context`) and `matched: {nodes, edges}` (how many matched before
 `limit`). It is the one read
 that finds a node by what it says when that node has no edge yet: `kg_context` returns edges only. Through
 0.11.4 a reader that needed such a node had to grep `canon/`. Write `text` in the documents' language: the
@@ -548,7 +562,8 @@ Valid `node_type` filters are the pack's declared types
 
 ### 1.8 `mcp__plugin_burgess_burgess__get_node(node_id)`
 
-One node row + its incident edges (both `source=` and `target=` matches).
+One node row + its incident edges (both `source=` and `target=` matches). A node with other names carries them as
+`also_called`, a list (0.40.0).
 
 ```json
 {
@@ -1285,6 +1300,9 @@ launched by `/burgess:kg-build` extracts from (0.5.0). `source_file` is a basena
     under three letters never counted, so a node labelled «A*» was never named, and a section on A* saw neither it
     nor «Optimalidad de A*». Markdown emphasis (`*A*`, `**IA**`) is no such word. The check for two extractors of
     one wave writing one concept under two ids (`twin_names`, 0.30.0) reads names the same way.
+  - **Other names** (0.40.0): a node the user merged others into is named by each of their names too, and its entry
+    lists them as `also_called`. A name with no word to count, such as «RL», «o1» or «NS-CL», counts when the section
+    writes it whole, in the same capitals; it needs a digit or two capitals.
   - **Order:** the rarity-weighted share of the name found (an IDF over the canon's names, so `radar`
     outweighs `codigo`), then the weight found, then degree, then id.
   - **Past the cap:** then up to 20 more it names by a proper name (0.38.21, `PROPER_NAME_EXTRA`): a node of at

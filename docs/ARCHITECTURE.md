@@ -88,7 +88,8 @@ verdict path.
   notes. `_SourceResolver.notes_path()` is the one place the engine, the hook and `kg_engine.paths` (the
   command-text helper) read it.
 
-Frontmatter key order is fixed (load-bearing for byte-identical canon): `id`, `label`,
+Frontmatter key order is fixed (load-bearing for byte-identical canon): `id`, `label`, `also_called` (only on a
+node that has other names, 0.40.0),
 `node_type`, `file_type`, the three axes, `created_at`/`updated_at`, `edges:`. Edge ids are
 deterministic — `e_{slug(source)}__{slug(relation)}__{slug(target)}` — always recomputed, never
 trusted from disk. An edge's `source` and `target` are node ids: the write boundary stores them as
@@ -257,6 +258,18 @@ rejection already carries). A lead to a new id for a concept the graph holds und
 writes as given: its extractor reuses the node, the relation may already hold a verdict, its write is quarantined
 (`collapses-into-known-verdict`), and the lead stays pending (`_pending_leads`), as two grounders' lead did in the
 field on 2026-12-04.
+
+**One concept under two names (0.40.0).** An id is the term as its section writes it, in that section's language, so
+notes in two languages, or an acronym and its expansion, give two nodes, and nothing finds such a pair by itself: on
+the field's graphs the rules by name were wrong for most of what they offered, and embeddings measure dispersion,
+never truth. The user asks for the review in plain words, a model proposes pairs, and the user says which to merge. The
+engine's part is that the answer lasts. `kg_merge` keeps the retired node's names on the survivor
+(`Node.also_called`, `buildplan.other_names`), and every reader that finds a node by its name reads them:
+`known_nodes` and `twin_names` (`_name_sets`), the search (the index's `also_called` column), the focus of a
+`/burgess:kg-ground`, the placing of a repeated passage, and the nodes `kg_ground_item` shows. An extraction cannot
+write them (`boundary.NodeIn` refuses the key), a later write of the node keeps them (`Canon._merge_into_existing`),
+and the git merge driver joins both sides' lists. The ranking of a source's sections by a claim's or a node's own words
+(`node_terms`, `_claim_words`) and the words that wake a waiting item do not read them.
 
 **A passage several sections repeat (0.38.5).** A report of fact sheets can close every sheet with the same line,
 and since 0.38.0 such a line is a whole limit, written against the concept of the sheet it closes: only the sheet
@@ -530,8 +543,9 @@ not substrings. A search word is a content word as `/burgess:kg-build` counts th
 accents dropped, the Spanish and English function words gone, at least three characters unless a number),
 plus a two-character letter-digit code such as `N4`. Only the first 12 count (`_QUERY_TERM_CAP`, which bounds
 the per-row work), and `query_terms` shows which. A word matches across a plural ending
-(`buildplan._forms`). An edge offers the words of its span, its relation and both endpoints' ids and labels;
-a node offers its id and label. Matches rank by the summed rarity weight of the shared words,
+(`buildplan._forms`). An edge offers the words of its span, its relation and both endpoints' ids, labels and other
+names; a node offers its id, label and other names (`also_called`, 0.40.0). A name with no search word, such as «RL»,
+is matched whole when the query writes it as the graph does (`_with_short_names`). Matches rank by the summed rarity weight of the shared words,
 log(1 + N/df) over the rows searched, then by how many are shared, then in the surface's order without a
 query (`kg_context`: grounded first, provenance, confidence, id; the grounded-before-unverified split stays
 ahead of relevance). The rarity weight is the IDF `related_nodes` already ranks names by, so a common word
@@ -719,7 +733,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   edge's line (0.37.3).
 - **Write/ground (11):** `kg_write`, `kg_propose`, `kg_ground` (the verdict monopoly),
   `kg_rename` (strict), `kg_merge` (deliberate merge; negative information sticky; the folded edge's
-  passages kept, 0.37.6), `kg_operate`,
+  passages kept, 0.37.6; the retired node's names kept, and two types joined when the user says which stays,
+  0.40.0), `kg_operate`,
   `kg_record_attack` (0.10.0: an adversarial attack that wrote no counter-edge, with its falsifying
   question, so the plan stops offering that hub until it gains a grounded claim or, since 0.35.0, new text
   that bears on it; it writes only the attack ledger and sets no state),

@@ -32,6 +32,7 @@ import hashlib
 import json
 import math
 import re
+from typing import Iterable
 
 from .buildplan import _forms, _words, names_found
 from .model import Confidence, EpistemicState, normalize_text, slug, span_present_in
@@ -610,15 +611,15 @@ def with_passage(notes: "str | None", span: str, source_file: str) -> str:
     return segment + (" | " + rest if rest else "")
 
 
-def focus_matches(focus: str, node_id: str, label: str) -> bool:
-    """True when every content word of `focus` names the node: occurs among the words of its id or of its
-    label, singular or plural, accents ignored (the `buildplan` word rules). An empty focus, or one with no
+def focus_matches(focus: str, node_id: str, label: str, also_called: Iterable[str] = ()) -> bool:
+    """True when every content word of `focus` names the node: occurs among the words of its id, of its
+    label or of its other names (`also_called`, 0.40.0), singular or plural, accents ignored (the `buildplan` word rules). An empty focus, or one with no
     content word, matches everything."""
     wanted = _words(focus)
     if not wanted:
         return True
     have: "set[str]" = set()
-    for w in _words(node_id.replace("-", " ")) + _words(label or ""):
+    for w in _words(" ".join([node_id.replace("-", " "), label or "", *also_called])):
         have |= _forms(w)
     return all(_forms(w) & have for w in wanted)
 
@@ -766,11 +767,14 @@ def span_excerpt(text: str, span: str, max_chars: int = EXCERPT_CHARS) -> "str |
 
 def claim_names(ends, nodes: dict) -> "list[str]":
     """The ids and labels of a claim's ends (0.38.5), ``ends`` being its two node ids and ``nodes`` the canon's
-    nodes by id: what `naming_index` places its passage by. An end the canon does not hold gives its id alone."""
+    nodes by id: what `naming_index` places its passage by. An end the canon does not hold gives its id alone. An
+    end's other names count too (`also_called`, 0.40.0): a claim a merge brought over is stated where its section
+    writes the retired name."""
     out: "list[str]" = []
     for end in ends:
         n = nodes.get(slug(end))
         out += [end, n.label] if n is not None and getattr(n, "label", None) else [end]
+        out += getattr(n, "also_called", ())
     return out
 
 

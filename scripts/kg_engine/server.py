@@ -51,9 +51,9 @@ from .model import (
 )
 from .projector import BEARING_WORDS, Projector
 from .reconciler import GROUND_AUDIT, Reconciler
-from .buildplan import (WRITTEN_LIMIT, edgeless_records, file_units, parse_arguments, read_after, read_record,
-                        read_units, related_nodes, resolve_subset, section_digest, section_units, section_was_read,
-                        twin_names, unit_digest, unread_units, vocabulary_digest)
+from .buildplan import (WRITTEN_LIMIT, edgeless_records, file_units, other_names, parse_arguments, read_after,
+                        read_record, read_units, related_nodes, resolve_subset, section_digest, section_units,
+                        section_was_read, twin_names, unit_digest, unread_units, vocabulary_digest)
 from .scrub import Scrubber, placeholders_in
 from .sources import (LONG_SECTION_CHARS, MANY_SUBSECTIONS, MANY_SUBSECTIONS_CHARS, SourceSet, plan_sections,
                       split_sections)
@@ -180,6 +180,11 @@ def _types_mergeable(a: str, b: str) -> bool:
     """kg_merge's typing rule: two nodes merge when their types agree, or when either is an untyped placeholder
     (it carries no commitment). A merge never overwrites one DECLARED type with another."""
     return a == b or UNDECLARED_TYPE in (a, b)
+
+
+# What a refused merge of two types tells the model (0.40.0): the choice is the user's, and how to make it.
+_MERGE_TYPES_HINT = ("the two nodes have different types: ask the user which of the two the one node keeps, then call "
+                     "kg_merge again with that type as node_type")
 
 
 def _passage_key(span, source_file) -> "tuple[str, str]":
@@ -3198,14 +3203,25 @@ class KGEngine:
                 changed = True
         return list(survivors.values()), changed
 
-    def kg_merge(self, from_id: str, into_id: str, *, message: str = "kg_merge") -> dict:
+    def kg_merge(self, from_id: str, into_id: str, node_type: str = "", *, message: str = "kg_merge") -> dict:
         """Merge node `from_id` INTO `into_id`: rewrite every edge endpoint referencing `from_id` to
         `into_id`, dedup edges that then collide on one canonical id (negative-info-sticky, never forging
         a verdict), drop the self-loops the rewrite creates, and RETIRE `from_id`. A DELIBERATE merge —
         deliberately a distinct verb from kg_rename, which stays strict (errors on a target collision) so
         a name clash can never silently fold two concepts together. Operates on the CANON only (never the
-        projection seam); the reconciler re-attaches surviving verdicts to their new ids (§1.8)."""
+        projection seam); the reconciler re-attaches surviving verdicts to their new ids (§1.8).
+
+        ``node_type`` (0.40.0) is the type the one node keeps, one of the two nodes' own, and is the user's choice.
+        Two nodes of different declared types merge only with it: without it the merge is refused and the answer
+        gives both types, so no type is ever overwritten unasked. Through 0.39.0 such a pair could not be merged at
+        all, and no tool changes a node's type. Of the 70 pairs of nodes in the seven test graphs that two judges
+        read as one concept (2027-01-01), 24 have different types, `rl` and `aprendizaje-por-refuerzo` among them:
+        two extractors often type one concept differently (an `operation`, a `primitive`).
+
+        ``into`` keeps the retired node's names as its own other names (``also_called``, 0.40.0,
+        ``buildplan.other_names``), so a section or a search that uses one of them finds it."""
         frm, into = slug(from_id), slug(into_id)
+        node_type = (node_type or "").strip()
         if frm == into:
             return {"ok": False, "error": "cannot merge a node into itself", "from": frm, "into": into}
         # Lease FIRST, then read everything fresh under it — same ordering as kg_rename/kg_ground
@@ -3226,10 +3242,16 @@ class KGEngine:
             # Typing safety: keep `into`'s node_type/label, but REFUSE a merge that would silently
             # overwrite one DECLARED type with a different one — a wrong merge must not corrupt typing.
             # An undeclared-type placeholder on either side is not a conflict (it carries no commitment).
-            if not _types_mergeable(from_node.node_type, into_node.node_type):
-                return {"ok": False, "error": "node_type conflict — refusing to merge",
-                        "from_type": from_node.node_type, "into_type": into_node.node_type,
-                        "from": frm, "into": into}
+            # Since 0.40.0 the user may say which of the two types stays (`node_type`), and then it is not silent.
+            types = {"from_type": from_node.node_type, "into_type": into_node.node_type}
+            if node_type and (node_type == UNDECLARED_TYPE or node_type not in types.values()):
+                return {"ok": False, "error": "node_type must be the type of one of the two nodes",
+                        **types, "from": frm, "into": into}
+            if not node_type and not _types_mergeable(from_node.node_type, into_node.node_type):
+                return {"ok": False, "error": "node_type conflict — refusing to merge", **types,
+                        "hint": _MERGE_TYPES_HINT, "from": frm, "into": into}
+            into_node.node_type = node_type or into_node.node_type
+            into_node.also_called = other_names(into_node, from_node)
 
             others = [n for n in self.canon.all_nodes() if n.id not in (frm, into)]
             # Snapshot every (edge_id, state) present BEFORE the rewrite. We emit a migrating audit
@@ -3282,6 +3304,8 @@ class KGEngine:
                         "error": self._scrub_error(f"merge wrote '{into}' but could not remove old '{frm}': {e}")}
             self._commit_paths(touched, frm, message)
             return {"ok": True, "from": frm, "into": into, "touched": [n.id for n in touched],
+                    "node_type": into_node.node_type,
+                    **(self._scrub_egress({"also_called": into_node.also_called}) if into_node.also_called else {}),
                     "edges_rewritten": report["edges_rewritten"],
                     "edges_deduped": report["edges_deduped"],
                     "self_loops_dropped": report["self_loops_dropped"],
@@ -4539,7 +4563,7 @@ class KGEngine:
         wave, origin = explain_wave_size("", cfg)
         nodes = list(self._canon_baseline().values())
         focus = (focus or "").strip()
-        in_focus = {n.id for n in nodes if focus_matches(focus, n.id, n.label)}
+        in_focus = {n.id for n in nodes if focus_matches(focus, n.id, n.label, n.also_called)}
         texts = self.source_set().texts
         vs = self.verify_set()
         file_rank = {name: i for i, name in enumerate(texts)}
@@ -7130,7 +7154,9 @@ class KGEngine:
                 return None
             # Scrubbed, then cut (0.38.12): cut first, half a key matches no pattern and goes out as it is.
             body, more = cut_body(scrub(n.body), limit)
+            # the other names too (0.40.0): a claim a merge brought over quotes a sentence that writes the retired one
             return {"id": n.id, "label": scrub(n.label), "node_type": n.node_type,
+                    **({"also_called": [scrub(x) for x in n.also_called]} if n.also_called else {}),
                     "provenance": n.provenance.value, "epistemic_state": n.epistemic_state.value,
                     "body": body, "body_more": more}
 
@@ -7247,7 +7273,7 @@ class KGEngine:
         from .groundplan import grounding_spans
         spans = []
         for span, fname in grounding_spans(node.body):
-            ctx = self._span_context(span, fname, scrub, [node.id, node.label])
+            ctx = self._span_context(span, fname, scrub, self._node_names(node))
             spans.append({"span": scrub(span), "source_file": fname or None, "context": ctx})
         citations = [scrub(p.strip()[len(CITATION_MARK):]) for p in (node.body or "").split("\n\n")
                      if p.strip().startswith(CITATION_MARK)]
@@ -7344,7 +7370,7 @@ class KGEngine:
             out["waited"] = waited
         if hold is not None:
             names = (self._claim_names(item, self._canon_baseline()) if kind == "edge"
-                     else [item.id, item.label])   # the section its passage is shown in (0.38.5)
+                     else self._node_names(item))   # the section its passage is shown in (0.38.5)
             out["confirm"] = self._confirm_view(hold, scrub, gone=bool(gone), names=names)
         return out
 
@@ -8064,7 +8090,7 @@ class KGEngine:
             own = [("", span, name) for span, name in grounding_spans(node.body if node is not None else "")]
             found: "dict[tuple[int, int], tuple[str, object, list[str]]]" = {}
             for x_id, span, name in own + sorted(spans[end]):
-                names = claim_names.get(x_id) if x_id else ([node.id, node.label] if node is not None else None)
+                names = claim_names.get(x_id) if x_id else (self._node_names(node) if node is not None else None)
                 hit = self._span_section(span, name, texts, cache, names)
                 if hit is not None:
                     fname, s = hit
@@ -8094,8 +8120,9 @@ class KGEngine:
 
     def _known_nodes(self, text: str) -> dict:
         """``{known_nodes, known_nodes_more}`` for kg_section (0.6.0): the canon nodes whose name `text`
-        mentions (``buildplan.related_nodes``), as ``{id, label, node_type}``, so the extractor can reuse
-        an id instead of coining a near-duplicate of a concept another section already wrote.
+        mentions (``buildplan.related_nodes``), as ``{id, label, node_type}`` (and ``also_called`` when it has other
+        names, 0.40.0), so the extractor can reuse an id instead of coining a near-duplicate of a concept another
+        section already wrote.
         ``known_nodes_more`` counts the named nodes the list leaves out (past the cap and the nodes named by a
         proper name that follow it, 0.38.21). Read from the kg_write baseline cache (one canon parse per
         change, not per section); labels leave through the egress scrub like every other read. Never fatal: a canon that cannot be read yields an empty list, and the section is
@@ -8115,7 +8142,10 @@ class KGEngine:
         # it (a node declared with an off-pack type is QUARANTINED and never reaches the canon, so in practice
         # nothing else is untyped but a hand edit). The section that defines it may declare it, which is the
         # one case the contract allows redeclaring a known node.
+        # `also_called` (0.40.0) gives the other names of a node the user merged another one into: one of them may be
+        # all the section writes, and the extractor has to see why the node is listed.
         listed = [{"id": n.id, "label": n.label, "node_type": n.node_type,
+                   **({"also_called": n.also_called} if n.also_called else {}),
                    **({"untyped": True} if n.node_type == UNDECLARED_TYPE else {})} for n in shown]
         return {"known_nodes": self._scrub_egress(listed), "known_nodes_more": total - len(shown)}
 
@@ -8200,6 +8230,11 @@ class KGEngine:
         from .groundplan import claim_names
 
         return claim_names((edge.source, edge.target), nodes)
+
+    @staticmethod
+    def _node_names(node) -> "list[str]":
+        """A node's id, label and other names (0.40.0), for `_naming_section`, as `_claim_names` for an edge."""
+        return [node.id, node.label, *node.also_called]
 
     @staticmethod
     def _lead_names(lead: "tuple[str, str, str]", nodes: dict) -> "list[str]":
@@ -8889,9 +8924,9 @@ class KGEngine:
     # and `rationale` (kg_generate candidates) are derived FROM labels, so they must be covered too or
     # the same secret round-trips through a differently-named field (review-r4: egress-label-gap).
     # `title` is kg_status's coverage section heading — raw source text, hence scrubbable free text
-    # like the rest of these (review-r11).
+    # like the rest of these (review-r11). `also_called` is a node's other labels, a list (0.40.0).
     _EGRESS_TEXT_KEYS = frozenset({"span", "notes", "note", "body", "support_note",
-                                   "label", "question", "rationale", "title"})
+                                   "label", "also_called", "question", "rationale", "title"})
 
     def _scrub_egress(self, obj, keys: "frozenset[str] | None" = None):
         """Re-run the §1.9 egress scrub over the free-text fields of a read result before it returns to
@@ -8907,6 +8942,8 @@ class KGEngine:
             if isinstance(x, dict):
                 return {k: (scrubber.scrub(v)[0]
                             if (k in keys and isinstance(v, str) and v)
+                            else [scrubber.scrub(s)[0] for s in v]
+                            if k == "also_called" and isinstance(v, list)
                             else _walk(v))
                         for k, v in x.items()}
             if isinstance(x, list):
@@ -9642,16 +9679,19 @@ def _register(mcp, engine: KGEngine) -> None:
 
     @mcp.tool()
     @_tool_result
-    def kg_merge(from_id: str, into_id: str) -> dict:
+    def kg_merge(from_id: str, into_id: str, node_type: str = "") -> dict:
         """Deliberately MERGE node `from_id` into the existing node `into_id` (both must exist), then
         retire `from_id`. Rewrites every edge endpoint `from_id`→`into_id`; where that collides two edges
         on one canonical id they are DEDUPED — failed/rejected negative information is sticky and never
         pruned (§1.7), else grounded beats unverified, and the verbatim span + verdict note are kept, with
         the other edge's passages beside them as `also stated:`, so the section it quoted stays covered;
         no verdict/span is ever forged, upgraded, or invented. Self-loops the rewrite creates are dropped.
-        Keeps `into_id`'s node_type/label and REFUSES a merge across two different declared node_types.
+        Merge only the pairs the user named. Keeps `into_id`'s node_type/label and REFUSES a merge across two
+        different declared node_types (`from_type`, `into_type`) unless `node_type` says which of the two the one
+        node keeps (0.40.0): that is the user's choice too, so ask, and never choose it yourself. `into_id` keeps
+        `from_id`'s names as `also_called`, and builds and searches find it by them from then on.
         Returns the edges rewritten/deduped/dropped and the final counts."""
-        return engine.kg_merge(from_id, into_id)
+        return engine.kg_merge(from_id, into_id, node_type)
 
     @mcp.tool()
     @_tool_result

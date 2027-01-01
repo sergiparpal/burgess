@@ -75,7 +75,8 @@ node_type}`; `known_nodes_more` counts the named nodes left out. They are how yo
 
 - **The same concept → its id.** When your section speaks of the same thing as a known node, use that id
   exactly instead of coining your own. That holds in the singular or the plural, and under a shorter or
-  longer name (`radar` for `meta-radar`).
+  longer name (`radar` for `meta-radar`). It holds under any name in its `also_called` too (0.40.0): the user said
+  that those are names of this node, in another language or as an acronym.
 - **Never for a broader, narrower or merely related concept.** Create your own node, and connect the two
   only if your text states the relation, with its span. A table cell naming test tampering is not the known
   node for cheating on tests at large. The grounder checks this: an edge whose node is broader or narrower

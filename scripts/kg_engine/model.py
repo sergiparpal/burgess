@@ -345,6 +345,18 @@ class Edge:
         return cls(**kw)
 
 
+def _other_names(value: Any) -> "list[str]":
+    """A node's ``also_called`` as a list of one-line names, each once, in order (0.40.0). The canon is edited by
+    hand, so a single name written without a list, a number, or a blank entry must read as what it means and never
+    take the node out of every read."""
+    if value is None:
+        return []
+    items = value if isinstance(value, (list, tuple, set, frozenset)) else [value]
+    return list(dict.fromkeys(
+        name for name in (" ".join(str(x).split()) for x in items if x is not None and not isinstance(x, (dict, list)))
+        if name))
+
+
 @dataclass
 class Node:
     id: str
@@ -358,6 +370,10 @@ class Node:
     updated_at: str = ""
     body: str = ""
     edges: list[Edge] = field(default_factory=list)
+    # The node's other names (0.40.0): what the nodes the user merged into it were called, in another language, as
+    # an acronym or by a synonym. Written by kg_merge and by hand, never by an extraction (`boundary.NodeIn` has no
+    # such field). Every reader that finds a node by its name reads them beside its id and label.
+    also_called: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         coerce_axes(self, provenance_default=Provenance.SPAN_PRESENT)
@@ -370,6 +386,7 @@ class Node:
         self.created_at = str(self.created_at) if self.created_at else now
         self.updated_at = str(self.updated_at) if self.updated_at else now
         self.edges = [e if isinstance(e, Edge) else Edge.from_dict(e, source=self.id) for e in self.edges]
+        self.also_called = _other_names(self.also_called)
 
     def frontmatter(self) -> dict[str, Any]:
         # Explicit ordered dict — key order is load-bearing for byte-identical canon (clean git diffs,
@@ -378,6 +395,8 @@ class Node:
         return {
             "id": self.id,
             "label": self.label,
+            # only a node that has other names shows the key, so every other note keeps its bytes and its hash
+            **({"also_called": list(self.also_called)} if self.also_called else {}),
             "node_type": self.node_type,
             "file_type": self.file_type,
             **{k: getattr(self, k).value for k in _AXIS_FIELDS},

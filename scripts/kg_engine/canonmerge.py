@@ -105,6 +105,7 @@ def merge_nodes(base: Node | None, ours: Node, theirs: Node) -> tuple[Node, list
       ``verdict_by``/``verdict_at``); only a two-sided conflict (both diverged, or no base) demotes to
       ``unverified`` with those fields cleared (forge-safe via the reconciler backstop, see the header).
     - **Scalar frontmatter** (label/type): base-aware 3-way, keeping ours on a true divergence.
+    - **Other names** (``also_called``, 0.40.0): a name either side added is kept, and one either side took out goes.
     - **Node ``epistemic_state``:** the SAME base-aware 3-way as the edge rule — the one side that changed
       it from ``base`` wins; a two-sided conflict (or no base) demotes to ``unverified``. This node-level
       resolution is ADDED here beyond ``_merge_into_existing`` (which leaves node verdicts to the
@@ -159,6 +160,13 @@ def merge_nodes(base: Node | None, ours: Node, theirs: Node) -> tuple[Node, list
         if base_val is not None and ours_val == base_val:
             setattr(merged, field, theirs_val)  # only theirs changed it
         # else: only ours changed, or both diverged / no base -> keep ours (minor field, no hard conflict)
+
+    # the node's other names: each is added by a merge of two nodes, or by hand, on its own, so the two sides' lists
+    # join. A name of the base that one side no longer has was taken out there, and stays out.
+    was = set(base.also_called) if base is not None else set()
+    both = set(ours.also_called) & set(theirs.also_called)
+    merged.also_called = [name for name in dict.fromkeys([*ours.also_called, *theirs.also_called])
+                          if name in both or name not in was]
 
     # node-level epistemic_state: the SAME base-aware 3-way as the edge rule — the one side that changed
     # it from base wins; a two-sided conflict (or no base) demotes to unverified (forge-safe via the
