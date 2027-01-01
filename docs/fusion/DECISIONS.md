@@ -8973,3 +8973,16 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   offer lives in the engine's memory, so after a restart the reader is launched again. Two concepts an earlier build left
   as two are offered only on request.
 - **Pinned in:** `tests/test_feat_build_finds_same_concepts.py`.
+
+## A build with nothing new to compare says how to review the whole graph (2027-01-01)
+
+- **Found in the first real build on 0.41.0.** It was on a graph already built, so it read nothing, wrote no concept and
+  launched no `kg-matcher`, as designed. Its report said that nothing had been compared, and no more: the sentence that
+  reviews the whole graph stood only in the manual. Anyone who updates with a graph already built lands there, and
+  those are the graphs whose repeated concepts no build compared.
+- **Decision (0.41.1):** with `new_concepts: 0`, the report gives the sentence to type, its cost and that it merges
+  nothing by itself. It is two lines in `commands/kg-build.md`, no new tool and no engine change.
+- **Rejected alternatives:**
+  - *Launching the review from such a build.* It costs half a dollar each time, for a command that had nothing to do.
+  - *Saying it only until the graph has been reviewed once.* It needs a record of reviews, to save two lines.
+- **Pinned in:** `tests/test_feat_build_finds_same_concepts.py`.

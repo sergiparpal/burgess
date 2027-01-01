@@ -470,8 +470,13 @@ hand and told the user that 184 sections were already built, for 204 (0.38.4).
   In the test graphs, two blind judges agreed on 66 of the 75 pairs it offered. Without `concepts_compared`, a pair
   comes from the engine alone. Say that the engine matched the names only: a longer name is often the same concept
   («span-present provenance» for «span-present») but can be a narrower one, so the user decides. Without `possible_duplicates`, say in one line that
-  no repeated concept was found when `concepts_compared` is there, and leave this out when the build wrote no new
-  concept.
+  no repeated concept was found when `concepts_compared` is there.
+  - **When the build wrote no new concept** (`new_concepts: 0`) and the graph holds some, say in one or two lines that
+    there was nothing new to compare, and how to have the whole graph reviewed: by typing «Busca conceptos repetidos en
+    el grafo de Burgess de este proyecto» ("Find repeated concepts in this project's Burgess graph" when you answer in
+    English), which takes a minute or two, costs around half a dollar at list price, and merges nothing by itself. Do
+    not launch that review yourself. Through 0.41.0 the report said only that nothing was compared, and only the
+    manual told a user whose graph was built before the reader existed how to ask for one (0.41.1).
 
 ### 4. Merge what the user calls one concept (`kg_merge`, 0.30.0)
 

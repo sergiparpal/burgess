@@ -1453,8 +1453,8 @@ holds under the other.
 
 **`/burgess:kg-build` looks for these pairs and asks you** (since 0.41.0). When it has written new concepts, a subagent
 compares them with the whole graph. The report ends with the pairs it found, numbered, and a question. A build that
-writes no new concept asks nothing. A pair you leave apart is not offered again, because a later build looks only at
-its own new concepts.
+writes no new concept has nothing to compare, and its report gives you the sentence below (since 0.41.1). A pair you
+leave apart is not offered again, because a later build looks only at its own new concepts.
 
 **To review concepts that were already in the graph, ask in plain words** (no slash; in a session opened in the
 project), for example once after updating from an earlier version:
