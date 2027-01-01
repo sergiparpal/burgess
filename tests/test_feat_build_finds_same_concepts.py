@@ -323,6 +323,19 @@ def test_the_build_launches_one_reader_after_the_last_wave_and_probes_once_more(
     assert "have them compared as a build's step 2b does" in leads
 
 
+def test_the_reader_s_report_has_the_user_told_that_a_merge_cannot_be_undone():
+    """0.41.2. The first real review of a whole graph asked which pairs to merge and did not say it.
+
+    That session had launched the reader with words of its own, without the skill, which does say it. The reader's
+    report reaches every session that launches it, so the warning travels there; the two other places keep theirs.
+    """
+    last = _flat(MATCHER).split("## 5. Report")[1]
+    warn, ask = last.index("a merge cannot be undone"), last.index("Then ask which to merge, with the exact reply to type")
+    assert warn < ask and "a copy of the project's whole folder made before it" in last
+    for text in (CMD, (REPO / "skills/burgess/SKILL.md").read_text(encoding="utf-8")):
+        assert "a merge has no undo" in _flat(text)
+
+
 def test_a_build_with_nothing_new_says_how_to_review_the_whole_graph():
     """0.41.1. The first real build on 0.41.0 had nothing to read, and its report said only that nothing was compared.
 
