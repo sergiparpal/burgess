@@ -8986,3 +8986,18 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - *Launching the review from such a build.* It costs half a dollar each time, for a command that had nothing to do.
   - *Saying it only until the graph has been reviewed once.* It needs a record of reviews, to save two lines.
 - **Pinned in:** `tests/test_feat_build_finds_same_concepts.py`.
+
+## The reader's report carries the warning that a merge has no undo (2027-01-01)
+
+- **Found in the first real review of a whole graph.** The session asked which pairs to merge, and did not say that a
+  merge cannot be undone. The skill and the build's report both say it, but that session never read either: it launched
+  `kg-matcher` from the subagent's description, with a prompt of its own, as every live run without a command did.
+- **Decision (0.41.2):** the last lines of the reader's report, which reach whoever launched it, ask for three things in
+  order: the warning, with a copy of the project's whole folder as the only way back; the question; and the exact reply
+  to type. The build and the skill keep theirs.
+- **Rejected alternative:** a `confirm` argument in `kg_merge`. The user has already answered when it is called, so the
+  warning would come after the decision it is for.
+- **Live test:** four reviews on copies of one graph, three in Spanish and one in English. All four gave the warning
+  before the question, and the reply to type. Before the change, one of five had warned: the user's review and four of the
+  live runs of 0.41.0 and 0.41.1, where nobody had looked for it.
+- **Pinned in:** `tests/test_feat_build_finds_same_concepts.py`.

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.41.2 — 2027-01-01
+
+When you ask for repeated concepts, the question now warns you that a merge cannot be undone.
+
+### Fixed
+
+- **The warning comes before the question,** with the only way back: a copy of the project's whole folder, made before you
+  merge. You also get the exact reply to type.
+  - In 0.41.0 and 0.41.1, most reviews of a whole graph asked which pairs to merge and did not say it: four of the five we
+    looked at. The report of a `/burgess:kg-build` was already told to say it.
+
+### Checked
+
+- Four reviews on copies of a real graph, three in Spanish and one in English (Claude Code 2.1.316): all four gave the
+  warning before the question, and merged nothing.
+
 ## 0.41.1 — 2027-01-01
 
 A `/burgess:kg-build` with nothing new to read now tells you how to look for repeated concepts in the whole graph.

@@ -72,5 +72,8 @@ or leave it out. Without a `since` there is no build to hand them to: go to your
 Return the pairs you keep as a numbered table: both labels with their ids, the type of each, the name that would stay,
 the type you propose when they differ, and why. Then say in one line how many concepts you compared (`new_concepts`,
 `known_concepts`). If you keep none, say so in one line. Do not list the pairs you dropped, even when the launch asks
-for them. End with this line for whoever launched you: «Show the user these pairs, ask which to merge, and merge only
-the ones the answer names, with kg_merge(from_id, into_id, node_type): into_id is the name that stays.»
+for them. When you keep at least one, end with these lines for whoever launched you, whole: «Show the user these pairs,
+numbered. Before you ask, tell them that **a merge cannot be undone**, and that the only way back is a copy of the
+project's whole folder made before it. Then ask which to merge, with the exact reply to type ("Fusiona 1 y 3",
+"Ninguna", in the user's language), and merge only the ones the answer names, with kg_merge(from_id, into_id, node_type):
+into_id is the name that stays.»
