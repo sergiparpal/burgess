@@ -296,7 +296,8 @@ same words, singular or plural, but for one more word at most), of types a merge
 extractor could see. The build's report lists them with both labels, types and descriptions, and asks which to
 merge, with the reply to type («Fusiona 1 y 3», «Ninguna»). It merges only the pairs you name, and a pair you
 leave out is not offered again. A node an extractor could see when it read its section is never paired with its
-own, since keeping them apart was its choice; and one concept under two unrelated names is not found.
+own, since keeping them apart was its choice. One concept under two unrelated names, in another language or as an
+acronym, is not found: [ask for that review yourself](#one-concept-under-two-names).
 
 **The extractors start without your notes.** Since 0.14.2 an extractor starts without your CLAUDE.md files
 and without Claude Code's memory index, which a subagent gets by default, as the grounders have since
@@ -640,7 +641,7 @@ lane, rather than spending a rejection on it.
 
 If a grounder finds that two nodes may be the same concept, the report ends with exactly one question,
 in the language of the report: whether to merge them, with the reply to type. Nothing waits for it, and
-the two stay separate unless you say to merge them.
+the two stay separate unless you say to merge them. When they have different types, it also asks which one stays.
 
 **A verdict you change by hand does not stay** (told since 0.38.34). You can edit a node's label or text in
 `canon/`, but only `/burgess:kg-ground` sets a verdict (`epistemic_state`). When a session opens, Burgess undoes
@@ -1440,6 +1441,53 @@ The judge's score is saved as `.kg/experiment/judge_score-<run>.json`, and its p
 **Cost.** Each judge reads a packet of about 35,000–40,000 tokens and ends with 60,000–80,000 tokens of context.
 For 12 prompts that is about 0.8 million new tokens, plus about 1.3 million read back from the prompt cache,
 measured on two field runs. That cost is why the judge is opt-in.
+
+---
+
+## One concept under two names
+
+**Notes in two languages do not join by themselves.** Burgess names each concept as its note writes it, in that note's
+language. So a graph built from a Spanish note and an English one holds «Evals diseñadas para provocar engaño» and
+«Tasks deliberately selected to elicit dishonest behavior» as two concepts, each with its own claims. The same happens
+with an acronym («RL» and «aprendizaje por refuerzo») and with a synonym. A question about one of them misses what the graph
+holds under the other.
+
+**No build or grounding looks for these pairs.** `/burgess:kg-build` compares only the names that two extractors wrote
+side by side, and only when they are nearly the same words. In seven test graphs with 2,179 concepts, two readers found
+70 pairs that are one concept. Of them, 67 are two names in one language, 2 are translations and 1 is an acronym. The
+automatic rules we tried were wrong in most of the pairs they offered, so the review is yours to ask for.
+
+**To review the graph, type this** (no slash; in a session opened in the project):
+
+```text
+Mira todos los conceptos del grafo de Burgess de este proyecto y busca los que sean uno solo con dos nombres: en otro idioma, con siglas o con un sinónimo. Enséñame los pares numerados, con el tipo de cada uno, di cuáles fusionarías y no fusiones nada todavía.
+```
+
+In English:
+
+```text
+Look at every concept in this project's Burgess graph and find the ones that are one concept under two names: in another language, as an acronym or as a synonym. Show me the pairs numbered, with the type of each, say which you would merge, and merge nothing yet.
+```
+
+On three test graphs of 67, 305 and 1,295 concepts this took one to three minutes and cost 0.60 to 1.08 dollars. Of the
+29 merges it recommended, two blind readers both agreed with 18, and at least one of them agreed with 23. So read each
+pair before you answer: a general concept and a particular case of it look alike, and must stay apart.
+
+**Then say which ones to merge.** For each pair, one concept is left, with the claims of both:
+
+- «Fusiona 1, 4 y 7» merges those three and leaves the rest as they are.
+- «Fusiona 1, pero quédate con falsa-complecion» says which of the two names stays.
+- **When the two have different types** (since 0.40.0), say which type stays: «Fusiona 7 y deja el tipo operation». If you
+  do not say it, nothing is merged and you are asked. Through 0.39.0 two concepts of different types could not be merged
+  at all, and 24 of those 70 pairs are like that.
+
+**The concept that stays remembers the other name** (since 0.40.0). Its note in `canon/` lists it under `also_called`.
+From then on, a build whose section writes the other name uses that concept instead of creating it again, and a
+question asked with either name finds it. You can add a name to that list by hand, or take one out: it is a list in the
+note's header, one name per line.
+
+**There is no command to undo a merge.** In a project under git each merge is a commit of its own, which git can
+revert. In one that is not, copy the `canon/` folder first if you are unsure.
 
 ---
 

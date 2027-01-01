@@ -1448,6 +1448,8 @@ class Canon:
             cur.label = node.label
         if node.node_type and node.node_type != UNDECLARED_TYPE:
             cur.node_type = node.node_type
+        # the other names a merge gave the node stay, whatever a later write says of it (0.40.0)
+        cur.also_called = list(dict.fromkeys([*cur.also_called, *node.also_called]))
         return cur, pre_hash
 
     def _rollback(self, error: str, snapshot: dict | None = None) -> RollbackInfo:

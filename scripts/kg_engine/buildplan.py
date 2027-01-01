@@ -23,6 +23,7 @@ import os
 import re
 import unicodedata
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, Mapping
 
@@ -359,6 +360,55 @@ def _name_words(text: str) -> "list[str]":
     return _words(text) + _symbol_words(text)
 
 
+# A name with no word to match by (0.40.0): «RL», «o1», «k-NN», «NS-CL». Their parts are all under three characters, so
+# `_name_words` gives none of them, and such a node was never among the known nodes of any section: five of the 2,179
+# nodes of the seven test graphs, `rl` («RL») among them, which another section then wrote as `aprendizaje-por-refuerzo`.
+# Such a name is matched whole and as written. Counting every two-letter capital word as a name word instead would also
+# have found them, but it changed the list of 126 of the first test project's 269 sections, most of them through «IA».
+# Only a name written as an acronym or a code counts, with a digit or two capitals: «Go» is a verb too.
+@lru_cache(maxsize=8192)
+def _short_name(name: str) -> str:
+    """`name`, on one line, when it holds no name word and is written as an acronym or a code; else ``""``."""
+    name = " ".join((name or "").split())
+    if not name or _name_words(name):
+        return ""
+    chars = [c for c in name if c.isalnum()]
+    if len(chars) < 2 or not (any(c.isdigit() for c in chars) or sum(c.isupper() for c in chars) >= 2):
+        return ""
+    return name if any(c.isalpha() for c in chars) else ""
+
+
+def writes_short_name(text: str, name: str) -> bool:
+    """True when `text` writes a `_short_name` as a word of its own, letter case included: «RL», never «rl» or the
+    start of «RLHF»."""
+    return bool(name) and re.search(r"(?<![^\W_])" + re.escape(name) + r"(?![^\W_])", text or "") is not None
+
+
+def other_names(into, retired) -> "list[str]":
+    """What the surviving node `into` of a merge is also called from now on (0.40.0): the other names it had, then
+    the retired node's label, its id when that says a word the label does not (`a-estrella` for «A*»), and the
+    retired node's own other names. A name that reads the same as one already there is left out, accents, letter case
+    and hyphens aside.
+
+    A merge is where the user says that two names are one concept, in two languages or as an acronym, and through
+    0.39.0 the engine forgot it at once: only the survivor's id and label were left to match by. Of the 66 sections of
+    the test graphs that had written a retired name, 17 no longer named the node that stayed, every translation and the
+    acronym among them, so a new sentence there would have brought the retired node back."""
+    def key(name: str) -> tuple:   # the symbols too: «C++» and «C#» are two names
+        return tuple(_WORD.findall(_fold(name))), tuple(_symbol_words(name))
+
+    names = [*into.also_called, retired.label]
+    if set(_name_words(retired.id.replace("-", " "))) - set(_name_words(retired.label)):
+        names.append(retired.id)
+    taken = {key(into.id), key(into.label)}
+    out: "list[str]" = []
+    for name in (" ".join(n.split()) for n in (*names, *retired.also_called)):
+        if name and key(name) not in taken:
+            taken.add(key(name))
+            out.append(name)
+    return out
+
+
 def _forms(word: str) -> "set[str]":
     """`word` and the singulars it could be the plural of: `mecanismos` → `mecanismo`, `senales` → `senal`
     and `senale`. Applied to both sides, so a singular and a plural of one word always share a form."""
@@ -408,6 +458,10 @@ def related_nodes(text: str, nodes: "Iterable", *, degree: "Mapping[str, int] | 
     full: in the field build of 2026-12-09 a section that wrote «ATLANTIS» listed `atlantis-aixcc` («ATLANTIS
     (AIxCC)») 321st of 417, and its extractor coined `atlantis`, which the user then merged into it.
     `total` counts every named node, the extra ones included.
+
+    A node is named by its other names too (`also_called`, 0.40.0), each weighed as its label is, so a section in
+    English lists the node an English one was merged into. A name with no word to match by («RL») is found whole, as
+    written (`_short_name`).
     """
     nodes = list(nodes)
     present: "set[str]" = set()
@@ -416,11 +470,13 @@ def related_nodes(text: str, nodes: "Iterable", *, degree: "Mapping[str, int] | 
     names = []
     df: "dict[str, int]" = {}
     for n in nodes:
-        sets = [ws for ws in (set(_name_words(n.id.replace("-", " "))), set(_name_words(n.label or ""))) if ws]
+        sets = _name_sets(n)
         names.append(sets)
         for w in set().union(*sets) if sets else ():
             df[w] = df.get(w, 0) + 1
     total_names = max(len(nodes), 1)
+    written = {w for w in df if _short_name(w) and writes_short_name(text, w)}
+    present |= written
 
     def weight(w: str) -> float:
         return math.log(1 + total_names / df.get(w, 1))
@@ -440,7 +496,7 @@ def related_nodes(text: str, nodes: "Iterable", *, degree: "Mapping[str, int] | 
     scored.sort(key=lambda row: row[:4])
     shown = [row[4] for row in scored[:limit]]
     if len(scored) > limit:
-        proper = _proper_words(text)
+        proper = _proper_words(text) | written
         if proper:
             for row in scored[limit:]:
                 if len(shown) - limit >= PROPER_NAME_EXTRA:
@@ -464,8 +520,12 @@ def related_nodes(text: str, nodes: "Iterable", *, degree: "Mapping[str, int] | 
 # this is the comparison: near-identical names, which a merge then puts to the user, never decides.
 
 def _name_sets(node) -> "list[frozenset[str]]":
-    """The words of a node's id and of its label (`_name_words`): the two names `related_nodes` reads."""
-    return [frozenset(ws) for ws in (_name_words(node.id.replace("-", " ")), _name_words(node.label or "")) if ws]
+    """The names `related_nodes` and `twin_names` read, each as its words (`_name_words`): the node's id, its label
+    and its other names (`also_called`, 0.40.0). A `_short_name` is one word, itself."""
+    sets = [_name_words(node.id.replace("-", " "))]   # a slug keeps no capitals, so an id is never a short name
+    for name in (node.label or "", *getattr(node, "also_called", ())):
+        sets.append(_name_words(name) or [s for s in (_short_name(name),) if s])
+    return [frozenset(ws) for ws in sets if ws]
 
 
 def twin_names(a, b) -> bool:

@@ -61,6 +61,9 @@ these fields, no more.
 | `epistemic_state`| enum            | `unverified`     | never emit a verdict (§4) |
 | `body`           | str             | `""`             | the node's definition; may restate cited spans |
 
+A node note may also hold `also_called`, the node's other names (0.40.0). `kg_merge` writes it, and a person may edit
+it. It is not a payload field: a node that carries it is an unknown key, and the payload is refused.
+
 ### 1.2 `EdgeIn` fields
 
 | field             | type           | default      | notes |

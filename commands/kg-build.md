@@ -454,7 +454,9 @@ build offers it again.
 For each pair to merge, call `mcp__plugin_burgess_burgess__kg_merge(from_id: "<second's id>", into_id: "<first's
 id>")`: the node written first keeps its id, label and type, and takes the other's edges. When the user wants the
 other one kept («Fusiona 1, pero quédate con span-present-provenance»), swap the two ids. Report each merge: the
-edges it rewrote or joined, or its `error` when it refused (`node_type conflict` when a type changed in between).
+edges it rewrote or joined, and the names the node keeps from the other (`also_called`), by which later builds and
+searches find it. When it refuses (`node_type conflict`, a type that changed in between), ask which of the two types
+stays and call it again with that type as `node_type` (0.40.0).
 A merge is no verdict: every edge keeps its state, and `/burgess:kg-ground` judges the unverified ones as before.
 
 ## Leads mode (`/burgess:kg-build --leads`, 0.9.0)

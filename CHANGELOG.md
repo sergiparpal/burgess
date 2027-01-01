@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.40.0 — 2027-01-01
+
+When you say that two concepts are one, Burgess now remembers it. «RL» and «aprendizaje por refuerzo» become one
+concept that answers to both names.
+
+### Added
+
+- **Two concepts of different types can be merged, if you say which type stays.** «Fusiona RL con aprendizaje por refuerzo
+  y deja el tipo operation». If you do not say it, nothing is merged and you are asked.
+  - Until now such a merge was refused, and nothing could change a concept's type. Of 70 pairs of concepts that two
+    readers called one and the same in seven test graphs, 24 were like that.
+- **The concept that stays remembers the other name.** Its note in `canon/` lists it under `also_called`.
+  - A build whose section writes the other name uses that concept. Until now it could create it again under the old name.
+  - A question asked with either name finds it, in `/burgess:kg-query` and in a plain question.
+  - You can add a name to the list by hand, for example its name in another language, or take one out.
+- **The manual says how to find these pairs.** [One concept under two names](docs/COMMANDS.md#one-concept-under-two-names)
+  has the sentence to type, what it costs and how to answer.
+
+### Fixed
+
+- **A concept with a very short name can be found.** One called «RL», «o1» or «k-NN» was never shown to a build, nor found
+  by a question that used only that name. Now it is, where the text writes the name in the same capitals.
+
+### Not changed
+
+- **Burgess still does not look for these pairs by itself.** Notes in two languages give two concepts until you ask for the
+  review and say which to merge. The automatic rules we tried were wrong in most of the pairs they offered.
+- **Merges you made before this version did not keep the other name.** Add it to `also_called` by hand where you want it.
+
+### Upgrading
+
+- The graph's index is rebuilt once, by itself, the first time you use the project. Your notes and your `canon/` files do
+  not change.
+- A session opened before the update keeps the old version, which drops the other names of a concept it writes to. So open
+  a new one.
+
+### Checked
+
+- On copies of a real graph (Claude Code 2.1.316), two builds of a new note used the joined concept where it says «RL», and
+  the one with its name in Spanish where the note says «Gradient descent». Version 0.39.0 created both again.
+- The grounders accepted the six claims taken from those sentences, and a question about «RL» was answered from the joined
+  concept.
+- Asked to merge «RL» and «aprendizaje por refuerzo», Claude asked first which type stays.
+
 ## 0.39.0 — 2027-01-01
 
 Burgess can now say where an idea came from. «El control óptimo es la raíz directa del aprendizaje por refuerzo»

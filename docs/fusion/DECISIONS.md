@@ -8850,3 +8850,66 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   describes, and the grounding report said so.
 - **Pinned in:** `tests/test_feat_origin_relation.py`. `tests/test_fix_relation_rules.py` keeps the three tables identical
   and every list of the relations complete.
+
+## The user's answer that two names are one concept lasts: `also_called`, and a merge across two types (2027-01-01)
+
+- **What it answers:** the second gap of the end-to-end test of 2027-01-01. Notes in two languages never share a concept.
+  An extractor names a concept as its section writes it (`agents/extractor.md`), so a Spanish note and an English one give
+  two nodes, and an acronym and its expansion do too: `rl` beside `aprendizaje-por-refuerzo`. Nothing finds such a pair
+  (`twin_names` reads near-identical names of one wave), and the manual said so in half a sentence.
+- **Measured first,** on copies of the seven test graphs (2,179 nodes). Two readers judged 299 candidate pairs blind and
+  agreed, one concept or not, on 276.
+  - 70 pairs are one concept: 67 under two names in one language, 2 translations, 1 acronym. Translation is the rare case.
+  - 24 of the 70 have two declared types, which `kg_merge` refused, and no tool changes a node's type.
+  - A merge did not last. Of the 66 sections that had written a name a merge retires, 17 no longer named the node that
+    stays, every translation and the acronym among them.
+  - No rule by name offers such pairs well: near-identical names over the whole canon, 7 right of 53; words alike in both
+    languages, 2 of 29; a gloss in the text, 1 of 19; initials, 0 of 14. A reader of the names alone is right in 28 of 40,
+    and with the definitions in 39 of 50.
+  - Asked in plain words, with no code of ours, a session reviews a graph in one to three minutes for 0.60 to 1.08 USD and
+    proposes merges: of 29, both readers agreed with 18 and at least one with 23.
+- **The user chose** the manual and the merge. A review after each build and translated names were set out and passed over.
+- **Decision:**
+  - **The manual says how to ask,** with the sentence to type, what it costs, how often it is wrong, and how to answer.
+  - **`kg_merge(node_type=…)` joins two types.** The type must be one of the two nodes' own. Without it the merge is
+    refused as before, and the answer now says to ask the user. The tool's description says so too, since no command is
+    running in that conversation: it is the only text the model has.
+  - **The survivor keeps the retired names** in `also_called`, a list in the node's frontmatter: the retired label, its id
+    when that says another word, and its own other names. Nothing is invented, and no translation is generated.
+  - **Every reader that finds a node by its name reads them:** `known_nodes`, `twin_names`, the two searches, the focus of
+    a grounding, the placing of a repeated passage, and the nodes a grounder is shown, or it would reject a claim whose
+    sentence says «RL» for a node labelled «Aprendizaje por refuerzo».
+  - **Only a merge or a hand edit writes them.** `boundary.NodeIn` has no such field, so an extraction that sends one is
+    refused: a name that joins two concepts for good is the user's call, as the merge is.
+  - **A name with no word of three letters is matched whole, as written,** if it holds a digit or two capitals («RL»,
+    «k-NN», «NS-CL»). Otherwise keeping «RL» would change nothing. It applies to a label too, since the survivor may be the
+    node called «RL». On the graphs it adds the five such nodes to the lists of 24 of 594 sections, and 24 other entries at
+    the end of a full list leave for them.
+- **Why the frontmatter and not an index of aliases.** The canon is the source of truth, and it is merged by git and
+  edited by hand, one file per node. The key is written only on a node that has other names, so every other note keeps its
+  bytes and its content hash.
+- **Rejected alternatives:**
+  - *A review by name after each build.* No rule was right often enough, and a question the user answers «no» to most of
+    the time is one they stop reading.
+  - *Embeddings to find the pairs.* They measure dispersion, never truth, and I3 keeps them out of the build.
+  - *Extractors that translate each name, or canonical English ids.* It changes every id the graphs hold, and the
+    translation would be the extractor's, unchecked, in every section.
+  - *Counting every two-letter capital word as a name word.* It changes 126 of the 269 lists of the largest graph, most
+    of them through «IA».
+  - *Letting the merge pick the type,* the survivor's say. It would overwrite a declared type unasked, which the refusal
+    exists to prevent.
+  - *Remapping a payload's retired id to the survivor at the boundary.* An extractor that writes `rl` after the merge may
+    mean another concept; it is shown the name and decides, as for any known node.
+- **Live test** (WSL, Claude Code 2.1.316, `--plugin-dir`, copies of a graph of 305 nodes, 0 permission denials,
+  about 7 USD at list price).
+  - «Fusiona los conceptos «RL» y «Aprendizaje por refuerzo»»: the session asked which type stays before it merged
+    anything, and «Deja el tipo operation» did it. Nobody named a tool.
+  - A new note of three sections, built on two copies with the names and one without them, all else alike. With them, both
+    builds used `aprendizaje-por-refuerzo` for «RL» and `descenso-de-gradiente` for «Gradient descent», a name added by
+    hand. Without them, 0.39.0 wrote `rl` and `gradient-descent` again. The third section's concept was found in all three.
+  - The grounders accepted the six claims whose sentence writes a name that is not the node's label.
+  - `/burgess:kg-query` with «RL» in the question answered from the joined concept, grounded claims first.
+- **Known limits:** nothing looks for these pairs unasked. Wrong merges have no undo but git's. The ranking of a source's
+  sections by a claim's own words, and the words that wake a waiting item, do not read the other names. A focus of one
+  short name (`/burgess:kg-ground RL`) has no word to match by, so it still takes the whole queue.
+- **Pinned in:** `tests/test_feat_merge_two_names.py`.

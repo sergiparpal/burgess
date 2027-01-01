@@ -400,7 +400,8 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
 - **Each item's evidence,** from `mcp__plugin_burgess_burgess__kg_ground_item(target_id=<id>, kind=<edge|node>)`:
   - For an edge: the edge (`source`, `relation`, `target`, `span`, `provenance`, `confidence`,
     `source_file`), `span_in_source` (the engine's own check, now: does the span still verify against its file),
-    its two endpoint nodes (label, node_type, body), and `context`, the excerpt of the source section that holds
+    its two endpoint nodes (label, node_type, body, and `also_called` when the user has joined other names to the
+    node: a span that uses one of them names that node), and `context`, the excerpt of the source section that holds
     the span (the paragraph and its neighbours, at most 3000 characters). A span that several sections repeat
     word for word comes in the one that names the edge's two nodes, and `context.also_in` lists the others, each
     with its `excerpt` (0.38.5): see **A passage several sections repeat**. An end's `body` is its first 600

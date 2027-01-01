@@ -74,7 +74,8 @@ lookups below before concluding "not in the graph."
 ### 2. Find nodes, then follow relationships
 Use these to find what `kg_context` did not return and to follow specific relationships:
 - `mcp__plugin_burgess_burgess__query_graph(text="…")` — finds nodes and edges **by what they say**: the nodes
-  whose id or label, and the edges whose span, relation or endpoints, share a word with `text`, ranked as
+  whose id, label or other names (`also_called`, what the nodes merged into it were called), and the edges whose
+  span, relation or endpoints, share a word with `text`, ranked as
   `kg_context` ranks a question, with `query_terms` and `matched` (the counts before `limit`). It also finds
   nodes that have no edge yet, which `kg_context` (edges only) never returns. Such a node is a concept the
   extractor named with no claim behind it: present it as that, never as a finding. Write `text` in the

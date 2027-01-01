@@ -25,8 +25,8 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from . import envconfig
 from .atomicio import atomic_write_text as _atomic_write
-from .buildplan import (_STOPWORDS, _WORD, _fold, _forms, read_after, read_units, section_units, unit_digest,
-                        unread_units)
+from .buildplan import (_STOPWORDS, _WORD, _fold, _forms, _short_name, read_after, read_units, section_units,
+                        unit_digest, unread_units, writes_short_name)
 from .canon import GROUND_AUDIT, READ_SECTIONS, Canon, _git
 from .graphio import node_link_data
 from .groundaudit import AuditIndex, audit_key, read_audit_index
@@ -51,7 +51,8 @@ INDEX_DB = envconfig.INDEX_DB_NAME  # value hosted in the envconfig leaf (the ho
 # (betweenness/spec_betweenness/specificity/gate_on, PLAN Stage 2) were added after the original 11;
 # an index.sqlite built before them lacks the columns, so a projection that finds them missing forces
 # a full rebuild (CREATE TABLE IF NOT EXISTS cannot add a column to an existing table).
-_NEW_NODE_COLUMNS = {"betweenness", "spec_betweenness", "specificity", "gate_on"}
+# `also_called` (0.40.0) is a fifth: an index without it is rebuilt once, as for the others.
+_NEW_NODE_COLUMNS = {"betweenness", "spec_betweenness", "specificity", "gate_on", "also_called"}
 # Same late-addition marker for the `edges` table: `owner` (the note file an edge is persisted in)
 # was added after the original 11 edge columns — see _EDGE_COLUMNS for why it exists. A pre-owner
 # index.sqlite must full-rebuild exactly like a pre-Stage-2 one.
@@ -82,6 +83,7 @@ _NODE_COLUMNS = (
     ("degree", "INTEGER"), ("community", "INTEGER"), ("bridge_communities", "INTEGER"),
     ("structural_bridge", "INTEGER"), ("betweenness", "REAL"), ("spec_betweenness", "REAL"),
     ("specificity", "REAL"), ("gate_on", "INTEGER"),
+    ("also_called", "TEXT"),   # the node's other names, one a line; "" for none (`_node_out` lists them, 0.40.0)
 )
 _NODE_COLUMN_NAMES = tuple(name for name, _ in _NODE_COLUMNS)
 # The subset of node columns the incremental pass diffs + refreshes for an unchanged node when a
@@ -229,6 +231,26 @@ def _folded_search_words(folded: str) -> "list[str]":
             seen.add(w)
             out.append(w)
     return out
+
+
+def _node_out(row) -> dict:
+    """A `nodes` row as the reads return it: its other names as a list, `also_called`, and only when it has some
+    (0.40.0), so the row of every other node reads as it always did."""
+    out = dict(row)
+    names = out.pop("also_called", None)
+    if names:
+        out["also_called"] = names.split("\n")
+    return out
+
+
+def _names_by_id(con) -> "dict[str, list[str]]":
+    """Each node's label and other names, for a search (0.40.0). An index from before the `also_called` column that
+    could not be rebuilt yet (a projection that failed degrades a read, never stops it) gives the labels alone."""
+    try:
+        rows = con.execute("SELECT id,label,also_called FROM nodes").fetchall()
+    except sqlite3.OperationalError:
+        rows = [(nid, label, "") for nid, label in con.execute("SELECT id,label FROM nodes")]
+    return {nid: [label or "", *(others.split("\n") if others else ())] for nid, label, others in rows}
 
 
 def _text_ranked(rows: list, terms: "list[str]", forms_of: "Callable[[dict], set[str]]", *,
@@ -546,7 +568,8 @@ class Projector:
         for n in nodes:
             G.add_node(n.id, label=n.label, node_type=n.node_type, file_type=n.file_type,
                        provenance=n.provenance.value, authored_by=n.authored_by.value,
-                       epistemic_state=n.epistemic_state.value)
+                       epistemic_state=n.epistemic_state.value,
+                       **({"also_called": list(n.also_called)} if n.also_called else {}))
         for e, _owner in self._canonical_edges(nodes):
             # derived contains nothing the canon doesn't; failure memory is kept, not pruned. Cross-owner
             # id collisions resolve deterministically via _canonical_edges (§1.4) so add_edge's last-writer
@@ -1039,6 +1062,7 @@ class Projector:
             "betweenness": float(ranks.betweenness.get(n.id, 0.0)),
             "spec_betweenness": float(ranks.spec_betweenness.get(n.id, 0.0)),
             "specificity": float(ranks.specificity.get(n.id, 1.0)), "gate_on": int(ranks.gate_on),
+            "also_called": "\n".join(n.also_called),
         }
 
     @staticmethod
@@ -2088,7 +2112,7 @@ class Projector:
             shells[nid] = Node(id=nid, label=r["label"], node_type=r["node_type"],
                                file_type=r["file_type"], provenance=r["provenance"],
                                authored_by=r["authored_by"], epistemic_state=r["epistemic_state"],
-                               edges=edges)
+                               edges=edges, also_called=(r["also_called"] or "").split("\n"))
         if want - set(shells):
             return None
         return shells
@@ -2369,7 +2393,7 @@ class DerivedReader:
         try:
             G = nx.MultiDiGraph()
             for r in con.execute("SELECT * FROM nodes"):
-                d = dict(r)
+                d = _node_out(r)
                 G.add_node(d.pop("id"), **d)
             for r in con.execute("SELECT * FROM edges"):
                 d = dict(r)
@@ -2396,7 +2420,7 @@ class DerivedReader:
             r = con.execute("SELECT * FROM nodes WHERE id=?", (node_id,)).fetchone()
             if not r:
                 return None
-            out = dict(r)
+            out = _node_out(r)
             out["edges"] = [dict(e) for e in con.execute(
                 "SELECT * FROM edges WHERE source=? OR target=?", (node_id, node_id))]
             return out
@@ -2424,9 +2448,9 @@ class DerivedReader:
         each judged by its own. Nodes rank by degree (pins first in the unverified queue), edges by id, and
         each half stops at `limit`.
 
-        `text` (0.11.5) keeps, of what the other filters keep, the nodes whose id or label holds any of its
-        search words and the edges whose span, relation or endpoints do, ranked as kg_context ranks a query
-        (_text_ranked, then the order above). It adds `query_terms` (the words searched on) and `matched`
+        `text` (0.11.5) keeps, of what the other filters keep, the nodes whose id, label or other names
+        (`also_called`, 0.40.0) hold any of its search words and the edges whose span, relation or endpoints do,
+        ranked as kg_context ranks a query (_text_ranked, then the order above). It adds `query_terms` (the words searched on) and `matched`
         (how many nodes and edges matched before `limit`). It finds a node by what it says, an edgeless
         node too, which kg_context (edges only) cannot return: on 0.11.3 a field /kg-query grepped `^label:`
         through canon/ for that, one shell command and one permission prompt at a time.
@@ -2464,7 +2488,7 @@ class DerivedReader:
             if terms is None:  # a text search ranks every row the filters keep, then cuts (below)
                 nq += " LIMIT ?"
                 na.append(limit)
-            nodes = [dict(r) for r in con.execute(nq, na)]
+            nodes = [_node_out(r) for r in con.execute(nq, na)]
             eq, ea = "SELECT * FROM edges", []
             econds = []
             if relation:
@@ -2484,11 +2508,12 @@ class DerivedReader:
             edges = [dict(r) for r in con.execute(eq, ea)]
             if terms is None:
                 return {"nodes": nodes, "edges": edges}
-            # an edge's endpoint may sit outside the node filters, so its label comes from every node
-            labels = {r[0]: r[1] for r in con.execute("SELECT id,label FROM nodes")}
+            # an edge's endpoint may sit outside the node filters, so its names come from every node
+            names = _names_by_id(con)
         finally:
             con.close()
-        node_forms = self._node_forms_reader(labels, terms)
+        terms = self._with_short_names(terms, text, names)
+        node_forms = self._node_forms_reader(names, terms)
         if pins_first:
             def node_order(n):
                 return (n["provenance"] != "hypothesized", -(n["degree"] or 0), n["id"])
@@ -2496,7 +2521,7 @@ class DerivedReader:
             def node_order(n):
                 return (-(n["degree"] or 0), n["id"])
         nodes = _text_ranked(nodes, terms, lambda n: node_forms(n["id"]), tail=node_order)
-        edges = _text_ranked(edges, terms, self._edge_forms_reader(labels, terms), tail=lambda e: (e["id"],))
+        edges = _text_ranked(edges, terms, self._edge_forms_reader(names, terms), tail=lambda e: (e["id"],))
         return {"nodes": nodes[:limit], "edges": edges[:limit], "query_terms": terms,
                 "matched": {"nodes": len(nodes), "edges": len(edges)}}
 
@@ -2560,6 +2585,15 @@ class DerivedReader:
         return _search_words(query)[:_QUERY_TERM_CAP]
 
     @staticmethod
+    def _with_short_names(terms: "list[str]", query: str, names: "dict[str, list[str]]") -> "list[str]":
+        """`terms` with the names of the graph that `query` writes and no search word can match (0.40.0,
+        `buildplan._short_name`): «RL», «k-NN». Each is a term of its own, kept as written, which no folded word
+        equals, so only a node so called matches it. Through 0.39.0 «¿de dónde viene el RL?» had no word that could
+        find the node labelled «RL»."""
+        short = {s for own in names.values() for s in map(_short_name, own) if s}
+        return [*terms, *sorted(s for s in short if s not in terms and writes_short_name(query, s))]
+
+    @staticmethod
     def _probe_forms(folded: str, probes: "list[str]") -> "set[str]":
         """The search forms of an already folded text, or none when no probe (a form of a search term)
         occurs in it as a substring. Skipping those texts loses no match: a word matches a term when they
@@ -2572,28 +2606,30 @@ class DerivedReader:
         return got
 
     @classmethod
-    def _node_forms_reader(cls, labels: "dict[str, str | None]",
+    def _node_forms_reader(cls, names: "dict[str, list[str]]",
                            terms: "list[str]") -> "Callable[[str], set[str]]":
-        """`forms(node_id)`: what a node's id and label offer a search for `terms`, computed once per node
-        per call (edges share endpoints, so an edge search would otherwise re-fold the same labels)."""
+        """`forms(node_id)`: what a node's id, label and other names offer a search for `terms`, computed once per
+        node per call (edges share endpoints, so an edge search would otherwise re-fold the same labels)."""
         probes = sorted({f for t in terms for f in _forms(t)})
         cache: "dict[str, set[str]]" = {}
 
         def forms(nid: str) -> "set[str]":
             got = cache.get(nid)
             if got is None:
-                got = cache[nid] = cls._probe_forms(_fold(f"{nid} {labels.get(nid) or ''}"), probes)
+                own = names.get(nid) or []
+                got = cache[nid] = (cls._probe_forms(_fold(" ".join([nid, *own])), probes)
+                                    | {s for s in map(_short_name, own) if s})
             return got
         return forms
 
     @classmethod
-    def _edge_forms_reader(cls, labels: "dict[str, str | None]",
+    def _edge_forms_reader(cls, names: "dict[str, list[str]]",
                            terms: "list[str]") -> "Callable[[dict], set[str]]":
         """`forms(edge_row)`: what an edge offers a search for `terms`, namely the words of its span and
-        relation and the ids and labels of both its endpoints. The label is how a node says what it is
+        relation and the ids, labels and other names of both its endpoints. The label is how a node says what it is
         («Retirar revisión»), and its id lacks the accents a question has, so matching only ids and spans
         missed the edges a question was about."""
-        node_forms = cls._node_forms_reader(labels, terms)
+        node_forms = cls._node_forms_reader(names, terms)
         probes = sorted({f for t in terms for f in _forms(t)})
 
         def forms(row: dict) -> "set[str]":
@@ -2747,8 +2783,9 @@ class DerivedReader:
                 # A query reads every edge of the lane once and ranks the matches in Python: the match is
                 # on folded words, which SQLite's LIKE cannot do, and the ranking needs each term's
                 # document frequency over the whole lane.
-                edge_forms = self._edge_forms_reader(
-                    {r[0]: r[1] for r in con.execute("SELECT id,label FROM nodes")}, terms)
+                names = _names_by_id(con)
+                terms = self._with_short_names(terms, query, names)
+                edge_forms = self._edge_forms_reader(names, terms)
 
                 def _lane(where_sql, order_sql, cap, head, tail):
                     rows = [dict(r) for r in con.execute(f"SELECT {cols} FROM edges WHERE {where_sql}")]
@@ -2825,7 +2862,7 @@ class DerivedReader:
         con = self._ro()
         try:
             con.execute("PRAGMA query_only=ON")
-            nodes = [dict(r) for r in con.execute("SELECT * FROM nodes")]
+            nodes = [_node_out(r) for r in con.execute("SELECT * FROM nodes")]
             edges = [dict(r) for r in con.execute("SELECT * FROM edges")]
             return nodes, edges
         finally:
