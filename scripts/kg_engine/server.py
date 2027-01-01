@@ -25,7 +25,7 @@ import traceback
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from . import __version__, envconfig
+from . import __version__, envconfig, sameconcept
 from .canon import (EDGELESS_SECTIONS, GROUND_REQUESTS, HUB_ATTACKS, READ_SECTIONS, SOURCE_SEARCHES,
                     UNSUPPORTED_PINS, Canon)
 from .groundaudit import GroundAuditLog
@@ -765,6 +765,11 @@ class KGEngine:
         self._nodes_asked: "set[str]" = set()
         # The pairs `_note_twins` found, `{first, second, found_at}`, for kg_build_plan's `possible_duplicates`.
         self._twins: "list[dict]" = []
+        # What the reader of one concept under two names did (0.41.0): the pairs whose passages it has read, the ones it
+        # offers (as `_twins`, with `why` and, for two types, `node_type`), and the `since` of each build it finished.
+        self._pairs_read: "set[frozenset[str]]" = set()
+        self._same: "list[dict]" = []
+        self._compared_since: "set[str]" = set()
 
     # ---- source set (for span verification) — delegate to the shared resolver
     def source_set(self) -> SourceSet:
@@ -3874,7 +3879,10 @@ class KGEngine:
     def _with_twins(self, plan: dict, since: "str | None") -> dict:
         """A plan that came out ``ok`` with ``planned_at``, and, given ``since``, the ``possible_duplicates``
         found since then (0.30.0). A ``since`` that is not a time lists none and says so (``since_unread``): the
-        build goes on either way, and the pairs stay in the canon as two nodes, as before 0.30.0."""
+        build goes on either way, and the pairs stay in the canon as two nodes, as before 0.30.0.
+
+        ``new_concepts`` (0.41.0) counts the concepts written since then, for the build to have them compared with the
+        others, and ``concepts_compared`` says its reader has finished (``kg_same_concepts``)."""
         if not plan.get("ok"):
             return plan
         plan["planned_at"] = utcnow()
@@ -3883,6 +3891,10 @@ class KGEngine:
                 plan["since_unread"] = ("since is not a time: pass the planned_at of this build's first plan, "
                                         "as it came")
             else:
+                plan["new_concepts"] = len(sameconcept.split_new(
+                    self._canon_baseline().values(), _parse_utc(since), _parse_utc)[0])
+                if since.strip() in self._compared_since:
+                    plan["concepts_compared"] = True
                 pairs = self._possible_duplicates(since)
                 if pairs:
                     plan["possible_duplicates"] = pairs
@@ -4235,10 +4247,20 @@ class KGEngine:
         """kg_build_plan's ``possible_duplicates`` (0.30.0): the pairs ``_note_twins`` found at or after ``since``
         (the build's first ``planned_at``) whose two nodes are still in the canon, apart, and of types a merge
         accepts. ``first`` is the node written first, ``second`` the one a later write of the same wave created;
-        each comes with its label, type, the start of its body and its number of edges, for the user to judge."""
+        each comes with its label, type, the start of its body and its number of edges, for the user to judge.
+
+        Once the build's reader has finished (0.41.0, ``kg_same_concepts``), the pairs are the ones it offers instead,
+        ``first`` the one to keep, with ``why`` and, when the two types differ, the ``node_type`` it proposes. It had
+        the near-identical names of this list among what it read, and kept the ones that are one concept."""
         start = _parse_utc(since)
-        if start is None or not self._twins:
+        pairs = self._same if since.strip() in self._compared_since else self._twins
+        if start is None or not pairs:
             return []
+        return self._pairs_view(pairs, start)
+
+    def _pairs_view(self, pairs: "list[dict]", start) -> "list[dict]":
+        """The ``pairs`` found at or after ``start`` (every one of them when it is None) that are still two nodes, as
+        the user is shown them. A pair the reader offers may have two types, and then names the one it proposes."""
         nodes = self._canon_baseline()
         degree: "Counter[str]" = Counter()
         for n in nodes.values():
@@ -4246,26 +4268,142 @@ class KGEngine:
                 degree[slug(e.source)] += 1
                 degree[slug(e.target)] += 1
 
+        clean = Scrubber(self.sensitivity)
+
         def view(n: Node) -> dict:
-            body = " ".join((n.body or "").split())
+            body = " ".join(clean.scrub(n.body or "")[0].split())     # before the cut: half a secret looks like none
             if len(body) > _TWIN_BODY_CHARS:
                 body = body[:_TWIN_BODY_CHARS].rstrip() + "…"
             return {"id": n.id, "label": n.label, "node_type": n.node_type, "body": body, "edges": degree[n.id]}
 
         out, listed = [], set()
-        for t in self._twins:
+        for t in pairs:
             found = _parse_utc(t["found_at"])
             a, b = nodes.get(t["first"]), nodes.get(t["second"])
             pair = frozenset((t["first"], t["second"]))
-            if found is None or found < start or a is None or b is None or pair in listed:
+            if found is None or (start is not None and found < start) or a is None or b is None or pair in listed:
                 continue
-            if not _types_mergeable(a.node_type, b.node_type):
+            keeps = t.get("node_type")
+            if not _types_mergeable(a.node_type, b.node_type) and keeps not in (a.node_type, b.node_type):
                 continue
             # FastMCP calls a sync tool in its event loop, so two writes never overlap and `_note_twins` notes a
             # pair once; were they ever to run side by side, both could note it, and the user is asked once.
             listed.add(pair)
-            out.append({"first": view(a), "second": view(b)})
+            out.append({"first": view(a), "second": view(b),
+                        **({"node_type": keeps} if keeps and a.node_type != b.node_type else {}),
+                        **({"why": clean.scrub(t["why"])[0]} if t.get("why") else {})})
         return out
+
+    # ---- one concept under two names: the reader's two tools (0.41.0) -------------------------------------
+
+    def kg_concept_list(self, since: str = "", part: int = 1) -> dict:
+        """The graph's concepts as the reader of one concept under two names (`agents/matcher.md`) compares them: one
+        line each (``sameconcept.concept_line``), the ``new`` ones, created at or after ``since``, and the ``known``
+        ones before it. Without ``since`` every concept is new, which is how a whole graph is reviewed on request.
+        A list too long for one answer comes in ``parts``. ``near_names`` are the pairs the engine itself noted in
+        this build's waves (``_note_twins``), for the reader to judge with the rest.
+
+        Read from the canon, so nothing is projected. Proposals and nodes judged not to stand are left out
+        (``sameconcept.compared``)."""
+        since = (since or "").strip()
+        start = _parse_utc(since) if since else None
+        if since and start is None:
+            return {"ok": False, "error": "since is not a time: pass the planned_at of the build's first plan, as it "
+                                          "came, or leave it out to compare the whole graph"}
+        new, known = sameconcept.split_new(self._canon_baseline().values(), start, _parse_utc)
+        clean = Scrubber(self.sensitivity)
+        cut = sameconcept.parts(new, known, lambda text: clean.scrub(text)[0])
+        try:
+            n = int(part)
+        except (TypeError, ValueError):
+            n = 0
+        if not 1 <= n <= len(cut):
+            return {"ok": False, "error": f"part is a number from 1 to {len(cut)}", "parts": len(cut)}
+        near = [[p["first"]["id"], p["second"]["id"]] for p in self._pairs_view(self._twins, start)] if start else []
+        return {"ok": True, "since": since or None, "new_concepts": len(new), "known_concepts": len(known), "part": n,
+                "parts": len(cut), "line": "id | label | type | definition", "new": "\n".join(cut[n - 1]["new"]),
+                "known": "\n".join(cut[n - 1]["known"]), **({"near_names": near} if near and n == 1 else {})}
+
+    def kg_same_concepts(self, pairs: "list | None" = None, since: str = "", offer_to_user: bool = False) -> dict:
+        """The reader's second look, and a build's offer. First each of ``pairs`` (``{a, b}``, ids of the list) comes
+        back with both definitions and the passages their claims quote. With ``offer_to_user``, ``pairs`` are the ones
+        it keeps, each with ``keep``, the id whose name stays, ``why`` and, when the two have different types, the
+        ``node_type`` it proposes: they become ``possible_duplicates`` in the build's next plan, and come back as the
+        user is to see them. Nothing is written to the canon, and nothing merges: that is the user's answer
+        (``kg_merge``). The parameter says so in full: under its first name, `final`, Claude Code's auto mode took the
+        offer for the merge in two of three live runs and refused it. A review of the whole graph belongs to no build,
+        so no plan lists its pairs, and its reader only reports them.
+
+        A pair is offered only once its passages were read (``not-read``): a reader that judged by the lists alone was
+        right in 76 of 101, and with the passages in 66 of 75 (``sameconcept``). An empty offer is an answer too: the
+        comparison is done and found none."""
+        since = (since or "").strip()
+        start = _parse_utc(since) if since else None
+        if since and start is None:
+            return {"ok": False, "error": "since is not a time: pass the one kg_concept_list was given"}
+        if offer_to_user and start is None:
+            return {"ok": False, "error": "without since there is no build to list the pairs in: report them instead"}
+        rows = pairs if isinstance(pairs, list) else []
+        if not offer_to_user and not rows:
+            return {"ok": False, "error": "pairs is a list of {a, b}, two ids of kg_concept_list"}
+        baseline = self._canon_baseline()
+        new = {n.id for n in sameconcept.split_new(baseline.values(), start, _parse_utc)[0]}
+        good, problems, seen = [], [], set()
+        for i, row in enumerate(rows, 1):
+            row = row if isinstance(row, dict) else {}
+            a, b = (slug(str(row.get(k) or "")) for k in ("a", "b"))
+            pair, na, nb = frozenset((a, b)), baseline.get(a), baseline.get(b)
+            why = None
+            if na is None or nb is None:
+                why = f"no such concept: {', '.join(x or '(empty)' for x, n in ((a, na), (b, nb)) if n is None)}"
+            elif a == b or pair in seen:
+                why = "the same concept twice" if a == b else "the same pair twice"
+            elif not (sameconcept.compared(na) and sameconcept.compared(nb)):
+                why = "one of them is a proposal, or was judged not to stand"
+            elif not pair & new:
+                why = "neither is new: pairs of earlier concepts are not this comparison's"
+            elif offer_to_user and pair not in self._pairs_read:
+                why = "not-read: ask for its passages first, without offer_to_user"
+            elif offer_to_user and slug(str(row.get("keep") or "")) not in pair:
+                why = "keep is the id of the one whose name stays, one of the two"
+            elif (offer_to_user and not _types_mergeable(na.node_type, nb.node_type)
+                  and row.get("node_type") not in (na.node_type, nb.node_type)):
+                why = f"two types: node_type is the one you propose, {na.node_type} or {nb.node_type}"
+            elif not offer_to_user and len(good) >= sameconcept.MAX_PAIRS:
+                why = f"past {sameconcept.MAX_PAIRS} pairs: send it in another call"
+            if why:
+                problems.append({"pair": i, "a": a, "b": b, "problem": why})
+                continue
+            seen.add(pair)
+            good.append((row, na, nb))
+        told = {"problems": problems} if problems else {}
+        if not offer_to_user:
+            quoted, scrubber = sameconcept.passages(baseline.values()), Scrubber(self.sensitivity)
+            clean = lambda text: scrubber.scrub(text)[0]  # noqa: E731
+            views, size = [], 0
+            for _r, na, nb in good:
+                view = {"a": sameconcept.concept_view(na, quoted, nb.id, clean),
+                        "b": sameconcept.concept_view(nb, quoted, na.id, clean)}
+                size += len(json.dumps(view, ensure_ascii=False, indent=2))
+                if views and size > sameconcept.PART_CHARS:     # the reader has no tool to open a file the rest went to
+                    problems.append({"a": na.id, "b": nb.id, "problem": "past one answer: send it in another call"})
+                    continue
+                self._pairs_read.add(frozenset((na.id, nb.id)))
+                views.append(view)
+            return self._scrub_egress({"ok": True, **({"problems": problems} if problems else {}), "pairs": views})
+        at, offered = utcnow(), []
+        for row, na, nb in good:
+            keep = slug(str(row["keep"]))
+            kept, other = (na, nb) if keep == na.id else (nb, na)
+            why = " ".join(str(row.get("why") or "").split())[:sameconcept.MAX_WHY_CHARS]
+            offered.append({"first": kept.id, "second": other.id, "found_at": at, "why": why,
+                            **({"node_type": row["node_type"]}
+                               if not _types_mergeable(na.node_type, nb.node_type) else {})})
+        again = {frozenset((t["first"], t["second"])) for t in offered}
+        self._same = [t for t in self._same if frozenset((t["first"], t["second"])) not in again] + offered
+        if good or not rows:     # an offer with nothing right in it is still to be made
+            self._compared_since.add(since)
+        return self._scrub_egress({"ok": True, **told, "offered": self._pairs_view(offered, None)})
 
     def _changed_view(self, name: str, s, *, again: bool) -> "dict | None":
         """`changed` for kg_section (0.26.0): for a covered section that holds units no read record of its file
@@ -9688,10 +9826,36 @@ def _register(mcp, engine: KGEngine) -> None:
         no verdict/span is ever forged, upgraded, or invented. Self-loops the rewrite creates are dropped.
         Merge only the pairs the user named. Keeps `into_id`'s node_type/label and REFUSES a merge across two
         different declared node_types (`from_type`, `into_type`) unless `node_type` says which of the two the one
-        node keeps (0.40.0): that is the user's choice too, so ask, and never choose it yourself. `into_id` keeps
+        node keeps (0.40.0): that is the user's choice too, so ask, and never choose it yourself (a type
+        you showed beside a pair they accept is their choice). `into_id` keeps
         `from_id`'s names as `also_called`, and builds and searches find it by them from then on.
         Returns the edges rewritten/deduped/dropped and the final counts."""
         return engine.kg_merge(from_id, into_id, node_type)
+
+    @mcp.tool(meta=_WHOLE_ANSWER)
+    @_tool_result
+    def kg_concept_list(since: str = "", part: int = 1) -> dict:
+        """The graph's concepts for the `kg-matcher` subagent, which looks for one concept written under two names.
+        One line each, `id | label | type | definition`: `new`, the ones created at or after `since` (the
+        `planned_at` of a build's first plan), and `known`, the ones before it. Without `since` every concept is
+        `new`: the whole graph is compared. A long list comes in `parts`: ask for each one with `part`.
+        `near_names` are pairs of ids this build wrote under near-identical names, to judge with the rest.
+        Proposals and concepts judged not to stand are left out. Text is egress-scrubbed. Read-only."""
+        return engine.kg_concept_list(since, part)
+
+    @mcp.tool(meta=_WHOLE_ANSWER)
+    @_tool_result
+    def kg_same_concepts(pairs: list, since: str = "", offer_to_user: bool = False) -> dict:
+        """Read the passages of pairs that may be one concept, and offer some to the user. It merges nothing and writes
+        nothing to the canon: the user says which pairs to merge. For the `kg-matcher` subagent. First, `pairs` as `[{a, b}]` (ids from
+        kg_concept_list, at most 40 a call, `since` as it was given there): each pair comes back with both
+        definitions and up to three passages per concept (`claims`). Then, in a build, with `offer_to_user: true`,
+        the pairs to ask the user about, each `{a, b, keep, node_type, why}`: `keep` is the id whose name would
+        stay, `node_type` the type proposed when the two differ, `why` at most 200 characters. The build's next plan
+        lists them as `possible_duplicates`. An empty list with `offer_to_user: true` says there is none.
+        `problems` names each pair not taken, and why: an unknown id, neither of them new, or `not-read`, when its
+        passages were not asked for first."""
+        return engine.kg_same_concepts(pairs, since, offer_to_user)
 
     @mcp.tool()
     @_tool_result
@@ -9750,9 +9914,10 @@ def _register(mcp, engine: KGEngine) -> None:
         plan is `mode: "leads"`: `leads[]`, the sections holding the leads rejected claims carry, one
         extractor per section. Every plan carries `planned_at`: keep the first plan's and pass it as `since`
         on every later plan of the same build, which then lists `possible_duplicates`, pairs of nodes two
-        extractors of one wave wrote under near-identical names, neither able to see the other's (`first`,
-        written first, and `second`, each with label, type, the start of its body and its edge count) for the
-        user to merge or keep apart. A first plan (no `since`) with something to extract carries `announce`, one
+        extractors of one wave wrote under near-identical names (`first` and `second`, each with label, type, the
+        start of its body and its edge count), for the user to merge or keep apart, and counts `new_concepts`. Once a
+        `kg-matcher` has compared those (`concepts_compared`), the pairs are the ones it offers: `first` keeps its
+        name, and `node_type` is the type proposed when the two differ. A first plan (no `since`) with something to extract carries `announce`, one
         line on what the build builds, which the plugin itself shows the user as soon as the plan returns: do not
         repeat it. Projection-free; it writes nothing but a file's baseline in the ledger of sections read."""
         return engine.kg_build_plan(arguments, configured_wave_size, since or None)

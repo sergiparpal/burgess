@@ -1,6 +1,6 @@
 # Reference: tools & CLIs
 
-Load on demand. The MCP **tool surface** — the forty graph tools (§1), then the eight divergence-surface
+Load on demand. The MCP **tool surface** — the forty-two graph tools (§1), then the eight divergence-surface
 tools (§1B) — then the deterministic **CLI surface**
 (`f4_probe.py`, `kg_engine.pack`, `kg_engine.harness`, `kg_engine.divergence`). Every name, signature, and
 return shape below
@@ -17,7 +17,7 @@ call never crashes the session; success returns and domain `{ok:false}` results 
 
 A plugin-bundled MCP server's tools are namespaced `mcp__plugin_<plugin>_<server>__<tool>` — here both the
 plugin and the server are named `burgess`, so every tool is `mcp__plugin_burgess_burgess__<tool>`
-(use this exact form in agent `tools:` / command `allowed-tools:` grants). These **forty** are the **only**
+(use this exact form in agent `tools:` / command `allowed-tools:` grants). These **forty-two** are the **only**
 graph tools — the verify/read tools (§1.1–§1.11, including `kg_merge` §1.5b and the read-only egress
 `kg_explain_path` §1.10b) plus the four generative-layer tools (§1.12–§1.15)
 plus the read-only `kg_agenda` (§1.16), `kg_export` (§1.17), the projection-free `kg_status` (§1.18), and
@@ -35,8 +35,10 @@ outside texts with an epistemic level so grounders can cite verbatim spans from 
 the engine; and `kg_source_record_search` (§1.34), the scout's web searches and proposals; and the three that run
 the steps `/burgess:kg-eval`, `/burgess:kg-experiment` and `/burgess:kg-perturb` ran in Bash through 0.27.0
 (0.28.0): `kg_eval` (§1.35), `kg_experiment` (§1.36) and `kg_perturb_plan` (§1.37); and `kg_rejudge` (§1.38), the
-request to have grounded claims judged again under the grounders' rules as they read now (0.31.0).
-The eight **divergence-surface** tools (§1B) complete the server's **forty-eight**.
+request to have grounded claims judged again under the grounders' rules as they read now (0.31.0), and the two tools
+of the `kg-matcher` subagent, `kg_concept_list` (§1.39) and `kg_same_concepts` (§1.40), which find one concept under
+two names (0.41.0).
+The eight **divergence-surface** tools (§1B) complete the server's **fifty**.
 There is no `kg_build` / `kg_query` /
 `kg_project` MCP tool — those are slash commands (`/burgess:kg-build`, …) that *orchestrate* these tools.
 
@@ -51,7 +53,8 @@ through it. `kg_write` also records the sections an extraction read in the read-
 `kg_source_search` / `kg_source_probe` / `kg_source_record_search` (§1.32–§1.34) only the source-search ledger
 beside the canon, and `kg_eval` / `kg_experiment` (§1.35, §1.36) only under the project's `.kg/` (a run's
 folder, its files and `.kg/PROGRESS.md`), never the canon or a verdict, and `kg_rejudge` (§1.38) only the
-grounder-request ledger beside the canon. Read tools (`get_node`, `get_neighbors`, `shortest_path`, `kg_explain_path`, `query_graph`, `kg_context`) and the
+grounder-request ledger beside the canon, and `kg_concept_list` / `kg_same_concepts` (§1.39, §1.40) nothing at all: a
+build's pairs live in the engine's memory. Read tools (`get_node`, `get_neighbors`, `shortest_path`, `kg_explain_path`, `query_graph`, `kg_context`) and the
 generative reads (`kg_generate` §1.13, `kg_absorption` §1.15) read the **derived** layer; they call
 `_ensure_projected()` first, which reprojects only if `index.sqlite`/`graph.json` is missing or
 `projector.is_stale()` — a content-driven check (a cheap per-note `(name, size, mtime)` signature pre-gate,
@@ -1242,6 +1245,13 @@ ledger.
   The pairs live in the engine's memory, as the sections it served do (§1.24): after a restart a pair found
   before it is not listed, and the two nodes stay as they are. `/burgess:kg-build` asks the user which pairs to
   merge and calls `kg_merge` (§1.5b) only on that answer.
+- `new_concepts` (0.41.0, only with `since`) — how many concepts the canon gained since then: 0 means there is nothing
+  for the `kg-matcher` to compare.
+- `concepts_compared: true` (0.41.0) — the `kg-matcher` launched with this `since` made its closing call (§1.40).
+  `possible_duplicates` then lists the pairs it offers in place of the ones found by name, which it had to judge too:
+  `first` is the concept whose name stays, `why` its reason, and `node_type`, only when the two types differ, the type it
+  proposes. Their types need not agree, since `kg_merge` joins two with `node_type`. A pair merged since, or whose types
+  no longer include the proposed one, leaves the list.
 - Titles and notes leave through the egress scrub (§1.9); the plan never carries section text.
 
 `ok: false` means **do not build**, with `error` (and `problems[]` for a subset) saying why: no
@@ -2509,6 +2519,50 @@ own hypothesis grounds it, and since 0.31.1 an attack does not have to refute.
 - The answer: `{ok, requested, already_open, skipped, hint}`, plus `{before, candidates, sampled, not_eligible}` for
   a date. It writes only the ledger: no node, edge or verdict changes.
 
+### 1.39 `mcp__plugin_burgess_burgess__kg_concept_list(since="", part=1)`
+
+The graph's concepts as the `kg-matcher` subagent compares them (0.41.0, `sameconcept.py`). Read-only, from the canon.
+
+```json
+{"ok": true, "since": "2027-01-01T10:00:00+00:00", "new_concepts": 2, "known_concepts": 294, "part": 1, "parts": 1,
+ "line": "id | label | type | definition",
+ "new": "rl | RL | operation | Con lo que se entrenan los modelos de razonamiento.\n…",
+ "known": "aprendizaje-por-refuerzo | Aprendizaje por refuerzo | primitive | …\n…",
+ "near_names": [["span-present", "span-present-provenance"]]}
+```
+
+- `since` — the `planned_at` of a build's first plan. `new` are the concepts created at or after it, `known` the rest.
+  Left out, every concept is new: the whole graph is compared. One that is not a time is refused (`ok: false`).
+- A line holds the first 160 characters of the concept's body, and its other names beside the label
+  (`RL (also called: …)`). Left out: proposals (`hypothesized`), and nodes `rejected`, `failed` or `obsolete`.
+- `parts` — a list longer than 80,000 characters comes in several answers, the new concepts first. Ask for each with
+  `part`. The tool declares the size Claude Code shows whole (`anthropic/maxResultSizeChars`).
+- `near_names` — the pairs the engine noted in this build's waves by their names (§1.19), on the first part only.
+- Each text goes through the egress scrub (§1.9) before it is cut.
+
+### 1.40 `mcp__plugin_burgess_burgess__kg_same_concepts(pairs, since="", offer_to_user=false)`
+
+The `kg-matcher`'s second look and a build's offer (0.41.0). It writes nothing to the canon and merges nothing.
+
+- **First, the passages.** `pairs` is `[{"a": id, "b": id}]`, at most 40 a call, with the `since` §1.39 was given. Each
+  comes back with both concepts: `id`, `label`, `node_type`, `body` (300 characters), `also_called`, and `claims`, up to
+  three live claims that touch it, each with the passage it quotes. A claim that joins the two comes first, then the
+  grounded ones.
+- **Then, in a build, the offer.** With `offer_to_user: true` and the build's `since`, `pairs` are the ones it keeps:
+  `{a, b, keep, node_type, why}`. `keep` is the id
+  whose name stays; `node_type`, one of the two, is required when two declared types differ; `why` is cut at 200
+  characters. They come back in `offered` as the user is to see them, and `kg_build_plan(since=…)` lists them as
+  `possible_duplicates`. `pairs: []` closes the comparison with nothing to offer. Without
+  `since` the offer is refused: a review of the whole graph has no build to list its pairs, and its reader reports them.
+- `problems` — one entry per pair not taken, with its number: `no such concept`, `the same concept twice`, `the same pair
+  twice`, `one of them is a proposal, or was judged not to stand`, `neither is new` (a build offers only pairs with one
+  of its own concepts, so a pair the user left apart does not come back), `not-read` (offered before its passages were
+  asked for), a `keep` or a `node_type` that is not one of the two, or past 40 pairs or the
+  80,000 characters of one answer (send those in another call). When every pair of an offer
+  is refused, the comparison stays open.
+- What was read and offered lives in the engine's memory. After a restart the build's plan has no `concepts_compared`,
+  and the reader is launched again.
+
 ## 1B · The divergence surface (`kg_diverge_*`) — eight tools
 
 The divergence engine (`scripts/kg_engine/divergence/` — embedder, MAP-Elites archive, k-NN novelty, DPP
@@ -3099,6 +3153,8 @@ errors}`.
 | set a verdict (grounded/rejected/failed/obsolete) | `kg_ground(...)` — the **only** way |
 | fix a node id everywhere | `kg_rename(old, new)` (strict — refuses if `new` exists) |
 | merge two nodes that name the same concept | `kg_merge(from, into)` (dedups edges, keeps negative info) |
+| list the concepts to compare, a build's new ones apart | `kg_concept_list(since=?, part=?)` |
+| read a pair's passages, then offer it as one concept | `kg_same_concepts(pairs, since=?, offer_to_user=?)` |
 | cheap counts (`digest=true` adds a hash of the whole canon) | `kg_metrics(digest=?)` |
 | projection-free status / resume a partial build | `kg_status()` |
 | browse by type/relation/state, ranked by degree | `query_graph(...)` |

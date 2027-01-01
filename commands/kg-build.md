@@ -253,7 +253,8 @@ in the same wave cannot see each other's nodes; that is the price of running the
 write one concept under two ids: both end-to-end runs wrote `span-present` and `span-present-provenance`. So
 since 0.30.0 the engine notes each node an extractor writes under a name near-identical to a node another
 extractor wrote after the first one read its section, and the plan called with `since` lists those pairs as
-`possible_duplicates`. Step 4 asks the user whether to merge them; nothing merges by itself.
+`possible_duplicates`. Since 0.41.0 a `kg-matcher` subagent, launched once after the last wave (step 2b), also finds
+the pairs whose names look nothing alike. Step 4 asks the user which to merge; nothing merges by itself.
 
 **Launch the per-section subagents CONCURRENTLY in waves of `wave_size` (from the plan).** Collect the plan's
 `(file, section)` pairs to extract in plan order, then process them in batches: issue `wave_size` `Task(...)`
@@ -374,7 +375,8 @@ the sections still to extract (re-writes are idempotent anyway). Under `--again`
 as holding no edge, so probe with the plan without `--again`, or count the extractors that reported back. A section stays to extract after its launch when its
 extractor wrote no span-present edge and recorded nothing (every edge REJECTED, or the record left out):
 re-launch such a section at most once, then report it instead of looping. `kg_status()` stays available for
-node and edge counts and the grounding queue.
+node and edge counts and the grounding queue. The plan called with `since` also counts `new_concepts` (0.41.0), the
+concepts written since this build began: step 2b reads it.
 
 Collect each launch's returned `kg_write` result: the `dispositions` counts
 (**ACCEPTED / DEMOTED / QUARANTINED / REJECTED**), `details[]`, `written_nodes[]`, and `rolled_back`.
@@ -398,6 +400,28 @@ read tools project **lazily** — they only rebuild the derived layer when it is
 
 Optionally spot-check structure with `mcp__plugin_burgess_burgess__query_graph(node_type="compression")` or
 `mcp__plugin_burgess_burgess__query_graph(epistemic_state="unverified", limit=50)` to eyeball the written nodes/edges.
+
+### 2b. Look for one concept under two names (0.41.0)
+
+Each extractor names a concept as its own section writes it, so one concept can land under two names: in two
+languages, as an acronym, or under a synonym. In seven test graphs that was 70 pairs in 2,179 concepts, and no rule by
+name finds them. When the last probe's `new_concepts` is above 0, launch **one** reader of this build's concepts,
+after every extractor has returned:
+
+```
+Task(
+  subagent_type: "burgess:kg-matcher",
+  description: "Find repeated concepts",
+  prompt: "since: <the first plan's planned_at>"
+)
+```
+
+Give it nothing else: its contract has the rest. A launch is not a return here either: wait for it. It offers the pairs
+to the engine, so then call `kg_build_plan` once more with the same arguments and `since`. That plan says
+`concepts_compared: true`, and its `possible_duplicates` are the pairs the reader keeps. Without `concepts_compared`,
+the reader did not finish: launch it once more, and if it fails again, go on and say in the report that this build's
+concepts were not compared. A build that wrote no new concept launches no reader, and it compares only this build's new
+concepts with the rest, so a pair the user left apart is not offered again by the next build.
 
 ### 3. Report
 
@@ -437,12 +461,17 @@ hand and told the user that 184 sections were already built, for 204 (0.38.4).
   edges (a forged verdict or human claim was stripped back to `unverified` / `agent`).
 - **Falsification counters** — from `kg_context`: `falsification_counters.failed_or_rejected_edges` (expected 0 at
   build; non-zero only after grounding).
-- **One concept under two ids?** (0.30.0) — `possible_duplicates` from the last plan, the one called with `since`.
-  Each pair is two nodes that two extractors of one wave wrote under near-identical names, neither able to see the
-  other's: `first`, written first, and `second`. Number the pairs, and show each with both labels and ids, their
-  types, the start of each `body` (what the extractor said the node is) and their `edges` counts. Say that the
-  engine matched the names only: a longer name is often the same concept («span-present provenance» for
-  «span-present») but can be a narrower one, so the user decides. Without `possible_duplicates`, leave this out.
+- **One concept under two names?** (0.30.0, 0.41.0) — `possible_duplicates` from the last plan, the one called with
+  `since`. Number the pairs, and show each with both labels and ids, their types, the start of each `body` (what the
+  extractor said the concept is) and their `edges` counts. `first` is the one whose name stays. With
+  `concepts_compared`, a reader judged each pair on its definitions and passages: give its `why` and, when the pair has
+  a `node_type`, the type it proposes («quedaría como «Aprendizaje por refuerzo», de tipo primitive»), since the two
+  types differ and the user's answer accepts that one. Say that the reader can be wrong, and that a merge has no undo.
+  In the test graphs, two blind judges agreed on 66 of the 75 pairs it offered. Without `concepts_compared`, a pair
+  comes from the engine alone. Say that the engine matched the names only: a longer name is often the same concept
+  («span-present provenance» for «span-present») but can be a narrower one, so the user decides. Without `possible_duplicates`, say in one line that
+  no repeated concept was found when `concepts_compared` is there, and leave this out when the build wrote no new
+  concept.
 
 ### 4. Merge what the user calls one concept (`kg_merge`, 0.30.0)
 
@@ -452,10 +481,12 @@ without that answer, and only the pairs it names; a pair the user leaves out sta
 build offers it again.
 
 For each pair to merge, call `mcp__plugin_burgess_burgess__kg_merge(from_id: "<second's id>", into_id: "<first's
-id>")`: the node written first keeps its id, label and type, and takes the other's edges. When the user wants the
+id>")`: `first` keeps its id, label and type, and takes the other's edges. When the pair you showed has a `node_type`,
+pass it as `node_type`: the user accepted the pair with the type you showed beside it, unless they name the other one
+(«Fusiona 1, pero como operation»). When the user wants the
 other one kept («Fusiona 1, pero quédate con span-present-provenance»), swap the two ids. Report each merge: the
 edges it rewrote or joined, and the names the node keeps from the other (`also_called`), by which later builds and
-searches find it. When it refuses (`node_type conflict`, a type that changed in between), ask which of the two types
+searches find it. When it refuses (`node_type conflict`, a type you did not show), ask which of the two types
 stays and call it again with that type as `node_type` (0.40.0).
 A merge is no verdict: every edge keeps its state, and `/burgess:kg-ground` judges the unverified ones as before.
 
@@ -508,7 +539,8 @@ the next `/burgess:kg-ground` judges it like any other.
 3. **Progress probe:** call `kg_build_plan` again with the same arguments and `since`. A written lead drops out of
    it. A lead its extractor declined stays in the plan: re-launch its section at most once, then report the lead
    with the extractor's reason instead of looping. Two extractors that each wrote a new end can write one concept
-   under two ids, as in a build: the last probe lists such pairs in `possible_duplicates`.
+   under two ids, as in a build: the last probe lists such pairs in `possible_duplicates`. When its `new_concepts` is
+   above 0, have them compared as a build's step 2b does, and probe once more.
 4. **Confirm the projection:** call `mcp__plugin_burgess_burgess__kg_context(budget=300)`, as a build's step 2
    does. It projects the canon, which also brings the graph views `/burgess:kg-view` rendered up to date.
 5. **Report:** the leads written (the new edge ids) and the ones declined, with why; the summed dispositions, as
@@ -553,6 +585,8 @@ spaces to hyphens — e.g. `e_generality-confound__attacked-by__specificity` (th
 - **`since_unread` in a plan** → the `since` you passed is not a time. The rest of the plan holds, so go on, and
   pass the first plan's `planned_at` again, exactly as it came, on the next call. If the last plan still has it,
   say that this build could not check for one concept written under two ids.
+- **`concepts_compared` missing after the reader returned** → it did not make its closing call. Launch it once more
+  (step 2b), and if it is still missing, report that the concepts were not compared. Never pick pairs yourself.
 - **REJECTED `self-loop`** → the extractor wrote an edge from a node to itself. Nothing to retry: there was no
   claim. Report it with the other rejections.
 - **`placeholders` in a kg_write result** → the extractor named a node without declaring it, and the node landed

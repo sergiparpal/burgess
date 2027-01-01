@@ -393,11 +393,12 @@ def test_an_index_from_before_is_rebuilt_and_read_meanwhile(eng):
 
 def test_the_manual_says_how_to_ask_and_how_to_answer():
     part = MANUAL.split("## One concept under two names", 1)[1].split("\n## ", 1)[0]
-    for said in ("no fusiones nada todavía", "merge nothing yet", "«Fusiona 7 y deja el tipo operation»", "`also_called`",
-                 "No build or grounding looks for these pairs", "copy the project's whole folder first",
+    for said in ("Busca conceptos repetidos en el grafo de Burgess de este proyecto.",
+                 "Find repeated concepts in this project's Burgess graph.", "«Fusiona 7 y deja el tipo operation»",
+                 "`also_called`", "**`/burgess:kg-build` looks for these pairs and asks you** (since 0.41.0)", "copy the project's whole folder first",
                  "**Do not bring back `canon/` alone.**", "**A project under git needs the copy too.**"):
         assert said in part, said
-    assert "[ask for that review yourself](#one-concept-under-two-names)" in " ".join(MANUAL.split())
+    assert "[More about these pairs](#one-concept-under-two-names)" in " ".join(MANUAL.split())
 
 
 def test_the_contracts_and_the_commands_say_it():

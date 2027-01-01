@@ -8922,3 +8922,54 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
     and reverting it drops them whatever that file says.
   - The manual now says to copy the whole folder, in a project under git too.
 - **Pinned in:** `tests/test_feat_merge_two_names.py`.
+
+## A build finds one concept under two names and asks which to merge: a reader, not a rule (2027-01-01)
+
+- **What it answers:** 0.40.0 made a merge last and left the looking to the user, who had to paste a paragraph to have the
+  graph reviewed and another to merge. They asked why Burgess did not do it alone. The review after each build had been
+  passed over the same day, because no rule by name was right often enough. It was taken up again with the user's yes,
+  to be measured before anything was built.
+- **Measured first,** replaying six real builds of the test graphs (by each node's `created_at`), five of them twice,
+  against the 70 pairs two blind judges call one concept. 62 of the 70 were born inside one build.
+  - One read of the list (id, label, type, 160 characters of definition), new concepts against the rest: Sonnet offers
+    101 pairs, both judges' 76; Opus 67, both judges' 62, at about twice the price.
+  - A second look by the same reader, now with the passages each concept's claims quote: 75 pairs stay, both judges' 66, at
+    least one's 74. It finds about 60 % of the pairs. Opus as the second reader
+    keeps 61, all but one both judges', and costs more.
+  - With the definitions of the earlier concepts left out (random splits of three graphs), half the price: both judges'
+    58 of 76, against 65 of 72 with them.
+  - 0.05 to 0.40 USD a build at list price, 20 to 90 seconds.
+- **Decision:**
+  - **A ninth subagent, `kg-matcher`,** Sonnet, without memory, launched once after the last wave when the plan called with
+    `since` counts `new_concepts`; `--leads` too. On request, with no command, it reviews the whole graph.
+  - **Two tools for it.** `kg_concept_list` gives the list, and `kg_same_concepts` the passages of the pairs it suspects and
+    a place to offer the ones it keeps. An offer whose passages were not read is refused (`not-read`): the second look is
+    what makes the offer worth the user's time, so it is not left to the contract.
+  - **The offer takes the place of the pairs by name** (0.30.0) in `possible_duplicates`. The reader gets those as
+    `near_names` and judges them too. When it never finishes, the plan lists them as before, and the report says so.
+  - **The question carries the name and the type that would stay,** so «Fusiona 1 y 3» is a whole answer. `kg_merge` still
+    refuses two types without `node_type`; what the user accepted is the type shown.
+  - **Only pairs with a concept of this build** (`neither is new`). That is what keeps a pair the user left apart from
+    coming back, with no record of refusals to keep. The review on request does offer it again.
+- **Why the engine holds the list and the offer.** The orchestrator never reads a thousand concepts, the boundary scrubs
+  them, and the ids, the types and «new» are checked where they are known. `sameconcept.py` judges nothing, and no
+  embedding takes part (I3).
+- **Rejected alternatives:**
+  - *Merging alone when the reader is sure.* One offer in eight is not a pair both judges call one, and a merge has no undo.
+  - *A record of the pairs the user refused.* Not needed while a build offers only its own concepts.
+  - *The orchestrator as the reader.* It would hold the list for the rest of the session, and it is often the dearer model.
+  - *A command of its own.* The review on request is one short sentence, and it is rare once every build does it.
+- **Live test** (WSL, Claude Code 2.1.316, `--plugin-dir`, auto mode, copies of two test graphs).
+  - A new English note on a graph mostly in Spanish, built twice: eight concepts, and both times it offered every translation
+    («Backpropagation», «Overfitting», «Reinforcement learning», «Vanishing gradient problem»). A note of near misses
+    («extremely randomized trees», «shallow tree», «decision tree variance»): the one real pair, and no other. A note on another subject: none, said in one line, and no question.
+  - «Fusiona 1, 3 y 5» merged those three, in the right order where two shared a concept, with the type shown.
+  - The whole graph, in one sentence: 9 pairs of 296 concepts, eight of them both judges' and the other one's, in 68
+    seconds for 0.39 USD; 6 of 1,162 in 94 seconds for 0.64.
+- **Found live: the offer was taken for the merge.** Its parameter was first called `final`, and in two of three runs Claude
+  Code's auto mode refused that call as an unwanted action. It is now `offer_to_user`, which says what it does, and a
+  review of the whole graph, which no plan lists, makes no such call: three runs more, no refusal.
+- **Known limits:** it finds some six pairs in ten, and fewer over a whole large graph, where it read 39 pairs and kept 6. The
+  offer lives in the engine's memory, so after a restart the reader is launched again. Two concepts an earlier build left
+  as two are offered only on request.
+- **Pinned in:** `tests/test_feat_build_finds_same_concepts.py`.

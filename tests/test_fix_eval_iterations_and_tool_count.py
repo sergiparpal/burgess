@@ -161,6 +161,8 @@ PINS = [
     ("skills/burgess/SKILL.md", r"make \*\*([a-z-]+)\*\* graph tools", "graph"),
     ("skills/burgess/SKILL.md", r"graph tools, and the ([a-z-]+) \*\*divergence-surface\*\* tools", "divergence"),
     ("skills/burgess/SKILL.md", r"make \*\*([a-z-]+)\*\* tools in total", "total"),
+    ("skills/burgess/references/contract.md", r"in `references/tools\.md` — ([a-z-]+) in all", "graph"),
+    ("skills/burgess/references/contract.md", r"bring the full MCP surface to ([a-z-]+);", "total"),
     (".claude/CLAUDE.md", r"MCP server \((\d+) tools, namespaced", "total"),
     ("README.md", r"MCP server \(`burgess`, (\d+) tools\)", "total"),
     ("docs/ARCHITECTURE.md", r"\((\d+) tools, namespaced", "total"),

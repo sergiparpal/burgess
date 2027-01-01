@@ -45,7 +45,7 @@ def _tools(tmp_path: Path) -> dict:
 
 def test_every_tool_description_fits(tmp_path):
     tools = _tools(tmp_path)
-    assert len(tools) == 48
+    assert len(tools) == 50
     assert {name: len(text) for name, text in tools.items() if len(text) > LIMIT} == {}
 
 

@@ -71,8 +71,10 @@ def test_the_working_agents_keep_the_project_instructions():
     # (tests/test_fix_grounders_without_memory.py), and the extractor in 0.14.2
     # (tests/test_fix_extractor_without_memory.py). The scout (0.24.0) starts without them too: its queries leave
     # the machine, and the user's instructions and memory hold names and paths a query must never carry.
+    # The matcher (0.41.0) judges whether two concepts are one on their passages, never on a memory of an earlier merge.
     for name, (head, _) in _agents().items():
-        if name not in _blind_agents() | {"kg-grounder", "kg-adversarial-grounder", "kg-extractor", "kg-scout"}:
+        if name not in _blind_agents() | {"kg-grounder", "kg-adversarial-grounder", "kg-extractor", "kg-scout",
+                                            "kg-matcher"}:
             assert "omitClaudeMd" not in head, f"{name} sets omitClaudeMd without a decision"
 
 
