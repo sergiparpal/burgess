@@ -288,16 +288,15 @@ section may be one an extractor found nothing to write in, or a list of sources 
 `/burgess:kg-build` reads it whole, and its line says «cited by a claim but never built» (0.38.7). Through 0.38.6 it
 called such a section changed since it was built, though no one had touched it.
 
-**It asks before joining one concept written under two ids.** The extractors of one wave run side by side, each
-reading its section before any of them writes, so none of them sees the nodes the others write, and two of them
-can write one concept under two ids: both end-to-end runs wrote `span-present` and `span-present-provenance`.
-Since 0.30.0 the engine notes each such pair as the extractors write: two nodes under near-identical names (the
-same words, singular or plural, but for one more word at most), of types a merge accepts, neither of which its
-extractor could see. The build's report lists them with both labels, types and descriptions, and asks which to
-merge, with the reply to type («Fusiona 1 y 3», «Ninguna»). It merges only the pairs you name, and a pair you
-leave out is not offered again. A node an extractor could see when it read its section is never paired with its
-own, since keeping them apart was its choice. One concept under two unrelated names, in another language or as an
-acronym, is not found: [ask for that review yourself](#one-concept-under-two-names).
+**It asks before joining one concept written under two names.** Each extractor names a concept as its own section
+writes it, so one concept can land in the graph twice: in two languages, as an acronym, under a synonym, or under two
+ids that look alike, as `span-present` and `span-present-provenance` did in both end-to-end runs. Since 0.41.0, when
+the last wave ends, one more subagent compares the concepts this build wrote with all the others and reads the passages
+of each pair it suspects. The report lists the pairs it keeps, numbered, with both names, which one would stay, the
+type it proposes when they differ, and why. Then it asks which to merge, with the reply to type («Fusiona 1 y 3»,
+«Ninguna»). It merges only the pairs you name, and a pair you leave out is not offered again. Through 0.40.0 it
+compared names only, and only between the sections of one wave. [More about these pairs](#one-concept-under-two-names),
+with how often the reader is right.
 
 **The extractors start without your notes.** Since 0.14.2 an extractor starts without your CLAUDE.md files
 and without Claude Code's memory index, which a subagent gets by default, as the grounders have since
@@ -1452,33 +1451,39 @@ language. So a graph built from a Spanish note and an English one holds «Evals 
 with an acronym («RL» and «aprendizaje por refuerzo») and with a synonym. A question about one of them misses what the graph
 holds under the other.
 
-**No build or grounding looks for these pairs.** `/burgess:kg-build` compares only the names that two extractors wrote
-side by side, and only when they are nearly the same words. In seven test graphs with 2,179 concepts, two readers found
-70 pairs that are one concept. Of them, 67 are two names in one language, 2 are translations and 1 is an acronym. The
-automatic rules we tried were wrong in most of the pairs they offered, so the review is yours to ask for.
+**`/burgess:kg-build` looks for these pairs and asks you** (since 0.41.0). When it has written new concepts, a subagent
+compares them with the whole graph. The report ends with the pairs it found, numbered, and a question. A build that
+writes no new concept asks nothing. A pair you leave apart is not offered again, because a later build looks only at
+its own new concepts.
 
-**To review the graph, type this** (no slash; in a session opened in the project):
+**To review concepts that were already in the graph, ask in plain words** (no slash; in a session opened in the
+project), for example once after updating from an earlier version:
 
 ```text
-Mira todos los conceptos del grafo de Burgess de este proyecto y busca los que sean uno solo con dos nombres: en otro idioma, con siglas o con un sinónimo. Enséñame los pares numerados, con el tipo de cada uno, di cuáles fusionarías y no fusiones nada todavía.
+Busca conceptos repetidos en el grafo de Burgess de este proyecto.
 ```
 
 In English:
 
 ```text
-Look at every concept in this project's Burgess graph and find the ones that are one concept under two names: in another language, as an acronym or as a synonym. Show me the pairs numbered, with the type of each, say which you would merge, and merge nothing yet.
+Find repeated concepts in this project's Burgess graph.
 ```
 
-On three test graphs of 67, 305 and 1,295 concepts this took one to three minutes and cost 0.60 to 1.08 dollars. Of the
-29 merges it recommended, two blind readers both agreed with 18, and at least one of them agreed with 23. So read each
-pair before you answer: a general concept and a particular case of it look alike, and must stay apart.
+It takes one or two minutes and costs about half a dollar or less. This review offers again the pairs you left apart
+before, since it looks at every concept.
+
+**Read each pair before you answer: the reader can be wrong, and it does not find them all.** In seven test graphs
+with 2,179 concepts, two blind judges found 70 pairs that are one concept. Of them, 67 are two names in one language, 2
+are translations and 1 is an acronym. On builds of those same notes, the reader offered 75 pairs: both judges agreed
+with 66, and at least one with 74. It found about six of every ten pairs, and fewer in a review of a whole large graph.
+A general concept and a particular case of it look alike, and must stay apart.
 
 **Then say which ones to merge.** For each pair, one concept is left, with the claims of both:
 
 - «Fusiona 1, 4 y 7» merges those three and leaves the rest as they are.
 - «Fusiona 1, pero quédate con falsa-complecion» says which of the two names stays.
-- **When the two have different types** (since 0.40.0), say which type stays: «Fusiona 7 y deja el tipo operation». If you
-  do not say it, nothing is merged and you are asked. Through 0.39.0 two concepts of different types could not be merged
+- **When the two have different types**, the question shows the one it proposes, and «Fusiona 7» accepts it. To choose the
+  other, say so: «Fusiona 7 y deja el tipo operation». Through 0.39.0 two concepts of different types could not be merged
   at all, and 24 of those 70 pairs are like that.
 
 **The concept that stays remembers the other name** (since 0.40.0). Its note in `canon/` lists it under `also_called`.
@@ -1501,7 +1506,7 @@ and `/burgess:kg-ground` judges their claims again.
 
 ## Behind the commands
 
-The ten slash commands are a thin language layer over **48 MCP tools** exposed by the `burgess`
+The ten slash commands are a thin language layer over **50 MCP tools** exposed by the `burgess`
 server — the trust boundary where LLM work stops and the deterministic engine begins. Those tools
 have **no slash**. Just ask for them in plain words:
 

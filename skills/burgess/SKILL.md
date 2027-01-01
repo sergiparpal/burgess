@@ -99,7 +99,7 @@ afterward. The portico moved from the door of imagination to after generation.
 
 | command | subagent(s) | engine surface |
 | --- | --- | --- |
-| `/burgess:kg-build` | `kg-extractor` | `kg_build_plan`, `kg_section`, `kg_write`, `kg_record_edgeless_section` |
+| `/burgess:kg-build` | `kg-extractor`; `kg-matcher`, once, after the last wave (0.41.0) | `kg_build_plan`, `kg_section`, `kg_write`, `kg_record_edgeless_section`, `kg_concept_list`, `kg_same_concepts`, `kg_merge` on the user's answer |
 | `/burgess:kg-ground` | `kg-grounder`, `kg-adversarial-grounder` | `kg_ground_plan`, `kg_ground_item`, `kg_ground`, `kg_write`, `kg_record_attack`, `kg_rejudge` (`--rejudge`) |
 | `/burgess:kg-generate` | `kg-generator` | `kg_generate`, `kg_propose`, `kg_operate`, `kg_absorption`, `kg_record_generation`, `kg_context` |
 | `/burgess:kg-perturb` | `kg-extractor` (builds the second construction, key-free), `kg-generator` | `kg_perturb_plan` (the argument's mode and the construction's name), `kg_metrics` (`digest=true`, before and after the build), `kg_section` / `kg_write` (`construction=`), `kg_generate` (ensemble, `second_construction=`; its `ensemble` tally), `kg_propose` (each edge's `passage`) |
@@ -111,14 +111,16 @@ afterward. The portico moved from the door of imagination to after generation.
 | `/burgess:kg-diverge` | (none; main agent generates/judges) | `kg_diverge_init`, `kg_diverge_ingest`, `kg_diverge_remember`, `kg_diverge_parents`, `kg_diverge_metrics`, `kg_diverge_recall`, `kg_diverge_materialize`, `kg_diverge_export` |
 
 The MCP server is named `burgess`; tools are namespaced `mcp__plugin_burgess_burgess__<tool>`.
-The thirty-two read/write/ground tools (`kg_ping`, `kg_scrub`, `kg_build_plan` — the /burgess:kg-build plan,
+The thirty-four read/write/ground tools (`kg_ping`, `kg_scrub`, `kg_build_plan` — the /burgess:kg-build plan,
 `kg_section` — one section, cut and egress-scrubbed for an extractor, `kg_record_edgeless_section` — the mark
 an extraction leaves when it writes no edge from its section, `kg_ground_plan` — the /burgess:kg-ground
 queue in batches, `kg_ground_item` — one queued item's evidence for a grounder, `kg_record_attack` — the mark an
 adversarial attack leaves when it writes no counter-edge, `kg_record_unsupported` — the mark a grounder leaves
 on a `[diverge]` pin it judged and found no support for, `kg_rejudge` — the request to have grounded claims
 judged again under today's rules, 0.31.0, and rejected ones named by id, 0.32.0, `kg_write`, `kg_ground`, `kg_rename`,
-`kg_merge`, `kg_metrics`, `kg_status`, `query_graph`, `get_node`, `get_neighbors`, `shortest_path`, `kg_explain_path` — the
+`kg_merge`, `kg_concept_list` and `kg_same_concepts` — the concepts as the `kg-matcher` compares them, and the
+pairs it offers as one concept under two names, 0.41.0,
+`kg_metrics`, `kg_status`, `query_graph`, `get_node`, `get_neighbors`, `shortest_path`, `kg_explain_path` — the
 read-only grounded-only associative chain, `kg_context`, `kg_agenda` — the read-only structural agenda,
 `kg_export` — the read-only human-facing render, `kg_source_add` / `kg_source_list` / `kg_source_set` —
 the external sources a grounder may cite, each with an epistemic level, 0.21.0, and `kg_source_policy` — the
@@ -130,14 +132,22 @@ hypothesized write lane; `kg_generate` — the discovery mechanisms; `kg_operate
 `kg_absorption` — the §14 absorption window; `kg_record_generation` — the record a /burgess:kg-generate run
 leaves in that window's ledger), and the three that run /burgess:kg-eval's, /burgess:kg-experiment's and
 /burgess:kg-perturb's own steps (`kg_eval`, `kg_experiment`, `kg_perturb_plan`, 0.28.0: they write only under the
-project's `.kg/`, never the canon) make **forty** graph tools, and the eight
+project's `.kg/`, never the canon) make **forty-two** graph tools, and the eight
 **divergence-surface** tools (`kg_diverge_init`, `kg_diverge_ingest`, `kg_diverge_remember`,
 `kg_diverge_parents`, `kg_diverge_metrics`, `kg_diverge_recall`, `kg_diverge_materialize`,
 `kg_diverge_export` — the /burgess:kg-diverge flow: MAP-Elites + k-NN novelty + DPP slates + anti-collapse
 monitor over project-local, session-ephemeral state under `.kg/diverge/`, plus the EXPLICIT
 pin-materialization door into the hypothesized lane and the end-of-session file of every idea; advisory
-ordering only, below the grounding boundary, never a verdict path) make **forty-eight** tools in total.
+ordering only, below the grounding boundary, never a verdict path) make **fifty** tools in total.
 These are the ONLY tools — `kg-build`, `kg-generate`, `kg-diverge`, etc. are slash commands.
+
+**When the user asks for repeated concepts** («busca conceptos repetidos en el grafo», "which concepts are the same one
+under two names?"), no command runs: launch **one** `burgess:kg-matcher` subagent with the prompt `Compare the whole
+graph: no since.`, and wait for it (0.41.0). Show its pairs numbered, with both names, their types, the one that stays,
+the type it proposes when they differ, and why. Say that the reader can be wrong and that a merge has no undo, ask which
+to merge with the exact reply to type («Fusiona 1 y 3», «Ninguna»), and stop. Then `kg_merge(from_id, into_id,
+node_type)` only the pairs the answer names, with the name and the type you showed unless the user says others. Do not
+look for the pairs yourself: a reading without the engine's passages was right in 76 of 101.
 
 ## Core invariants — non-negotiable, enforced by the boundary
 

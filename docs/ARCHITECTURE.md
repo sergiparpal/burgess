@@ -16,11 +16,11 @@ One sentence resolves every design dispute: **embeddings measure dispersion, nev
 ## 1. Two layers, one boundary
 
 1. **Deterministic Python engine** — `scripts/kg_engine/`, exposed as the `burgess` MCP server
-   (48 tools, namespaced `mcp__plugin_burgess_burgess__*`). `server.py` (the `KGEngine` facade +
+   (50 tools, namespaced `mcp__plugin_burgess_burgess__*`). `server.py` (the `KGEngine` facade +
    FastMCP tool surface) is the trust boundary. The engine is **never installed**: it resolves via
    `PYTHONPATH=<plugin>/scripts` (see `.mcp.json`), so engine edits need no rebuild; the
    provisioned venv holds only dependencies.
-2. **Language layer** — 10 slash commands (`commands/kg-*.md`), 8 subagents (`agents/`), the
+2. **Language layer** — 10 slash commands (`commands/kg-*.md`), 9 subagents (`agents/`), the
    operating-guide skill (`skills/burgess/SKILL.md` + on-demand `references/`). All LLM work
    happens here; agents hand structured JSON back across the MCP boundary. The engine stays
    rule-bound: it validates, projects, measures and orders — it never invents content and never
@@ -259,11 +259,18 @@ writes as given: its extractor reuses the node, the relation may already hold a 
 (`collapses-into-known-verdict`), and the lead stays pending (`_pending_leads`), as two grounders' lead did in the
 field on 2026-12-04.
 
-**One concept under two names (0.40.0).** An id is the term as its section writes it, in that section's language, so
-notes in two languages, or an acronym and its expansion, give two nodes, and nothing finds such a pair by itself: on
+**One concept under two names (0.40.0, 0.41.0).** An id is the term as its section writes it, in that section's language, so
+notes in two languages, or an acronym and its expansion, give two nodes. No rule finds such a pair: on
 the field's graphs the rules by name were wrong for most of what they offered, and embeddings measure dispersion,
-never truth. The user asks for the review in plain words, a model proposes pairs, and the user says which to merge. The
-engine's part is that the answer lasts. `kg_merge` keeps the retired node's names on the survivor
+never truth. A reader does, so since 0.41.0 `/burgess:kg-build` launches one `kg-matcher` after its last wave, when the
+plan called with `since` counts `new_concepts`. It compares this build's concepts with all the others
+(`kg_concept_list`, one line each), reads the passages of the pairs it suspects and offers the ones it keeps
+(`kg_same_concepts`), and the build's next plan lists them as `possible_duplicates`, each with the name that stays, the
+reason and, for two types, the one proposed. The engine judges none of it (`sameconcept.py`): it says which concepts are
+new, refuses an offer whose passages were not read (`not-read`) or with no new concept in it, and keeps the offer in
+memory. The user says which pairs to merge, and a pair left apart does not come back, since a later build offers only
+pairs with a concept of its own. On request, with no command, the same subagent reviews the whole graph. The rest of the
+engine's part is that the answer lasts (0.40.0). `kg_merge` keeps the retired node's names on the survivor
 (`Node.also_called`, `buildplan.other_names`), and every reader that finds a node by its name reads them:
 `known_nodes` and `twin_names` (`_name_sets`), the search (the index's `also_called` column), the focus of a
 `/burgess:kg-ground`, the placing of a repeated passage, and the nodes `kg_ground_item` shows. An extraction cannot
@@ -649,11 +656,11 @@ live compression node was already proposed over (at least half of the other memb
 already a node, in any state; `kg_generate` lists both in `compression_skipped`. On the field graph of
 2026-11-15 all four compression candidates were of these kinds.
 
-## 5. The MCP tool surface (48 tools)
+## 5. The MCP tool surface (50 tools)
 
 Full signatures and return shapes: `skills/burgess/references/tools.md`.
 
-- **Read/query (16):** `kg_ping`, `kg_scrub`, `kg_metrics`, `kg_status` (projection-free
+- **Read/query (18):** `kg_ping`, `kg_scrub`, `kg_metrics`, `kg_status` (projection-free
   status + section coverage, where a span counts toward the file its edge's `source_file` names, as
   span verification does, and so does each `also stated:` passage an edge written again keeps beside its
   first one (0.23.1), as a merge keeps the passages of the edge it folds away (0.37.6, `KGEngine._carry_passages`),
@@ -679,7 +686,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   `--leads`, the sections holding the leads rejected claims carry; 0.30.0: every plan carries
   `planned_at`, and one given the build's first as `since` lists `possible_duplicates`, the pairs of
   nodes two extractors of one wave wrote under near-identical names, neither able to see the other's,
-  for the user to merge or keep apart; 0.36.3: a first plan with something to extract carries `announce`,
+  for the user to merge or keep apart, and since 0.41.0 counts `new_concepts` and, once the `kg-matcher` has compared
+  them (`concepts_compared`), lists the pairs it offers instead; 0.36.3: a first plan with something to extract carries `announce`,
   the line on what the build builds that the plugin's `build-line.mjs` hook shows the user, §8), `kg_section`
   (one planned section, cut and egress-scrubbed for the extractor that asks for it, with `parent` on a piece of a
   section cut at its subsections (0.36.0, 0.37.0), with the canon
@@ -730,7 +738,9 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   creates a view. An `inferred` edge is drawn lighter in any state (0.15.1). An `obsolete` edge is a brown
   double line and, like a failed or rejected one, pulls nothing in the layout (`NON_LIVE_STATE_VALUES`, the
   set `_live_subgraph` leaves out of the ranks); a node's state is a badge in the colour that state gives an
-  edge's line (0.37.3).
+  edge's line (0.37.3). `kg_concept_list` and `kg_same_concepts` (0.41.0) are the `kg-matcher`'s: every concept on one
+  line, a build's new ones apart, then the passages of the pairs it suspects, and its offer, kept in memory for the
+  build's next plan. They write nothing.
 - **Write/ground (11):** `kg_write`, `kg_propose`, `kg_ground` (the verdict monopoly),
   `kg_rename` (strict), `kg_merge` (deliberate merge; negative information sticky; the folded edge's
   passages kept, 0.37.6; the retired node's names kept, and two types joined when the user says which stays,
@@ -972,10 +982,12 @@ divergence templates ship as pack fragments under `pack/domains/`.
 - A command launches a subagent by its full name (`burgess:kg-extractor`), and a step that reads its agents' work
   (the next wave, a progress probe, Stage 2, an agreement or a judge score) waits until each of them has returned:
   its call's result, or, when Claude Code runs it in the background, its completion notice (0.36.1).
-- **Subagents** (8): `kg-extractor` (one per planned section, whose text it fetches with
+- **Subagents** (9): `kg-extractor` (one per planned section, whose text it fetches with
   `kg_section`, a piece of a cut section included (0.36.0, 0.37.0); emits `kg_write` payloads, and records a
   section it wrote no edge from with `kg_record_edgeless_section`; an answer Claude Code saved to a file for its
   size it reads whole, with `allow_large` when `Read` asks),
+  `kg-matcher` (0.41.0, one per build, after the last wave, or on the user's request: finds one concept written under
+  two names and offers the pairs, never merges),
   `kg-grounder` (verdicts on the merits), `kg-adversarial-grounder` (tries to falsify survivors;
   counter-edges typed `attacked_by`, `confounded_by` or `collapses_into`, plus `failed` verdicts),
   `kg-generator` (phrases structural candidates — language only, never structure),
@@ -997,6 +1009,8 @@ divergence templates ship as pack fragments under `pack/domains/`.
     instructions: what it writes is a hypothesis the grounders filter.
   - So does `kg-scout` (0.24.0): its queries leave the machine, and the user's instructions and memory hold
     names, paths and project names a query must never carry.
+  - And `kg-matcher` (0.41.0): it judges each pair on the concepts' definitions and passages, never on what a memory
+    note says of an earlier merge.
 - **Skill**: `skills/burgess/SKILL.md` is the operating guide; `references/` holds the
   load-on-demand contracts (write contract, tool shapes, pack schema, divergence operators, judge
   rubric, axis inference).

@@ -16,11 +16,11 @@ the boundary stores the restored original span in the canon (the span still veri
 source, §5). For a no-PII source the scrub is a no-op (`redactions=0`). Under `/burgess:kg-build` the scrub runs
 inside `mcp__plugin_burgess_burgess__kg_section(source_file, section)`, which serves an extractor its one
 section already cut and scrubbed (0.5.0). The graph tool surface adds the generative layer's tools on top of
-the twenty-two core read/write tools: `kg_ping`, `kg_scrub`, `kg_build_plan` (the /burgess:kg-build plan),
+the core read/write tools: `kg_ping`, `kg_scrub`, `kg_build_plan` (the /burgess:kg-build plan),
 `kg_section`, `kg_record_edgeless_section` (the mark an extraction that wrote no edge leaves on its section),
 `kg_ground_plan` and `kg_ground_item` (the /burgess:kg-ground queue and evidence), `kg_record_attack`
 (the mark an attack with no counter-edge leaves), `kg_record_unsupported` (the mark a grounder leaves on a
-`[diverge]` pin it found no support for), `kg_write`, `kg_ground`, `kg_rename`, `kg_merge` (deliberate node-merge with edge dedup), `kg_metrics`, `kg_status`,
+`[diverge]` pin it found no support for), `kg_write`, `kg_ground`, `kg_rename`, `kg_merge` (deliberate node-merge with edge dedup), `kg_concept_list` and `kg_same_concepts` (one concept under two names, 0.41.0), `kg_metrics`, `kg_status`,
 `query_graph`, `get_node`, `get_neighbors`, `shortest_path`, `kg_explain_path` (read-only grounded-only
 associative chain + advisory `leap`, §2), `kg_context`, `kg_agenda` (read-only structural agenda),
 `kg_export` (read-only human-facing render), `kg_source_add` / `kg_source_list` / `kg_source_set` (external
@@ -29,8 +29,9 @@ sources with an epistemic level, 0.21.0), `kg_source_policy` (the project's evid
 0.24.0: they read the graph and outside pages and write only the source-search ledger) (plus the
 five generative-layer tools `kg_propose` (§5a),
 `kg_generate`, `kg_operate`, `kg_absorption`, and `kg_record_generation`, the record a /burgess:kg-generate run
-leaves in the absorption ledger — see the generative-layer references) — thirty-six in all.
-The eight `kg_diverge_*` tools of the divergence engine bring the full MCP surface to forty-four; they
+leaves in the absorption ledger — see the generative-layer references), and `kg_rejudge` (0.31.0), `kg_eval`,
+`kg_experiment` and `kg_perturb_plan` (0.28.0), described with the rest in `references/tools.md` — forty-two in all.
+The eight `kg_diverge_*` tools of the divergence engine bring the full MCP surface to fifty; they
 never touch this contract (nothing under `divergence/` can set an epistemic state — invariant I3).
 
 ---

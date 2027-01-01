@@ -164,7 +164,9 @@ def test_the_tool_declares_the_answer_a_grounder_must_read(eng):
     register_tools(mcp, eng)
     meta = {t.name: t.model_dump(by_alias=True).get("_meta") for t in asyncio.run(mcp.list_tools())}
     assert meta["kg_ground_item"] == _WHOLE_ANSWER == {"anthropic/maxResultSizeChars": 100_000}
-    assert [name for name, m in meta.items() if m] == ["kg_ground_item"]
+    # the matcher (0.41.0) has no tool to read a file either
+    assert {name for name, m in meta.items() if m} == {"kg_ground_item", "kg_concept_list", "kg_same_concepts"}
+    assert meta["kg_concept_list"] == meta["kg_same_concepts"] == _WHOLE_ANSWER
 
 
 def test_the_grounder_is_told():

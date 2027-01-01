@@ -63,8 +63,8 @@ def test_every_launch_names_an_agent_of_this_plugin_in_full():
             plugin, _, name = value.partition(":")
             assert plugin == PLUGIN, f"{path.name} launches {value!r} without the plugin's name"
             assert name in agents, f"{path.name} launches {value!r}, which no agent file declares"
-    # kg-build (2), kg-ground (2), kg-eval (3), kg-experiment (2), kg-perturb (2), kg-generate (1)
-    assert len(seen) == 12, seen
+    # kg-build (3: the matcher since 0.41.0), kg-ground (2), kg-eval (3), kg-experiment (2), kg-perturb (2), kg-generate (1)
+    assert len(seen) == 13, seen
     assert {name for name, _ in seen} == {"kg-build.md", "kg-ground.md", "kg-eval.md", "kg-experiment.md",
                                          "kg-perturb.md", "kg-generate.md"}
 

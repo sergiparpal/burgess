@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.41.0 — 2027-01-01
+
+`/burgess:kg-build` now looks for concepts that are in the graph twice, under two names, and asks you which to merge.
+
+### Added
+
+- **A build ends by showing the concepts that may be one.** «Overfitting» and «Sobreajuste», or «RL» and «Aprendizaje por
+  refuerzo». The pairs are numbered, with the name that would stay and why, and you answer «Fusiona 1 y 3» or «Ninguna».
+  - Until now you had to ask for this review yourself, with a long message. A build compared only names that are nearly the
+    same words.
+  - When the two have different types, the question shows the one it proposes, so the same answer accepts it.
+  - A pair you leave apart is not offered again by a later build.
+  - It happens only when the build wrote a new concept. `/burgess:kg-build --leads` does it too.
+- **One short sentence reviews the whole graph:** «Busca conceptos repetidos en el grafo de Burgess de este proyecto». Use it
+  once for the concepts you already had.
+
+### Not changed
+
+- **Nothing merges until you say so.** The reader can be wrong, and a merge has no undo: read each pair first.
+
+### Good to know
+
+- **It does not find every pair.** In a test against two blind judges it offered 75 pairs: both agreed with
+  66, and at least one with 74. It found about six of every ten.
+- **A build costs a little more:** between 0.05 and 0.40 dollars at list price, depending on the size of the graph, and up
+  to a minute and a half.
+
+### Checked
+
+- On copies of a real graph, mostly in Spanish (Claude Code 2.1.316). Two builds of an English note offered the four
+  concepts it repeats. A build of a note with look-alikes offered only the one real pair, and a build with nothing
+  repeated said so and asked nothing.
+- «Fusiona 1, 3 y 5» merged those three pairs and left the other two.
+
 ## 0.40.0 — 2027-01-01
 
 When you say that two concepts are one, Burgess now remembers it. «RL» and «aprendizaje por refuerzo» become one

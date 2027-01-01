@@ -115,7 +115,7 @@ def test_graphless_scripted_session_end_to_end(tmp_path, monkeypatch):
     assert not (derived / "index.sqlite").exists() and not (derived / "graph.json").exists()
 
 
-def test_mcp_surface_is_forty_tools(engine):
+def test_mcp_surface_is_fifty_tools(engine):
     # 27 through 0.4.6; 0.5.0 added kg_build_plan and kg_section, which take /kg-build's planning and
     # section cutting out of Bash, 0.7.0 kg_ground_plan and kg_ground_item, which do the same for
     # /kg-ground's queue and evidence, 0.10.0 kg_record_attack, the mark an attack with no
@@ -129,7 +129,8 @@ def test_mcp_surface_is_forty_tools(engine):
     # evidence policy (the worst level that may still support, the notes' level, whether the notes are built),
     # and 0.28.0 kg_eval, kg_experiment and kg_perturb_plan, which take the last shell steps of /kg-eval,
     # /kg-experiment and /kg-perturb into the engine, and 0.31.0 kg_rejudge, which asks for grounded claims to be
-    # judged again under the grounders' rules as they read now.
+    # judged again under the grounders' rules as they read now, and 0.41.0 kg_concept_list and kg_same_concepts,
+    # with which the kg-matcher finds one concept under two names and offers the pairs to the user.
     mcp = FakeMCP()
     _register(mcp, engine)
     assert DIVERGE_TOOLS <= set(mcp.tools), sorted(mcp.tools)
@@ -138,8 +139,8 @@ def test_mcp_surface_is_forty_tools(engine):
             "kg_record_unsupported", "kg_source_add", "kg_source_list", "kg_source_set",
             "kg_source_policy", "kg_source_find", "kg_source_search", "kg_source_probe",
             "kg_source_record_search", "kg_eval", "kg_experiment", "kg_perturb_plan",
-            "kg_rejudge"} <= set(mcp.tools), sorted(mcp.tools)
-    assert len(mcp.tools) == 48, sorted(mcp.tools)
+            "kg_rejudge", "kg_concept_list", "kg_same_concepts"} <= set(mcp.tools), sorted(mcp.tools)
+    assert len(mcp.tools) == 50, sorted(mcp.tools)
 
 
 def test_resolve_axes_source_paths(tmp_path, monkeypatch):

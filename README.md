@@ -58,7 +58,7 @@ With `source_path` configured, the primary workflow is:
 /burgess:kg-view
 ```
 
-1. **Build** — `/burgess:kg-build` extracts the configured source section by section. Accepted edges carry verbatim spans and begin `unverified`; the build never assigns verdicts.
+1. **Build** — `/burgess:kg-build` extracts the configured source section by section. Accepted edges carry verbatim spans and begin `unverified`; the build never assigns verdicts. When two concepts look like one under two names («Overfitting» and «Sobreajuste»), it ends by asking which to merge.
 2. **Ground** — `/burgess:kg-ground` is the only workflow that can assign a verdict. It checks the pending graph, challenges vague hubs, and retains rejected or falsified relationships as negative information. When a rejected claim's span states a different relationship, the grounder records it as a lead, and `/burgess:kg-build --leads` writes those for the next `/burgess:kg-ground` to judge.
 3. **Query** — `/burgess:kg-query <question>` answers against the graph, leads with grounded relationships, quotes available spans, and labels unverified hypotheses separately. If the graph does not contain an answer, it says so.
 4. **View** — `/burgess:kg-view` renders an offline `graph.html` and `GRAPH_REPORT.md`. After that, both follow the graph: every build and grounding pass re-renders them, so reloading the page shows the change.
@@ -107,7 +107,7 @@ These are useful for interrogating the system or widening a mature graph; they a
 
 - **Source anchoring is not world truth.** A `span-present` grounded edge means the supplied source contains a passage supporting that relationship. Burgess does not establish that the source itself is correct.
 - **External citations are recorded, not independently verified.** A generated hypothesis may be grounded with a citation note and promoted to `inferred`; the engine does not fetch or validate that citation.
-- **The engine is local; language work crosses an egress boundary.** Deterministic processing, storage, graph metrics, and embeddings run locally. `/burgess:kg-build` sends scrubbed source sections to Claude extractor subagents.
+- **The engine is local; language work crosses an egress boundary.** Deterministic processing, storage, graph metrics, and embeddings run locally. `/burgess:kg-build` sends scrubbed source sections to Claude extractor subagents, and the graph's concepts, scrubbed too, to the one that looks for repeated concepts.
 - **Scrubbing protects egress, not the canon.** Secrets are always redacted before subagent egress; configured PII categories are redacted too. Matching placeholders are restored before spans are stored in the local canon.
 - **Failure memory is retained, not immutable.** Rejected and failed items remain as negative information and block matching re-proposals. A deliberate later grounding pass can reconsider them when the source set changes.
 - **Geometry is advisory.** Novelty, DPP order, cliché distance, archive bins, and bridge metrics influence what is proposed or shown first, never what is declared grounded.
@@ -244,7 +244,7 @@ Remember: the status check (`kg_ping`) and the other behind-the-scenes MCP tools
 5. **Session-ephemeral archives** — MAP-Elites archives never persist across sessions; only pins, discards, comparisons and session metadata do (project-local, git-friendly, under `.kg/diverge/`). The knowledge graph is the durable archive.
 6. **Unified negative memory** — human discards and grounding failures live in one semantic store; neither generation path ever re-proposes from it.
 
-The knowledge-graph spine: canon = one human-editable Markdown file per node (git-mergeable, semantic merge driver); derived = regenerable NetworkX/SQLite projections; MCP server (`burgess`, 48 tools) is the trust boundary; eight subagents (extractor, grounder, adversarial-grounder, generator, annotator, evaluator, judge, scout) do the language work; the engine stays deterministic.
+The knowledge-graph spine: canon = one human-editable Markdown file per node (git-mergeable, semantic merge driver); derived = regenerable NetworkX/SQLite projections; MCP server (`burgess`, 50 tools) is the trust boundary; nine subagents (extractor, matcher, grounder, adversarial-grounder, generator, annotator, evaluator, judge, scout) do the language work; the engine stays deterministic.
 
 Those six are the load-bearing ones; the suite enforces eleven (`I1`–`I11`). The full, self-contained architecture reference — module map, data model, write-boundary contract, tool surface, divergence internals and constants, runtime and environment, and the invariants in full — is [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -261,7 +261,7 @@ In the spirit of both donors, honestly:
 ## Tests
 
 <!-- test-count:begin -->
-The suite currently reports: **3903 passed, 3 skipped** (`uv run --extra dev pytest tests/`).
+The suite currently reports: **3938 passed, 3 skipped** (`uv run --extra dev pytest tests/`).
 <!-- test-count:end -->
 
 This line is generated from pytest output, never hand-written. Run it yourself:
