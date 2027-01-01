@@ -1486,8 +1486,16 @@ From then on, a build whose section writes the other name uses that concept inst
 question asked with either name finds it. You can add a name to that list by hand, or take one out: it is a list in the
 note's header, one name per line.
 
-**There is no command to undo a merge.** In a project under git each merge is a commit of its own, which git can
-revert. In one that is not, copy the `canon/` folder first if you are unsure.
+**There is no command to undo a merge, so copy the project's whole folder first if you are unsure.** To go back, close
+the sessions you have open in that project and put the copy in its place. Whatever you did after making the copy is lost.
+
+**Do not bring back `canon/` alone.** When a session next opens, Burgess takes the verdicts that came back with the two
+concepts for verdicts written by hand, and their claims become `unverified` until `/burgess:kg-ground` judges them again.
+The file that tells it otherwise is `.kg-reconcile-state.json`, in the project's folder, which git ignores.
+
+**A project under git needs the copy too.** Each merge is a commit of its own, which git can revert, but git has neither
+that file nor the verdicts given since the last commit. If you made no copy, revert the merge: the two concepts come back,
+and `/burgess:kg-ground` judges their claims again.
 
 ---
 
