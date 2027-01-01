@@ -323,6 +323,21 @@ def test_the_build_launches_one_reader_after_the_last_wave_and_probes_once_more(
     assert "have them compared as a build's step 2b does" in leads
 
 
+def test_a_build_with_nothing_new_says_how_to_review_the_whole_graph():
+    """0.41.1. The first real build on 0.41.0 had nothing to read, and its report said only that nothing was compared.
+
+    The sentence it gives is the manual's, in both languages, and the skill answers it.
+    """
+    report = _flat(CMD).split("### 3. Report")[1].split("### 4. Merge")[0]
+    line = report.split("**When the build wrote no new concept**")[1]
+    manual = (REPO / "docs" / "COMMANDS.md").read_text(encoding="utf-8")
+    for sentence in ("Busca conceptos repetidos en el grafo de Burgess de este proyecto",
+                     "Find repeated concepts in this project's Burgess graph"):
+        assert sentence in line and f"\n{sentence}.\n" in manual
+    assert "`new_concepts: 0`" in line and "Do not launch that review yourself" in line
+    assert "«busca conceptos repetidos en el grafo»" in (REPO / "skills/burgess/SKILL.md").read_text(encoding="utf-8")
+
+
 def test_the_build_shows_the_type_and_merges_with_it_only_what_the_answer_names():
     flat = _flat(CMD)
     assert "give its `why` and, when the pair has a `node_type`, the type it proposes" in flat

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.41.1 — 2027-01-01
+
+A `/burgess:kg-build` with nothing new to read now tells you how to look for repeated concepts in the whole graph.
+
+### Fixed
+
+- **The report gives you the sentence to type:** «Busca conceptos repetidos en el grafo de Burgess de este proyecto».
+  - A build compares only the concepts it has just written. If your graph was built before 0.41.0 and your notes have not
+    changed, it compares none.
+  - In 0.41.0 the report said that, but not how to ask for the whole graph. Only the manual did.
+
+### Checked
+
+- On copies of a real graph with nothing new to read (Claude Code 2.1.316): three builds, in Spanish and in English, gave
+  the sentence and launched no review. Typed in the same session, it reviewed 359 concepts, offered two pairs, and
+  merged nothing.
+
 ## 0.41.0 — 2027-01-01
 
 `/burgess:kg-build` now looks for concepts that are in the graph twice, under two names, and asks you which to merge.
