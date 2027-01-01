@@ -103,7 +103,7 @@ Assemble ONE `kg_propose` payload. Every item is hypothesized; **never** emit `s
   with reason `propose-lane-text-claim`).
 - `relation`/`node_type` MUST be a pack type (`grounds, attacked_by, reconciles_with, bridges,
   collapses_into, confounded_by, approximates, defends_against, projects, survives, enables, increases,
-  decreases`; nodes:
+  decreases, descends_from`; nodes:
   `compression, primitive, claim, metric, operation, failure`) — anything else QUARANTINES.
 - Use the candidate's `source`/`target`/`relation` verbatim, and a compression's `id` and `members` verbatim
   in its star. Your contribution is `label`, `body`, `notes`.

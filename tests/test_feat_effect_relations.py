@@ -83,14 +83,14 @@ def _edges(e: KGEngine) -> dict:
 
 def test_the_pack_declares_both_signs_of_an_effect():
     assert all(r in PACK.edge_types for r in EFFECTS)
-    assert "enables" in PACK.edge_types and len(PACK.edge_types) == 13
+    assert "enables" in PACK.edge_types
 
 
 def test_the_pack_reference_mirrors_the_pack_lines():
     for relation in EFFECTS:
         line = next(x for x in _read("pack/pack.yaml").splitlines() if x.strip().startswith(f"- {relation} "))
         assert line in _read("skills/burgess/references/pack-schema.md").splitlines(), relation
-    assert "### `edge_types` (13)" in _read("skills/burgess/references/pack-schema.md")
+    assert f"### `edge_types` ({len(PACK.edge_types)})" in _read("skills/burgess/references/pack-schema.md")
 
 
 @pytest.mark.parametrize("relation", EFFECTS)

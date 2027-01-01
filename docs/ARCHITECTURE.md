@@ -931,7 +931,9 @@ axes + the `dpp` flag + engine overrides). Types outside the pack quarantine as
 Extending it also changes the digest of its types that keys each edgeless-section record, so the next build
 plans every section recorded with no edge again: a section that held nothing writable may hold an edge of the
 new type. 0.8.0 added `enables` this way, and 0.29.0 the two signed effect relations `increases` and
-`decreases`, whose sign is in the name, so the canon format did not change. An expectation states no effect, and
+`decreases`, whose sign is in the name, so the canon format did not change. 0.39.0 added `descends_from`, from a
+later idea to the earlier one it came from, which is not what makes it possible (`enables`), who proposed it, or
+what merely came before it. An expectation states no effect, and
 the reason a text gives for its own hypothesis is `grounds` to that hypothesis (0.29.7): the line is drawn in the
 relation table the extractor, the grounder and the annotator share. An attack does not have to refute: a limit
 the source sets against a claim is `attacked_by`, the case its TAIL, even where the claim still holds elsewhere.

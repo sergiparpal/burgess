@@ -544,7 +544,7 @@ columns — `betweenness`, the confound-corrected `spec_betweenness`, per-node `
 — trusted as a ranking signal only when the specificity gate is ON (§1.6); until then they are advisory.
 Valid `node_type` filters are the pack's declared types
 (`compression|primitive|claim|metric|operation|failure`); `relation` filters the declared edge types
-(`grounds|attacked_by|reconciles_with|bridges|collapses_into|confounded_by|approximates|defends_against|projects|survives|enables|increases|decreases`).
+(`grounds|attacked_by|reconciles_with|bridges|collapses_into|confounded_by|approximates|defends_against|projects|survives|enables|increases|decreases|descends_from`).
 
 ### 1.8 `mcp__plugin_burgess_burgess__get_node(node_id)`
 
