@@ -3108,8 +3108,9 @@ The deterministic half of `/burgess:kg-experiment --judge`, in `scripts/kg_engin
 - A source of one document never holds one, and neither does a small one, where nearly every word is common.
   The demo is both. `/burgess:kg-experiment` runs the check in Step 0 and, with `--judge`, skips the judge
   before writing any control when it fails.
-- It is a necessary condition only: each prompt's positive control still has to find its names in that
-  prompt's passages, which `judge-packets` checks.
+- It is a necessary condition only: each prompt's positive control still has to cite two of the source's terms
+  itself and draw them from two documents, which `judge-packets` checks. Until 0.42.6 it also had to cite terms
+  its own clauses could rank, which no writer can tell in advance.
 
 **`judge-packets`** writes one packet per prompt to `out_dir/packets/NN.md`.
 - A packet holds every arm's idea and the two controls from `controls` (`{"decoys": [...], "positives": [...]}`),
@@ -3118,7 +3119,8 @@ The deterministic half of `/burgess:kg-experiment --judge`, in `scripts/kg_engin
   - sentences are split into clauses at `, ; :` and before a coordinating conjunction;
   - each clause's four best BM25 passages are taken in rounds;
   - then one passage is added for each figure or name of the item that the source holds and the evidence still
-    lacks;
+    lacks: the best-ranked one that holds it, or, since 0.42.6, where the item's own clauses rank none that
+    does, the passage that holds it anywhere in the source (BM25 reaches no document in another language);
   - an item carries at most 20,000 characters.
 - The mapping from labels to items goes to `out_dir/private/mapping.json`.
 - First it checks both controls of every prompt. The decoy must cite a name or figure the source lacks. The

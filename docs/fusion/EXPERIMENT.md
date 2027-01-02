@@ -659,7 +659,14 @@ novelty, for the reason the calibration above records.
 - **Controls.** The command writes a decoy and a positive control per prompt. The positive control's facts come
   from the prompt's own rag passages.
 - **Packets.** `harness judge-packets` checks both controls, then builds the packets with the third pilot's
-  evidence rule and order.
+  evidence rule and order. Since 0.42.6 one step of that rule is wider: where an item's own clauses rank no
+  passage holding a figure or a name the source holds, the evidence takes the passage that holds it from
+  anywhere in the source. BM25 ranks an item's clauses against paragraphs written in the item's words, so on a
+  source in two languages it reaches one language only, and the pilots' guarantee — the evidence carries every
+  figure and name of the item that the source holds — held for one language alone. Found in the sixth
+  end-to-end run (2027-01-02): a Spanish positive control cited the hours of sleep the source's English page
+  gives, the check called that figure missing from its own evidence, and no judge ran. A run's packets are
+  therefore no longer byte-identical to the third pilot's.
 - **Judges.** One fresh `kg-judge` subagent per prompt writes a verdict.
 - **Aggregation.** `harness judge-aggregate` applies the pilots' rules.
 

@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.42.6 — 2027-01-02
+
+The blind judge can run on a source written in more than one language.
+
+### Fixed
+
+- **A figure the source holds in another language's document now reaches the idea that cites it.** Each idea in a judge's
+  packet carries passages retrieved for its own words, and that retrieval never reaches a document written in another
+  language. So a control citing the hours of sleep an English page gives was told that its own evidence lacked the
+  figure, and `/burgess:kg-experiment --judge` stopped before any judge ran, after paying for the controls. When nothing
+  an idea's own words rank holds a figure or a name the source holds, the passage that holds it is added, from wherever
+  in the source it sits.
+- **«9,5» and `9.5` are the same figure.** A control written in Spanish was told it had invented the figure its English
+  source states with a point. A figure now counts as the same number written either way, and is reported as the source
+  spells it. `41 %` and `41%` likewise.
+
+### What to do with a graph you already have
+
+- Nothing. If a run logged the judge as «not measured: the controls failed their checks» for one of these reasons, you
+  can judge that run again in a fresh judge folder with the controls you already wrote.
+
+### Limit
+
+- A run's packets are built as the judge's three pilots declared, with this one step widened, so they are no longer
+  byte-identical to those pilots'. The rule it widens — the evidence must carry every figure and name of the idea that
+  the source holds — is the one the pilots wrote, and this makes it true for a source in two languages.
+
+### Checked
+
+- On the end-to-end run of 2027-01-02 that showed it: the five prompts' controls failed three times between them and now
+  pass, and the positive control's evidence holds the English passage with the figure.
+- On eight new tests: both spellings of a figure, an invented figure still invented, a control whose facts sit in one
+  document still refused, and a ranked passage still preferred to a bare one.
+
 ## 0.42.5 — 2027-01-02
 
 A page with an unclosed tag in its menu is read instead of refused.

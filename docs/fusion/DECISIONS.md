@@ -9194,3 +9194,41 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
 - **Left as it was:** the `no-text` refusal and its advice (save the text as a `.md` file), which is still the way out of
   a page whose text a script writes; the reference no longer gives JavaScript as the cause.
 - **Pinned in:** `tests/test_fix_unclosed_tag_before_main.py`.
+
+## The blind judge reaches a figure in another language's document (2027-01-02)
+
+- **Found in the sixth end-to-end test** (0.42.4 on Windows, graph `prueba-e2e-6`: Spanish notes plus English pages).
+  `/burgess:kg-experiment --judge` never reached a judge. The first controls were told they had invented «9,5 horas»,
+  which the source's English page states as `9.5`; rewritten with a point, the same figure was held but «missing from
+  its evidence». One rewrite is allowed, so the run logged «not measured: the controls failed their checks» after paying
+  for ten controls — while Step 0 had answered `judge_possible: true` (4 documents, 134 names and figures).
+- **What happened.** Two faults, one symptom. `Evidence.terms` compared a figure to the source as a literal string, so
+  the two decimal conventions never met. And `Evidence.build`'s last step — for each figure or name the source holds and
+  the evidence lacks, the best-ranked passage that holds it — could only choose among the passages the item's own
+  clauses had ranked. BM25 ranks those clauses against paragraphs written in the item's words, which reaches no document
+  in another language: all nineteen passages the control's clauses ranked came from the Spanish notes, and the English
+  paragraph with the figure was unreachable. Reproduced on the run's own controls and documents: 3 of 5 prompts failed,
+  and all 5 pass with the fix.
+- **Decision (0.42.6):** a figure counts as the same number written either way (`_figure_key`: the decimal comma and
+  point are one mark, a space before `%` is dropped), a held figure is reported as the source spells it, and when no
+  ranked passage holds a term the evidence takes the passage that does, from anywhere in the source
+  (`Evidence.holders`, the source's own order, since a passage that scores nothing for the item is not ranked at all).
+- **Why widen the evidence and not relax the check.** The check asks what the judge needs: the evidence a judge reads is
+  all it can verify the item from. A control whose figure is missing from its evidence would be marked down by an honest
+  judge, V3 would fail, and the run would read «not measured» after paying for the judges too. The pilots' rule says the
+  evidence carries every figure and name of the item that the source holds; it held for one language only.
+- **Rejected alternatives:**
+  - *Reading the figure's meaning* (1,000 as a thousand or as one). The two conventions read the same glyphs
+    differently, and no rule tells them apart without knowing the document's language. The check only asks whether the
+    source holds the figure an item cites, so the looser match is the right one, and its cost is a control that cites a
+    figure in a third way.
+  - *Translating the item's clauses* to reach the other language's paragraphs. It needs a model inside a deterministic
+    step, and it would change what every item's evidence holds, not only the gaps.
+  - *Telling the control writer to cite figures from one language only.* It narrows the instrument to the language the
+    notes are in and leaves the arms' ideas with the same hole.
+- **Cost, stated in the changelog and in EXPERIMENT.md:** a run's packets are no longer byte-identical to the third
+  pilot's, whose corpus was Spanish throughout. No judged run exists outside the pilots.
+- **Left as it was:** `control_capacity`, whose `judge_possible` is still a necessary condition — a control must cite
+  two of the source's terms and spread them over two documents — and the «fact missing from its evidence» failure, which
+  an item that fills its 20,000 characters before the gap-filling step can still hit.
+- **Pinned in:** `tests/test_fix_judge_reaches_its_figure.py`.
