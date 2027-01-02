@@ -15,8 +15,9 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
+from .evidence import REFUTED_BY_MARK
 from .groundplan import NOTE_SEPARATOR, lead_of
-from .model import EpistemicState, Node, Provenance, UNDECLARED_TYPE, slug
+from .model import EpistemicState, FAILURE_STATES, Node, Provenance, UNDECLARED_TYPE, slug
 
 # How much of a concept's definition its line shows. Without the definitions of the concepts already in the graph, a
 # reader of random splits of three graphs was right in 58 of 76 pairs, instead of 65 of 72.
@@ -122,6 +123,35 @@ def concept_view(node: Node, quoted: "dict[str, list[dict]]", beside: str, clean
 
 
 # ---- what a merge would lose (0.42.2) ----------------------------------------------------------------------
+
+# A judged node's reasons, in its body: `KGEngine.kg_ground` writes each as a paragraph, `verdict (<state>): <note>`,
+# after the counter-claim that refuted a failed one (`REFUTED_BY_MARK`).
+_VERDICT = re.compile(r"verdict \((\w+)\): ")
+
+
+def verdict_paragraphs(node: Node) -> "list[str]":
+    """The paragraphs of a node's body that say how it was judged, oldest first."""
+    return [p for p in (node.body or "").split("\n\n") if _VERDICT.match(p) or p.startswith(REFUTED_BY_MARK)]
+
+
+def judged_apart(a: Node, b: Node) -> "tuple[Node, Node] | None":
+    """``(the judged one, the other)`` when one of two nodes is rejected or failed and the other has not that same
+    verdict, so no merge may join them (0.42.4); else None. Of a failed node and a rejected one, the failed."""
+    if a.epistemic_state == b.epistemic_state or not {a.epistemic_state, b.epistemic_state} & FAILURE_STATES:
+        return None
+    rank = {EpistemicState.FAILED: 0, EpistemicState.REJECTED: 1}
+    return tuple(sorted((a, b), key=lambda n: rank.get(n.epistemic_state, 2)))
+
+
+def judged_view(node: Node, clean=str) -> dict:
+    """A rejected or failed node for the user: its name, its verdict and the latest reason given for it. A reason opens
+    with its kind (`_REASON`); a note that does not, such as a confirmation's, counts only when none does."""
+    found = ((_VERDICT.match(p), p) for p in verdict_paragraphs(node))
+    notes = [p[m.end():] for m, p in found if m and m.group(1) == node.epistemic_state.value]
+    reason = _flat(next((n for n in reversed(notes) if _REASON.match(n)), notes[-1] if notes else ""), REASON_CHARS, clean)
+    return {"id": node.id, "label": _flat(node.label, PASSAGE_CHARS, clean), "state": node.epistemic_state.value,
+            **({"reason": reason} if reason else {})}
+
 
 def claim_text(edge) -> str:
     return f"{slug(edge.source)} {edge.relation} {slug(edge.target)}"

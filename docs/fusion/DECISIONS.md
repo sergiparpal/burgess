@@ -9142,3 +9142,29 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - `tectonica-de-placas`, with nothing waiting, launched no grounder, and the answer said that the hyphenated form is one
     concept's id and that the words with spaces take the topic.
 - **Pinned in:** `tests/test_fix_focus_by_full_id.py`.
+
+## A merge never drops a rejection (2027-01-02)
+
+- **Found in the code while fixing 0.42.2**, then confirmed with the engine. No test graph had it: their
+  32 rejected nodes are all still there, and the reader of repeated concepts never offers one.
+- **What happened.** `kg_merge` keeps the verdict of the node that stays and takes the other node's away with its note. So
+  a rejected idea merged into a concept lost its rejection and the reason, and the generator could propose the idea again.
+  The other way round, a concept read in the notes became a rejected one. The answer said neither.
+- **Decision (0.42.4):** a rejected or failed node merges only with one that has the same verdict. The refusal gives the
+  reason and the command that has the idea judged again. Of two rejected ideas, the one that stays keeps both reasons.
+- **No argument overrides it,** unlike the loss of a verified claim (0.42.2). A verified claim lost makes the graph hold
+  less than it could, which the user may choose. A rejection lost makes it forget what was found wrong. A rejection is
+  permanent (§1.7): the engine restores one that is edited out by hand, and a withdrawal takes none. A merge was the one
+  way left to lift it without a grounder.
+- **Rejected alternatives:**
+  - *Warning and merging on the user's word,* which is how this fix was proposed. It keeps that way open.
+  - *Letting the rejection win,* as it does between two claims. A concept is not a claim to judge: it would leave live
+    topology with all its claims.
+  - *Folding an idea that waits for its verdict into the rejected one.* It loses nothing, but the next pass judges that
+    idea anyway, and one rule is easier to tell.
+- **Left as it was:** the id of a rejected idea folded into another is free again, so a generator could propose it.
+- **Live test:** two copies of the fifth end-to-end run's project (Claude Code 2.1.316, Opus 5.6). Asked to merge a
+  rejected cliché into a concept, the session gave the reason, said that the two did not read as one thing either, and
+  named the command. Told to do it anyway, it refused, and the canon stayed byte-identical. Two rejected clichés merged,
+  and the one left had the reasons of both.
+- **Pinned in:** `tests/test_fix_merge_keeps_a_rejection.py`.

@@ -149,7 +149,8 @@ to merge with the exact reply to type («Fusiona 1 y 3», «Ninguna»), and stop
 node_type)` only the pairs the answer names, with the name and the type you showed unless the user says others. A merge can
 lose a verified claim, when the other concept holds the same one rejected or when the claim relates the two (0.42.2): show
 it under its pair (`would_lose`), and pass `user_accepts_loss: true` only for a loss the user has read. Without it the tool
-refuses such a merge and says what it would lose: tell the user and ask. Do not
+refuses such a merge and says what it would lose: tell the user and ask. A rejected idea merges only with another
+rejected one (0.42.4): on `judged`, say why it was rejected and give the command in `judge_again`, if there is one. Do not
 look for the pairs yourself: a reading without the engine's passages was right in 76 of 101.
 
 ## Core invariants — non-negotiable, enforced by the boundary

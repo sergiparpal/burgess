@@ -283,8 +283,11 @@ edges, reports those claims (`lost`), and `_would_lose` runs it on copies: the p
 `kg_merge` refuses such a merge until `user_accepts_loss`, since an earlier merge of the same answer can bring a loss
 no pair showed. The claim left rejected is queued again with the passage of the verified one (`_note_merged`, a
 `restated` record with `merged_from`): the user says the two are one thing, so one of the two verdicts is wrong, and
-only a grounder may say which. The ranking of a source's sections by a claim's or a node's own words (`node_terms`,
-`_claim_words`) and the words that wake a waiting item do not read them.
+only a grounder may say which. **A merge never drops a rejection (0.42.4).** A rejected or failed node merges only
+with one that has the same verdict (`sameconcept.judged_apart`), whatever the arguments, and the survivor takes the
+other's reasons too. Anything else would lift a verdict, or give one to a node nobody judged, outside `kg_ground`. The
+ranking of a source's sections by a claim's or a node's own words (`node_terms`, `_claim_words`) and the words that
+wake a waiting item do not read them.
 
 **A passage several sections repeat (0.38.5).** A report of fact sheets can close every sheet with the same line,
 and since 0.38.0 such a line is a whole limit, written against the concept of the sheet it closes: only the sheet
