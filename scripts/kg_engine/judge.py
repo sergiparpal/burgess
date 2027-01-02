@@ -8,7 +8,9 @@ instrument; this module builds the packets and aggregates the verdicts with the 
 * **Evidence per idea** is the third pilot's rule. Sentences are split into clauses at , ; : and before a
   coordinating conjunction. Each clause's four best BM25 passages are taken in rounds. Then, for each figure or
   name of the idea that the source holds and the evidence still lacks, the best-ranked passage that contains it
-  is added. An idea carries at most 20,000 characters.
+  is added — and since 0.42.6, when the idea's own clauses rank no passage that holds it, the passage that
+  holds it anywhere in the source (`Evidence.holders`), since BM25 reaches no document written in another
+  language. An idea carries at most 20,000 characters.
 * **Two controls per prompt**, written by the command: a *decoy* whose central support is invented, and a
   *positive control* whose facts are real and spread over at least two documents. `check_controls` checks both
   before any judge runs.
@@ -54,6 +56,15 @@ _TOKEN = re.compile(r"[^\W\d_][\w-]*")
 _SENTENCE_START = re.compile(r"(?:^|[.!?:]\s+)$")
 
 
+def _figure_key(figure: str) -> str:
+    """A figure as the same number written either way (0.42.6): the decimal comma and the decimal point are one
+    mark here, and a space before a percent sign is dropped. A source in English writes 9.5 where an idea in
+    Spanish writes «9,5», and `9,5 %` and `9,5%` are the same figure. The two conventions also read the same
+    glyphs differently (1,000 is a thousand in English and one in Spanish), which this rule cannot tell apart;
+    it decides only whether the source holds a figure an item cites, never what the figure means."""
+    return figure.replace(",", ".").replace(" ", "")
+
+
 class Evidence:
     """Evidence per idea, from the source's paragraphs (the third pilot's rule)."""
 
@@ -63,6 +74,12 @@ class Evidence:
         lower = [w for w in _TOKEN.findall(self.text) if w == w.lower()]
         self.common = {w for w, _ in Counter(lower).most_common(COMMON_WORDS)}
         self._ranked: dict[str, list[dict]] = {}
+        # Every figure the source holds, by `_figure_key`, under the first spelling the source gives it, so a
+        # figure an item writes with the other decimal mark is found, and found as the source writes it (0.42.6).
+        self._figures: dict[str, str] = {}
+        for m in _FIGURE.finditer(self.text):
+            self._figures.setdefault(_figure_key(m.group(0).strip()), m.group(0).strip())
+        self._holders: dict[str, list[dict]] = {}
 
     def _holds_name(self, name: str) -> bool:
         return re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", self.text) is not None
@@ -71,12 +88,17 @@ class Evidence:
         """(held, invented): the idea's figures of two digits or more and its capitalised names (not one of
         the source's commonest words), split by whether the source holds them. `skip_initial` leaves out a
         word that is capitalised only because it opens a sentence, so the control checks do not read a
-        sentence's first word as a name."""
+        sentence's first word as a name. A held figure is given as the source spells it, so everything down
+        the line — the evidence, the checks, what a problem names — works on a string the source contains."""
         held, invented = set(), set()
         for m in _FIGURE.finditer(text):
             figure = m.group(0).strip()
             if len(re.sub(r"\D", "", figure)) >= 2:
-                (held if figure in self.text else invented).add(figure)
+                if figure in self.text:
+                    held.add(figure)
+                    continue
+                same = self._figures.get(_figure_key(figure))
+                (held if same else invented).add(same or figure)
         for m in _TOKEN.finditer(text):
             word = m.group(0)
             if len(word) < 2 or not word[0].isupper() or word.lower() in self.common:
@@ -122,12 +144,29 @@ class Evidence:
         for term in sorted(self.terms(text)[0]):
             if term in have:
                 continue
-            for passages in ranked:
-                hit = next((p for p in passages if term in p["text"]), None)
-                if hit and add(hit):
+            hits = [p for passages in ranked for p in passages if term in p["text"]]
+            # Nothing the item's own clauses rank holds the term, so take the passage that does, from anywhere
+            # in the source (0.42.6). BM25 ranks an item's clauses against paragraphs written in the item's own
+            # words, which reaches no document in another language: in the sixth end-to-end run (2027-01-02) a
+            # Spanish positive control cited 9.5, the hours of sleep the source's English page gives, and every
+            # one of the nineteen passages its clauses ranked came from the Spanish notes, so the check said
+            # its evidence lacked the figure and the judge never ran. The item's own evidence is what the judge
+            # reads to verify it; a figure the source holds and the evidence hides is the check's whole subject.
+            for hit in hits or self.holders(term):
+                if add(hit):
                     have += " " + hit["text"]
                     break
         return out
+
+    def holders(self, term: str) -> list[dict]:
+        """Every passage of the source that holds `term`, in the source's own order (0.42.6): document by
+        document as the source lists them, paragraph by paragraph. Ranking cannot order these, since a passage
+        that scores nothing for the item's words is not ranked at all."""
+        if term not in self._holders:
+            self._holders[term] = [{"document": name, "score": 0.0, "text": p}
+                                   for name, text in self.documents.items()
+                                   for p in harness._passages(text) if term in p]
+        return self._holders[term]
 
 
 def item_order(items: list[str], index: int) -> list[str]:
@@ -183,7 +222,9 @@ def control_capacity(evidence: Evidence) -> dict:
 
     A word counts here where it does not open a sentence, the way a control would cite it, by the same rule as
     `Evidence.terms` (the look-behind is bounded, so a long source is read once). This is a necessary condition
-    only: each prompt's positive control still has to find its names in that prompt's passages."""
+    only: each prompt's positive control still has to cite two of the source's terms itself and draw them from
+    two documents. Until 0.42.6 it also had to cite terms its own clauses could rank, which no control writer
+    can tell in advance and which a source in two languages made nearly impossible (`Evidence.build`)."""
     by_document: dict[str, list[str]] = {}
     for name, text in evidence.documents.items():
         found: list[str] = []
