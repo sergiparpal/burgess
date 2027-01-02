@@ -451,7 +451,7 @@ Failure: `{"ok": false, "error": "node not found"}` or `"target id exists"`. `ok
 `kg_rename` stays **strict** — `"target id exists"` is a refusal, never a silent merge. To collapse two
 nodes that genuinely name the same concept, use `kg_merge` (below).
 
-### 1.5b `mcp__plugin_burgess_burgess__kg_merge(from_id, into_id, node_type="")`
+### 1.5b `mcp__plugin_burgess_burgess__kg_merge(from_id, into_id, node_type="", user_accepts_loss=false)`
 
 The **deliberate node-merge** `kg_rename` refuses. Folds `from_id` into the existing `into_id` (both must
 exist), rewrites every edge endpoint `from_id`→`into_id`, then RETIRES `from_id`. Where the rewrite makes
@@ -483,6 +483,31 @@ the focus of `/burgess:kg-ground` and the placing of a repeated passage read the
 or a question in the other language finds the node. Only a merge and a hand edit of the note write them: a write
 payload that carries the field is refused.
 
+**What it would lose (0.42.2).** A merge can cost a verified claim in two ways: the other node holds the same claim
+`rejected` or `failed`, and negative information wins; or the claim relates the two nodes, and is dropped as a self-loop.
+(A third one, rare: `from_id` is an idea verified by itself and `into_id` is not verified.) Such a merge is refused, with
+nothing changed, until `user_accepts_loss: true`, which is the user's word and never yours:
+
+```json
+{"ok": false, "error": "the merge would lose verified claims", "from": "magnetite", "into": "magnetita", "hint": "…",
+ "would_lose": {"verified": 1, "claims": [
+   {"id": "e_magnetita__enables__distorsion-de-la-brujula", "claim": "magnetita enables distorsion-de-la-brujula",
+    "span": "contiene un mineral fuertemente magnético (magnetita) y puede distorsionar…", "becomes": "rejected",
+    "against": {"id": "e_magnetite__enables__distorsion-de-la-brujula",
+                "claim": "magnetite enables distorsion-de-la-brujula", "reason": "wrong-node: …"}}]}}
+```
+
+- `becomes` is `rejected`, `failed` or `dropped` (then `why` instead of `against`). `reason` is the other claim's
+  rejection. `corrects: true` marks a claim a grounder gave as the `lead` of that rejected one: it told the two concepts
+  apart, so they are probably not one. Those come first, and at most ten are listed; `verified` counts them all.
+- The same `would_lose` comes with a pair of `possible_duplicates` (§1.19) and of `kg_same_concepts` (§1.40), for that
+  merge alone. An earlier merge of the same answer can bring a loss no pair showed, and then the refusal tells it.
+- With `user_accepts_loss: true` the answer gives `verified_lost`, the same list, and `judged_again`: the claims left
+  rejected that `kg_ground_plan` queues again (`queue.restated`, §1.21). Two grounders gave opposite verdicts on what the
+  user says is one claim, so a third judges it, shown the lost passage (`restated`, `merged_from`, §1.22). An unverified
+  claim folded into a rejected one comes back too, when its passage says something else. A `failed` one never does.
+- Through 0.42.1 the answer gave only the state left (`{"id", "state": "rejected"}`) or the id dropped.
+
 A surviving verdict whose
 edge id changed is re-keyed via the same id-migrating audit record as `kg_rename`, so it survives the
 reconciler's §1.8 forgery sweep.
@@ -495,7 +520,7 @@ reconciler's §1.8 forgery sweep.
  "self_loops_dropped": [], "nodes": 41, "edges": 87}
 ```
 
-Failure: `{"ok": false, "error": "source node not found" | "target node not found" | "cannot merge a node into itself" | "node_type conflict — refusing to merge" | "node_type must be the type of one of the two nodes"}`; `ok` is `false` (`error: "merge rolled back: …"`) if the multi-file write rolled back — the graph is left untouched.
+Failure: `{"ok": false, "error": "source node not found" | "target node not found" | "cannot merge a node into itself" | "node_type conflict — refusing to merge" | "node_type must be the type of one of the two nodes" | "the merge would lose verified claims"}`; `ok` is `false` (`error: "merge rolled back: …"`) if the multi-file write rolled back — the graph is left untouched.
 
 ### 1.6 `mcp__plugin_burgess_burgess__kg_metrics(digest=False)`
 
@@ -1257,7 +1282,8 @@ ledger.
 - `concepts_compared: true` (0.41.0) — the `kg-matcher` launched with this `since` made its closing call (§1.40).
   `possible_duplicates` then lists the pairs it offers in place of the ones found by name, which it had to judge too:
   `first` is the concept whose name stays, `why` its reason, and `node_type`, only when the two types differ, the type it
-  proposes. Their types need not agree, since `kg_merge` joins two with `node_type`. A pair merged since, or whose types
+  proposes. Their types need not agree, since `kg_merge` joins two with `node_type`. `would_lose` (0.42.2, §1.5b), on a
+  pair of either kind, lists the verified claims its merge would lose. A pair merged since, or whose types
   no longer include the proposed one, leaves the list.
 - Titles and notes leave through the egress scrub (§1.9); the plan never carries section text.
 
@@ -1462,7 +1488,8 @@ was saved to a file, and was read with scripts that auto mode stopped on permiss
   `buildplan.read_units`' `first`) that shares `BEARING_WORDS` (3) of its words. A plan's baseline is not a read.
   Any verdict answers it, so `obsolete` is not a one-way door.
 - **`queue.restated` (0.38.32, `KGEngine._open_restated`):** how many of the claims queued to be judged again an
-  extraction has read stated in a passage no grounder judged (§1.3). A rejected one is counted in `reexaminable` too
+  extraction has read stated in a passage no grounder judged (§1.3), or a merge joined to a claim with another verdict
+  (0.42.2, `_note_merged`, §1.5b). A rejected one is counted in `reexaminable` too
   (and held back like any flag when no usable source holds the passage), an obsolete one in `obsolete_returned`, a
   grounded one whose passage is gone in `spans_gone`. `kg_context`'s advisory does not list them: it reads the last
   projection's flags. Any verdict answers it.
@@ -1621,9 +1648,11 @@ under another, the relation already grounded, and the lead stayed pending, since
   shows the held passage). Its grounder grounds the claim on a passage there that states it, as `support_span`,
   which moves its span there once a second grounder confirms it (§1.4).
 - `restated` (0.38.32, `KGEngine._restated_view`) — for a judged claim an extraction has read in a passage no grounder
-  judged (§1.3): `{passages, rule}`, the newest three, each with its `span`, `read_at`, `source_file`, section, excerpt
-  and `source`. Its grounder grounds the claim on one that states it, as `support_span`, or gives the verdict its other
-  views call for. `null` for every other edge, and while a verdict is held on the claim.
+  judged (§1.3): `{passages, rule}`, the newest three, each with its `span`, `read_at`, `source_file`, section,
+  excerpt and `source`. Its grounder grounds the claim on one that states it, as `support_span`, or gives the verdict
+  its other views call for. A passage a merge brought (0.42.2, §1.5b) has `merged_from`, the claim it stated before,
+  and `was`, the state that claim had; when all of them do, `rule` says so. `null` for every other edge, and while a
+  verdict is held on the claim.
 - `span_source` (0.21.0) — where the span lies: a configured source's label (`class: "own"`, `file`, its
   `level` and `level_name` from the policy, `role`, `marks`, `usable`), a registered external source's label
   (`class: "external"`, the same plus `title`, `url`, `published`, `build`), `{"class": "none"}` when no file holds
@@ -2563,7 +2592,7 @@ The `kg-matcher`'s second look and a build's offer (0.41.0). It writes nothing t
 - **First, the passages.** `pairs` is `[{"a": id, "b": id}]`, at most 40 a call, with the `since` §1.39 was given. Each
   comes back with both concepts: `id`, `label`, `node_type`, `body` (300 characters), `also_called`, and `claims`, up to
   three live claims that touch it, each with the passage it quotes. A claim that joins the two comes first, then the
-  grounded ones.
+  grounded ones. `would_lose` (0.42.2, §1.5b) comes with a pair whose merge would lose verified claims.
 - **Then, in a build, the offer.** With `offer_to_user: true` and the build's `since`, `pairs` are the ones it keeps:
   `{a, b, keep, node_type, why}`. `keep` is the id
   whose name stays; `node_type`, one of the two, is required when two declared types differ; `why` is cut at 200

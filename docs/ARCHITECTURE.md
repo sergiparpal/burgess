@@ -246,7 +246,8 @@ the claim keeps its state, no verdict on it is recorded past the audit log's siz
 verifies. `_open_reexaminations` adds the rejected ones to the projection's flags and `_obsolete_returns` the obsolete
 ones, so `kg_ground_plan` queues them `reexamine` (counted in `queue.restated`); a gone claim is queued already.
 `kg_ground_item` shows the passages (`restated`), and every rule above on what `support_span` does holds: a passage of
-a rejected claim's own file is a move held for a second grounder. It uses what the extractor read, not shared words: a
+a rejected claim's own file is a move held for a second grounder. A merge writes the same record (0.42.2, `_note_merged`,
+below). It uses what the extractor read, not shared words: a
 flag needs three (`BEARING_WORDS`), and a claim whose ends are a word each shares two with a sentence that states it.
 
 **A lead names a node the graph has (0.35.2).** A `wrong-node` or `wrong-relation` rejection carries a lead, the edge
@@ -259,24 +260,31 @@ writes as given: its extractor reuses the node, the relation may already hold a 
 (`collapses-into-known-verdict`), and the lead stays pending (`_pending_leads`), as two grounders' lead did in the
 field on 2026-12-04.
 
-**One concept under two names (0.40.0, 0.41.0).** An id is the term as its section writes it, in that section's language, so
-notes in two languages, or an acronym and its expansion, give two nodes. No rule finds such a pair: on
+**One concept under two names (0.40.0, 0.41.0).** An id is the term as its section writes it, in that section's
+language, so notes in two languages, or an acronym and its expansion, give two nodes. No rule finds such a pair: on
 the field's graphs the rules by name were wrong for most of what they offered, and embeddings measure dispersion,
-never truth. A reader does, so since 0.41.0 `/burgess:kg-build` launches one `kg-matcher` after its last wave, when the
-plan called with `since` counts `new_concepts`. It compares this build's concepts with all the others
+never truth. A reader does, so since 0.41.0 `/burgess:kg-build` launches one `kg-matcher` after its last wave, when
+the plan called with `since` counts `new_concepts`. It compares this build's concepts with all the others
 (`kg_concept_list`, one line each), reads the passages of the pairs it suspects and offers the ones it keeps
-(`kg_same_concepts`), and the build's next plan lists them as `possible_duplicates`, each with the name that stays, the
-reason and, for two types, the one proposed. The engine judges none of it (`sameconcept.py`): it says which concepts are
-new, refuses an offer whose passages were not read (`not-read`) or with no new concept in it, and keeps the offer in
-memory. The user says which pairs to merge, and a pair left apart does not come back, since a later build offers only
-pairs with a concept of its own. On request, with no command, the same subagent reviews the whole graph. The rest of the
-engine's part is that the answer lasts (0.40.0). `kg_merge` keeps the retired node's names on the survivor
-(`Node.also_called`, `buildplan.other_names`), and every reader that finds a node by its name reads them:
+(`kg_same_concepts`), and the build's next plan lists them as `possible_duplicates`, each with the name that stays,
+the reason and, for two types, the one proposed. The engine judges none of it (`sameconcept.py`): it says which
+concepts are new, refuses an offer whose passages were not read (`not-read`) or with no new concept in it, and keeps
+the offer in memory. The user says which pairs to merge, and a pair left apart does not come back, since a later build
+offers only pairs with a concept of its own. On request, with no command, the same subagent reviews the whole graph.
+The rest of the engine's part is that the answer lasts (0.40.0). `kg_merge` keeps the retired node's names on the
+survivor (`Node.also_called`, `buildplan.other_names`), and every reader that finds a node by its name reads them:
 `known_nodes` and `twin_names` (`_name_sets`), the search (the index's `also_called` column), the focus of a
 `/burgess:kg-ground`, the placing of a repeated passage, and the nodes `kg_ground_item` shows. An extraction cannot
 write them (`boundary.NodeIn` refuses the key), a later write of the node keeps them (`Canon._merge_into_existing`),
-and the git merge driver joins both sides' lists. The ranking of a source's sections by a claim's or a node's own words
-(`node_terms`, `_claim_words`) and the words that wake a waiting item do not read them.
+and the git merge driver joins both sides' lists. **A merge says what it loses (0.42.2).** Where the two nodes hold
+one claim with opposite verdicts the rejection wins (§1.7), and a claim that relates the two becomes a self-loop and
+is dropped, so a merge can cost a verified claim. `_rewrite_dedup_edges`, the one rule by which a merge rewrites
+edges, reports those claims (`lost`), and `_would_lose` runs it on copies: the pairs offered carry `would_lose`, and
+`kg_merge` refuses such a merge until `user_accepts_loss`, since an earlier merge of the same answer can bring a loss
+no pair showed. The claim left rejected is queued again with the passage of the verified one (`_note_merged`, a
+`restated` record with `merged_from`): the user says the two are one thing, so one of the two verdicts is wrong, and
+only a grounder may say which. The ranking of a source's sections by a claim's or a node's own words (`node_terms`,
+`_claim_words`) and the words that wake a waiting item do not read them.
 
 **A passage several sections repeat (0.38.5).** A report of fact sheets can close every sheet with the same line,
 and since 0.38.0 such a line is a whole limit, written against the concept of the sheet it closes: only the sheet
@@ -746,7 +754,7 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
 - **Write/ground (11):** `kg_write`, `kg_propose`, `kg_ground` (the verdict monopoly),
   `kg_rename` (strict), `kg_merge` (deliberate merge; negative information sticky; the folded edge's
   passages kept, 0.37.6; the retired node's names kept, and two types joined when the user says which stays,
-  0.40.0), `kg_operate`,
+  0.40.0; refused while it would lose a verified claim the user has not accepted, 0.42.2), `kg_operate`,
   `kg_record_attack` (0.10.0: an adversarial attack that wrote no counter-edge, with its falsifying
   question, so the plan stops offering that hub until it gains a grounded claim or, since 0.35.0, new text
   that bears on it; it writes only the attack ledger and sets no state),

@@ -9071,3 +9071,41 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   Opus 5.6), and a plain pass over each. With the passage of the run, the second grounder confirmed it. With a passage
   that only says that cold slabs sink, it rejected the idea again, and nothing was left waiting.
 - **Pinned in:** `tests/test_fix_held_idea_second_grounder.py`.
+
+## A merge says which verified claims it loses, and asks first (2027-01-02)
+
+- **Found in the fifth end-to-end run.** One of its 19 merges, `magnetite` into `magnetita`, turned a verified claim into
+  a rejected one. `kg_merge` answered `edges_deduped: [{id, state: "rejected"}]`, so the session had nothing to tell, and
+  only a count of the verdicts before and after showed it. The later review of the whole graph offered six pairs. Two
+  were a concept and the one a grounder had corrected it with (`/burgess:kg-build --leads`), and merging either would
+  have undone the correction.
+- **How a merge loses a verified claim.** Where the two nodes hold the same claim with opposite verdicts the rejection
+  wins, by design (§1.7). And a claim that relates the two becomes a self-loop and is dropped. In the test graphs such
+  pairs are few but not rare: 223 pairs of concepts in the largest one (1,295), 25 in the run's (190).
+- **Decision (0.42.2):**
+  - Each pair offered lists them (`would_lose`): the claim, what becomes of it and why the other was rejected. The reader
+    gets them with the passages, and drops a pair where a grounder wrote the verified claim as the correction of the
+    rejected one (`corrects`): it read the passage and told the two apart.
+  - `kg_merge` refuses such a merge, with nothing changed, until `user_accepts_loss`. The list alone is not enough: in
+    the run no pair showed a loss, since the two claims met only after an earlier merge of the same answer had joined
+    their other ends.
+  - The claim left rejected is queued once more, and its grounder is shown the passage of the verified one
+    (`_note_merged`, on the `restated` record of 0.38.32). The user said the two are one thing, so one of the two
+    verdicts is wrong. An unverified claim taken in by a rejected one comes back too, when its passage says something
+    else: through 0.42.1 no grounder ever judged it.
+- **Rejected alternatives:**
+  - *Letting the verified claim win.* A merge would lift a rejection, which only a grounder may do (§1.7).
+  - *Keeping both claims.* They have one id, and a claim with two states is not a state.
+  - *Telling the loss only after the merge.* A merge has no undo.
+  - *Refusing to offer any pair that loses something.* A claim can be rejected for what its passage says and not for
+    which concept it names, so two names of one concept can carry such a pair of verdicts, as in the run.
+- **Left as it was:** the order of a list of merges, which decides the pair that is stopped; and a merge that loses only
+  an unverified claim relating the two, told as before by `self_loops_dropped`.
+- **Live test:** two copies of the run's project (Claude Code 2.1.316, Opus 5.6 with a Sonnet 5.6 reader), one before the
+  merges and one after them all.
+  - Before them, the reader offered 22 pairs, none with a loss. «Fusiona 1 a 11 y 14 a 20» made 17 merges and stopped at
+    the eighteenth, the run's own loss, which it explained. Accepted, the next pass rejected that claim again: the
+    passage says it of basalt.
+  - After them, the reader read the two pairs with a correction and offered neither. It offered four others, one with its
+    loss beside it. «Fusiona todos» accepted it, and the next pass grounded the claim on the passage of the verified one.
+- **Pinned in:** `tests/test_fix_merge_says_what_it_loses.py`.

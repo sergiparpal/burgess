@@ -146,7 +146,10 @@ under two names?"), no command runs: launch **one** `burgess:kg-matcher` subagen
 graph: no since.`, and wait for it (0.41.0). Show its pairs numbered, with both names, their types, the one that stays,
 the type it proposes when they differ, and why. Say that the reader can be wrong and that a merge has no undo, ask which
 to merge with the exact reply to type («Fusiona 1 y 3», «Ninguna»), and stop. Then `kg_merge(from_id, into_id,
-node_type)` only the pairs the answer names, with the name and the type you showed unless the user says others. Do not
+node_type)` only the pairs the answer names, with the name and the type you showed unless the user says others. A merge can
+lose a verified claim, when the other concept holds the same one rejected or when the claim relates the two (0.42.2): show
+it under its pair (`would_lose`), and pass `user_accepts_loss: true` only for a loss the user has read. Without it the tool
+refuses such a merge and says what it would lose: tell the user and ask. Do not
 look for the pairs yourself: a reading without the engine's passages was right in 76 of 101.
 
 ## Core invariants — non-negotiable, enforced by the boundary

@@ -185,6 +185,9 @@ def _types_mergeable(a: str, b: str) -> bool:
 # What a refused merge of two types tells the model (0.40.0): the choice is the user's, and how to make it.
 _MERGE_TYPES_HINT = ("the two nodes have different types: ask the user which of the two the one node keeps, then call "
                      "kg_merge again with that type as node_type")
+_MERGE_LOSS_HINT = ("nothing was merged. Tell the user which verified claims this merge would lose, as would_lose lists "
+                    "them, and that a merge has no undo. Call kg_merge again with user_accepts_loss=true only if the "
+                    "user, knowing that, still wants it")
 
 
 def _passage_key(span, source_file) -> "tuple[str, str]":
@@ -3171,9 +3174,15 @@ class KGEngine:
         canonical id via `_merge_edge_pair`. Two edges can only collide on an id iff they share a source
         (edge_id is a function of source), and a node file holds only its own source's edges — so a
         collision is always within ONE file, which is why this dedup is per-node. Mutates `report`'s
-        counters and returns (deduped_edges, changed)."""
+        counters and returns (deduped_edges, changed).
+
+        `report["lost"]` (0.42.2) gets each grounded claim that no longer stands as one, as ``(the edge as it was, the
+        one at its id now or None, the rejected or failed edge it folded into, as it was)``: negative information wins
+        a collision (§1.7) and a self-loop is dropped, so either way the grounding goes. `report["outvoted"]` gets
+        the unverified ones a rejected edge took in the same way, which no grounder would ever judge."""
         survivors: dict[str, Edge] = {}
         changed = False
+        was = [copy.copy(e) for e in edges]
         for e in edges:
             # by slug, the key `frm`/`into` already are (see _rewrite_endpoints): a label-form endpoint
             # names the same node
@@ -3206,9 +3215,42 @@ class KGEngine:
                 report["edges_deduped"].append(
                     {"id": e.id, "state": survivors[e.id].epistemic_state.value})
                 changed = True
+        for old, e in zip(was, edges):
+            if old.epistemic_state not in (EpistemicState.GROUNDED, EpistemicState.UNVERIFIED):
+                continue
+            # a rejected claim between the two stays as a self-loop, and that is nothing to judge a claim against
+            stands = survivors.get(e.id) if slug(e.source) != slug(e.target) else None
+            if stands is not None and stands.epistemic_state not in (EpistemicState.FAILED, EpistemicState.REJECTED):
+                continue
+            against = next((o for o, x in zip(was, edges) if stands is not None and x.id == e.id
+                            and o.epistemic_state == stands.epistemic_state), None)
+            if old.epistemic_state == EpistemicState.GROUNDED:
+                report["lost"].append((old, stands, against))
+            elif stands is not None:
+                report["outvoted"].append((old, stands, against))
         return list(survivors.values()), changed
 
-    def kg_merge(self, from_id: str, into_id: str, node_type: str = "", *, message: str = "kg_merge") -> dict:
+    @staticmethod
+    def _merge_report() -> dict:
+        return {"edges_rewritten": 0, "edges_deduped": [], "self_loops_dropped": [], "lost": [], "outvoted": []}
+
+    def _would_lose(self, frm: str, into: str, nodes: "dict[str, Node]") -> list:
+        """What is verified and merging ``frm`` into ``into`` would lose (`_rewrite_dedup_edges`), on copies of the edges
+        of ``nodes``: nothing changes. Which claims go does not depend on the direction. An idea's own verdict does: a
+        verified idea folded into a concept that is not verified goes with its node."""
+        report = self._merge_report()
+        self._rewrite_dedup_edges([copy.copy(e) for i in (into, frm) for e in nodes[i].edges], frm, into, report)
+        for n in nodes.values():
+            # a claim of another node moves only when it points at the retired one
+            if n.id not in (frm, into) and any(slug(e.target) == frm for e in n.edges):
+                self._rewrite_dedup_edges([copy.copy(e) for e in n.edges], frm, into, report)
+        idea = nodes[frm] if nodes[frm].epistemic_state == EpistemicState.GROUNDED else None
+        if idea is not None and nodes[into].epistemic_state != EpistemicState.GROUNDED:
+            report["lost"].append((idea, None, None))
+        return report["lost"]
+
+    def kg_merge(self, from_id: str, into_id: str, node_type: str = "", user_accepts_loss: bool = False, *,
+                 message: str = "kg_merge") -> dict:
         """Merge node `from_id` INTO `into_id`: rewrite every edge endpoint referencing `from_id` to
         `into_id`, dedup edges that then collide on one canonical id (negative-info-sticky, never forging
         a verdict), drop the self-loops the rewrite creates, and RETIRE `from_id`. A DELIBERATE merge —
@@ -3224,7 +3266,17 @@ class KGEngine:
         two extractors often type one concept differently (an `operation`, a `primitive`).
 
         ``into`` keeps the retired node's names as its own other names (``also_called``, 0.40.0,
-        ``buildplan.other_names``), so a section or a search that uses one of them finds it."""
+        ``buildplan.other_names``), so a section or a search that uses one of them finds it.
+
+        **What it loses (0.42.2).** A verified claim of one node that the other holds rejected becomes rejected, since
+        negative information wins (§1.7), and a verified claim that relates the two is dropped. Through 0.42.1 the
+        answer gave only the state left (`state: rejected`) or the id dropped, so nobody was told: in the end-to-end
+        run of 2027-01-01 one of 19 merges cost a verified claim, and two of the six pairs its review of the whole
+        graph offered would have undone a grounder's correction. A merge has no undo, so one that loses a verified
+        claim is refused with ``would_lose`` until ``user_accepts_loss``: the user answers, having read it.
+
+        The user has said that the two are one thing, so their two verdicts on it cannot both hold, and the rejection
+        was given without the other's passage. The claim is queued to be judged again on it (`_note_merged`)."""
         frm, into = slug(from_id), slug(into_id)
         node_type = (node_type or "").strip()
         if frm == into:
@@ -3252,13 +3304,17 @@ class KGEngine:
             if node_type and (node_type == UNDECLARED_TYPE or node_type not in types.values()):
                 return {"ok": False, "error": "node_type must be the type of one of the two nodes",
                         **types, "from": frm, "into": into}
+            others = [n for n in self.canon.all_nodes() if n.id not in (frm, into)]
+            lost = self._lost_view(self._would_lose(frm, into, {n.id: n for n in (from_node, into_node, *others)}))
             if not node_type and not _types_mergeable(from_node.node_type, into_node.node_type):
                 return {"ok": False, "error": "node_type conflict — refusing to merge", **types,
-                        "hint": _MERGE_TYPES_HINT, "from": frm, "into": into}
+                        "hint": _MERGE_TYPES_HINT, "from": frm, "into": into, **({"would_lose": lost} if lost else {})}
+            if lost and not user_accepts_loss:
+                return {"ok": False, "error": "the merge would lose verified claims", "would_lose": lost,
+                        "hint": _MERGE_LOSS_HINT, "from": frm, "into": into}
             into_node.node_type = node_type or into_node.node_type
             into_node.also_called = other_names(into_node, from_node)
 
-            others = [n for n in self.canon.all_nodes() if n.id not in (frm, into)]
             # Snapshot every (edge_id, state) present BEFORE the rewrite. We emit a migrating audit
             # record ONLY for a surviving policed edge whose (id, state) is NEW — i.e. its verdict now
             # sits where the audit history can't justify it (the rewrite changed its id, OR a dedup
@@ -3268,7 +3324,7 @@ class KGEngine:
             pre_states = {(e.id, e.epistemic_state.value)
                           for n in [from_node, into_node, *others] for e in n.edges}
 
-            report = {"edges_rewritten": 0, "edges_deduped": [], "self_loops_dropped": []}
+            report = self._merge_report()
             # `into` absorbs its own edges PLUS every edge sourced at `from` (all of which rewrite onto
             # `into`); rewrite + dedup the combined list as one file.
             into_node.edges, _ = self._rewrite_dedup_edges(
@@ -3308,8 +3364,10 @@ class KGEngine:
                 return {"ok": False, "from": frm, "into": into, "touched": [n.id for n in touched],
                         "error": self._scrub_error(f"merge wrote '{into}' but could not remove old '{frm}': {e}")}
             self._commit_paths(touched, frm, message)
+            again = self._note_merged(report)
             return {"ok": True, "from": frm, "into": into, "touched": [n.id for n in touched],
                     "node_type": into_node.node_type,
+                    **({"verified_lost": lost} if lost else {}), **({"judged_again": again} if again else {}),
                     **(self._scrub_egress({"also_called": into_node.also_called}) if into_node.also_called else {}),
                     "edges_rewritten": report["edges_rewritten"],
                     "edges_deduped": report["edges_deduped"],
@@ -3318,6 +3376,46 @@ class KGEngine:
                     "edges": sum(len(n.edges) for n in others) + len(into_node.edges)}
         finally:
             self.canon.release_lock()
+
+    def _lost_view(self, lost: list) -> "dict | None":
+        """What a merge would lose (`_would_lose`), as the user is shown it, or None."""
+        scrubber = Scrubber(self.sensitivity)
+        return sameconcept.losses(lost, lambda text: scrubber.scrub(text)[0]) if lost else None
+
+    def _note_merged(self, report: dict) -> "list[str]":
+        """After a merge (0.42.2): keep, for each claim left rejected, the passage of the verified or waiting claim
+        that folded into it, and return those claims. It is a `restated` record (0.38.32) with ``merged_from``, so
+        `kg_ground_plan` queues the claim to be judged again and its grounder is shown that passage.
+
+        A verified claim always comes back: two grounders gave opposite verdicts on what the user says is one claim,
+        on one passage or on two. A waiting one comes back only when its passage is another statement than the
+        rejected claim's own, which its grounder has judged. A `failed` claim never does: a counter-edge refuted it.
+        Never fatal: the merge already landed, and the passages stay in the claim's notes."""
+        from .groundaudit import read_audit_index
+        again: "list[str]" = []
+        try:
+            vs, units = self.verify_set(), {}
+            mark = read_audit_index(self.canon.root / GROUND_AUDIT).size
+            for old, stands, against in report["lost"] + report["outvoted"]:
+                if stands is None or stands.epistemic_state != EpistemicState.REJECTED:
+                    continue
+                verified = old.epistemic_state == EpistemicState.GROUNDED
+                for span, source_file in (self._support_passages(old) if verified else [(old.span, old.source_file)]):
+                    if not (span or "").strip() or not vs.verifies(span, source_file or ""):
+                        continue
+                    if not verified and against is not None and self._same_statement(span, against.span, vs, units):
+                        continue
+                    problem = self._log_ground_request({
+                        "type": "restated", "kind": "edge", "item": stands.id, "state": stands.epistemic_state.value,
+                        "span": span, "source_file": SourceSet._key(source_file) if source_file else "", "mark": mark,
+                        "merged_from": sameconcept.claim_text(old), "was": old.epistemic_state.value})
+                    if problem:
+                        logger.warning("a merged claim's passage was not kept to be judged (%s)", problem)
+                    elif stands.id not in again:
+                        again.append(stands.id)
+        except Exception as e:  # noqa: BLE001 — the merge already landed; never report it as failed for this
+            logger.warning("merged claims not queued to be judged again (%s)", type(e).__name__)
+        return again
 
     def kg_metrics(self, digest: bool = False) -> dict:
         """Summary counts. ``digest=True`` adds ``canon_digest`` (``_canon_digest``, 0.19.1)."""
@@ -3759,7 +3857,8 @@ class KGEngine:
         gone = self._spans_gone(set(names), edges)
         if gone:
             plan["spans_gone"] = gone
-        restated = sorted(self._open_restated())
+        # what a merge joined (0.42.2, `_note_merged`) is queued too, and is no extractor's reading
+        restated = sorted(i for i, rows in self._open_restated().items() if not all(r.get("merged_from") for r in rows))
         if restated:
             # judged claims an extraction read stated in a passage no grounder judged (0.38.32, `_note_restated`)
             plan["restated"] = {"claims": len(restated), "ids": restated[:10]}
@@ -4305,8 +4404,10 @@ class KGEngine:
             # FastMCP calls a sync tool in its event loop, so two writes never overlap and `_note_twins` notes a
             # pair once; were they ever to run side by side, both could note it, and the user is asked once.
             listed.add(pair)
+            lost = self._lost_view(self._would_lose(b.id, a.id, nodes))
             out.append({"first": view(a), "second": view(b),
                         **({"node_type": keeps} if keeps and a.node_type != b.node_type else {}),
+                        **({"would_lose": lost} if lost else {}),
                         **({"why": clean.scrub(t["why"])[0]} if t.get("why") else {})})
         return out
 
@@ -4398,8 +4499,10 @@ class KGEngine:
             clean = lambda text: scrubber.scrub(text)[0]  # noqa: E731
             views, size = [], 0
             for _r, na, nb in good:
+                lost = self._lost_view(self._would_lose(nb.id, na.id, baseline))
                 view = {"a": sameconcept.concept_view(na, quoted, nb.id, clean),
-                        "b": sameconcept.concept_view(nb, quoted, na.id, clean)}
+                        "b": sameconcept.concept_view(nb, quoted, na.id, clean),
+                        **({"would_lose": lost} if lost else {})}
                 size += len(json.dumps(view, ensure_ascii=False, indent=2))
                 if views and size > sameconcept.PART_CHARS:     # the reader has no tool to open a file the rest went to
                     problems.append({"a": na.id, "b": nb.id, "problem": "past one answer: send it in another call"})
@@ -5229,7 +5332,18 @@ class KGEngine:
         for rec in rows[-self.RESTATED_MAX:]:
             span, fname = str(rec["span"]), str(rec.get("source_file") or "")
             passages.append({"span": scrub(span), "read_at": rec.get("at"),
+                             **({"merged_from": scrub(str(rec["merged_from"])), "was": rec.get("was")}
+                                if rec.get("merged_from") else {}),
                              **(self._span_context(span, fname, scrub, names) or {"source_file": fname or None})})
+        if all(rec.get("merged_from") for rec in rows[-self.RESTATED_MAX:]):
+            return {"passages": passages,
+                    "rule": ("the user merged two concepts into one, and with them this rejected claim and another one: "
+                             "`merged_from`, as it read before, with the state it had (`was`) and its passage here. "
+                             "The rejection was given without that passage, or under the other name. Read the concept "
+                             "with all its names (`also_called`) and judge the claim as it reads now: if a passage "
+                             "states it, this relation in this direction, ground it with that passage as support_span, "
+                             "verbatim. If none does, reject it again and say in the note what the passage says instead. "
+                             "Neither earlier verdict decides yours, and any verdict answers this")}
         return {"passages": passages,
                 "rule": ("an extraction read these passages as stating this claim, and no grounder has judged the claim "
                          "on them. Judge that for yourself: if one states it, this relation in this direction between "
@@ -9854,7 +9968,7 @@ def _register(mcp, engine: KGEngine) -> None:
 
     @mcp.tool()
     @_tool_result
-    def kg_merge(from_id: str, into_id: str, node_type: str = "") -> dict:
+    def kg_merge(from_id: str, into_id: str, node_type: str = "", user_accepts_loss: bool = False) -> dict:
         """Deliberately MERGE node `from_id` into the existing node `into_id` (both must exist), then
         retire `from_id`. Rewrites every edge endpoint `from_id`→`into_id`; where that collides two edges
         on one canonical id they are DEDUPED — failed/rejected negative information is sticky and never
@@ -9866,8 +9980,15 @@ def _register(mcp, engine: KGEngine) -> None:
         node keeps (0.40.0): that is the user's choice too, so ask, and never choose it yourself (a type
         you showed beside a pair they accept is their choice). `into_id` keeps
         `from_id`'s names as `also_called`, and builds and searches find it by them from then on.
+        A merge that would lose verified claims is REFUSED and changes nothing (0.42.2): `would_lose` counts them
+        (`verified`) and lists them (`claims`): each claim with its passage, what it `becomes` (`rejected` or `failed`
+        when the other node holds the same claim judged so, `against`; `dropped` when it relates the two nodes) and
+        `corrects` when a grounder wrote it to correct that rejected one, a sign that the two are not one concept. Tell
+        the user, and pass `user_accepts_loss: true` only when they still want the merge knowing that (a loss you showed
+        beside a pair they accept is known). The answer then gives `verified_lost`, and `judged_again`, the claims left
+        rejected that the next /burgess:kg-ground judges again on the lost passage.
         Returns the edges rewritten/deduped/dropped and the final counts."""
-        return engine.kg_merge(from_id, into_id, node_type)
+        return engine.kg_merge(from_id, into_id, node_type, user_accepts_loss)
 
     @mcp.tool(meta=_WHOLE_ANSWER)
     @_tool_result
@@ -9886,7 +10007,8 @@ def _register(mcp, engine: KGEngine) -> None:
         """Read the passages of pairs that may be one concept, and offer some to the user. It merges nothing and writes
         nothing to the canon: the user says which pairs to merge. For the `kg-matcher` subagent. First, `pairs` as `[{a, b}]` (ids from
         kg_concept_list, at most 40 a call, `since` as it was given there): each pair comes back with both
-        definitions and up to three passages per concept (`claims`). Then, in a build, with `offer_to_user: true`,
+        definitions and up to three passages per concept (`claims`), and `would_lose` when merging them would lose
+        verified claims (0.42.2, as kg_merge lists them). Then, in a build, with `offer_to_user: true`,
         the pairs to ask the user about, each `{a, b, keep, node_type, why}`: `keep` is the id whose name would
         stay, `node_type` the type proposed when the two differ, `why` at most 200 characters. The build's next plan
         lists them as `possible_duplicates`. An empty list with `offer_to_user: true` says there is none.

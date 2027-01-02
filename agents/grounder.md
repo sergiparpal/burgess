@@ -375,6 +375,13 @@ The extractor only pointed at the passage. That it wrote the claim is no evidenc
 view of the verdict, and it may have forced the relation. Any verdict of yours answers the request, and the same
 passage does not bring the claim back.
 
+**When a passage has `merged_from` (0.42.2)**, no extractor read it: the user merged two concepts into one, and this
+rejected claim is now one with another, which read as `merged_from` says and was in the state `was`. A `grounded` there
+and the rejection here are two verdicts on what the user says is one claim. Read the concept with all its names
+(`also_called`): a rejection given because the passage names the other concept (`wrong-node`) no longer holds by itself.
+Judge the claim as it reads now, on that passage. Neither earlier verdict decides yours. The passage may be the claim's
+own: cite it as `support_span` all the same.
+
 ## The edge.id format (target_id)
 
 Edge ids are deterministic, derived from the triple by the engine (`model.edge_id`):
@@ -445,8 +452,9 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
   - For a rejected edge whose span is still in its file, when the file has text written or rewritten since the claim
     was rejected (0.33.0): `since_rejection`, with `rejected_at`, `source_file`, `new_text` and `new_text_total`.
     See **A rejected claim stated elsewhere in its file**.
-  - For a judged claim an extraction has since read in a passage no grounder judged it on (0.38.32): `restated`, with
-    `passages` and `rule`. See **A judged claim an extraction read elsewhere**.
+  - For a judged claim an extraction has since read in a passage no grounder judged it on (0.38.32), or that a merge
+    joined to a claim with another verdict (0.42.2): `restated`, with `passages` and `rule`. See **A judged claim an
+    extraction read elsewhere**.
   - **Every source has a level (0.21.0, 0.22.0).** Each excerpt and section carries `source`: `class` is
     `own` (the user's notes) or `external` (an outside text the user registered with `/burgess:kg-sources`,
     copied by the engine), with its `level` (1 reviewed, 2 institutional, 3 editorial, 4 author or community,
