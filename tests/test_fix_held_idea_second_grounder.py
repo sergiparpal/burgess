@@ -16,10 +16,10 @@ from pathlib import Path
 import pytest
 
 from kg_engine.model import EpistemicState, edge_id
-from tests.test_feat_attack_ideas import PIN as ATTACKED, _against_page, _attack
-from tests.test_feat_attack_ideas import eng as attacked_eng  # noqa: F401 (fixture)
-from tests.test_feat_grounder_search_terms import PIN, SPAN, _register
-from tests.test_feat_grounder_search_terms import eng  # noqa: F401 (fixture)
+from test_feat_attack_ideas import PIN as ATTACKED, _against_page, _attack
+from test_feat_attack_ideas import eng as attacked_eng  # noqa: F401 (fixture)
+from test_feat_grounder_search_terms import PIN, SPAN, _register
+from test_feat_grounder_search_terms import eng  # noqa: F401 (fixture)
 
 REPO = Path(__file__).resolve().parents[1]
 WORDS = "failure signal quorum threshold"
