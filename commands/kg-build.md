@@ -137,7 +137,12 @@ mode**, below.)
     `long_sections[]` lists it with the long ones. Built whole, four such sections of the field notes gave 11
     grounded claims; one extractor per subsection gave 38, from lists of structures, tools and phases.
   - A file with no heading at that level is one section holding the whole file.
-  - The text before a file's first heading (usually a title and a byline) is not a section.
+  - The text before a file's first heading is section 0, with `preamble: true`, when it says something (0.42.0): a
+    sentence, a list item or a table row of five words or more. Launch an extractor for it like for any section, with
+    `section: 0`. To the user, call it the text before the first heading of that file, never «section 0». A title, a
+    date and a byline are no section. Through 0.41.2 that text was never one, so no build read it and no report said
+    so: of the first test project's 13 notes, three open with their conclusion or summary
+    there.
 - `wave_size`, and `wave_size_from`: `argument`, `option` or `default`.
 - `sections_total`; `sections_covered` (0.38.4), the covered sections with nothing new to read, the ones the
   files' `covered_sections` list; `sections_uncovered`, the uncovered sections to extract; `sections_changed`
@@ -218,7 +223,7 @@ reads it only when it starts, so **Claude Code must be restarted** afterwards; a
 documented to pick up a new value.
 
 > In the plugin **dev repo**, an unconfigured run resolves to the bundled demo (`examples/source.md` exists
-> under the project) and builds the five-section theory-of-grounding corpus — that path is a legitimate
+> under the project) and builds the theory-of-grounding corpus — that path is a legitimate
 > engine default, surfaced as `source.path`, not a silent fallback.
 
 ### 1. Launch the `kg-extractor` subagent per section, in BOUNDED PARALLEL WAVES (Task)

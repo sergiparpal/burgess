@@ -70,8 +70,9 @@ classified the path by hand.
 - **`mode: "degrade"`** (no argument) → skip the second construction; `kg_generate` **degrades to `regroup`**
   (a re-partition of the current construction). Surface this as a one-line note and continue — never block.
 
-Exact Task invocation for `mode: "source"` (substitute the plan's `construction`, `second_source` and
-`source_file`):
+Exact Task invocation for `mode: "source"` (substitute the plan's `construction`, `second_source`,
+`source_file` and `first_section`, which is 0 when the document says something before its first heading, and 1
+otherwise):
 
 ```
 Task(
@@ -81,7 +82,7 @@ Task(
 Build a SECOND CONSTRUCTION of a source document into a NAMED alternate canon (NOT the primary graph),
 section by section. Get each section from
   mcp__plugin_burgess_burgess__kg_section(source_file="<source_file>", section=<n>, construction="<construction>", source="<second_source>")
-starting at section 1; its `of` says how many sections the document has. Its `text` is your section: extract
+starting at section <first_section>; its `of` is the last section's number. Its `text` is your section: extract
 from it and nothing else, and cite spans only from it. Its `known_nodes` are the PRIMARY graph's nodes the
 section names: for the same concept, write the graph's id (your contract's rules for known nodes hold), and
 declare that node in `nodes[]` with a label and body from your text, since the construction is a separate

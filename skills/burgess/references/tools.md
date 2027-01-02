@@ -1111,11 +1111,17 @@ ledger.
   copies registered before 0.23.1), each read by an extractor that found no edge; none of the 41 sections that
   held edges matches. `--all` as the first word of `arguments` plans them too.
 
-- `files[].sections[]` — the sections ONE extractor each receives, numbered from 1 in file order; the same
+- `files[].sections[]` — the sections ONE extractor each receives, the headed ones numbered from 1 in file order; the same
   numbering `kg_section` serves (`sources.plan_sections`). `heading_level` is 2 for `## ` sections, or 3
   when the file's only `## ` heading is its title and two or more `### ` subsections carry the content
-  (FALLO 4); a `note` says so. The text before a file's first heading is not a section; a file with no
+  (FALLO 4); a `note` says so. A file with no
   heading at that level is one section titled `(whole file)`. Headings inside fenced code never count.
+- `files[].sections[].preamble` (0.42.0) — `true` on section 0, titled `(text before the first heading)`: what the file
+  says before its first heading, when it says something (`sources.preamble_says_something`: a sentence, a list item or a
+  table row of five words or more; a title, a date, a byline, YAML front matter and HTML comments say nothing). The
+  headed sections keep the numbers they have without it. Through 0.41.2 that text was no section, so no extractor read
+  it and no grounder was shown it (`kg_ground_item`'s passages are cut by the same rule), and no answer said so.
+  `kg_status`'s coverage gives it the same title, and no longer counts a title and a byline as a section.
 - `files[].covered_sections` (0.38.3) — the numbers of the file's covered sections with nothing new to read, which
   have no row in `sections[]`: a row is a section to extract, `changed`, `edgeless` or `skipped`, so a row with
   `covered: true` always has `changed`. The counts below take every section, listed or not, and `sections_covered`
@@ -1295,6 +1301,9 @@ launched by `/burgess:kg-build` extracts from (0.5.0). `source_file` is a basena
   (`kg_scrub`, §1.2): consistent placeholders, recorded so `kg_write` restores a placeholder span to the
   original. Copy spans from it exactly, placeholders included.
 - `title` — scrubbed the same way, so its placeholders match the heading line's.
+- `of` — the last section's number.
+- `preamble` (0.42.0) — `true` on section 0, the text before the file's first heading (§1.19). It has no heading line:
+  its `text` opens with the file's title when it has one.
 - `parent` (0.36.0) — on a piece of a long `## ` section the plan cut at its `### ` subsections (§1.19): that
   section's title. Its `title` reads «parent › subsection», and a subsection's `heading_level` is 3.
 - An answer past about 50 KB does not come inline: Claude Code saves it to a file and shows a preview, and past
@@ -1359,7 +1368,7 @@ launched by `/burgess:kg-build` extracts from (0.5.0). `source_file` is a basena
   come back under new nodes.
 
 `ok: false` with `error` for a file that is not a configured source file (`files[]` lists the configured
-basenames), or a section number that is not 1…`of`. The session scrub is serialized (a lock), so a wave of
+basenames), or a section number that is not 1…`of` (nor 0, in a file whose opening text is a section). The session scrub is serialized (a lock), so a wave of
 extractors asking at once keeps one placeholder per value.
 
 A read without `leads` is what lets its extractor record the section as edgeless (§1.24, 0.14.1): the engine
@@ -2478,7 +2487,8 @@ relative path against the project:
 - a `.json` file → `mode: "graph"`, `second_graph`;
 - any other file → `mode: "source"`, `construction` (the file's name without its extension, lowercased, each
   run of other characters a hyphen, as the block named it), `second_source` (absolute), `source_file`,
-  `sections`, and `own_source` (whether the file is one of the graph's own sources).
+  `sections`, `first_section` (0.42.0: 0 when the text before its first heading is a section, else 1), and
+  `own_source` (whether the file is one of the graph's own sources).
 
 A path that names no file is refused (`ok: false`) before anything is built, so an argument left unfilled can
 never pass for "no second source". It reads only.

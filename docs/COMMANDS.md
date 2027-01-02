@@ -352,8 +352,12 @@ a number (`"research/capítulo 3"`), or that number is read as the wave size.
 Spans are verified per file: an edge attributed to the wrong source file is rejected. Sections are
 split at each file's **dominant heading level** — usually `##`, but a file whose only `##` is its
 title and which carries several `###` subsections is split at `###` instead, so it never collapses
-into one blob. Headings inside code blocks never count, a file with no heading is built as one
-section, and the text before a file's first heading (usually its title and byline) is not extracted.
+into one blob. Headings inside code blocks never count, and a file with no heading is built as one
+section. The text before a file's first heading is a section too when it says something (0.42.0); a
+title, a date and a byline are not. Through 0.41.2 that text was never read: neither a build nor a
+verification saw it, and nothing told you. If your graph is older, the next `/burgess:kg-build` reads
+it in each file that has some. An idea that was rejected before then stays rejected:
+`/burgess:kg-ground --reexamine <id>` judges it again.
 
 ### `wave_size` — what the number does
 
