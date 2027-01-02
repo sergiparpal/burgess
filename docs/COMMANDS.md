@@ -489,7 +489,8 @@ asks for a fresh look.
 **`--reexamine` judges rejected proposed nodes again.** With `--reexamine`, the pass also queues the
 rejected proposed nodes the focus names, all of them with no focus, and judges them against the sections of
 your sources (0.20.2). A node rejected before 0.20.2 was judged without them. For example,
-`/burgess:kg-ground --reexamine cliche` judges the rejected clichés again.
+`/burgess:kg-ground --reexamine cliche` judges the rejected clichés again. When a node's support turns up only in
+a search its grounder ran, a second grounder confirms it or rejects the node again, in the same pass.
 
 **`--rejudge` judges grounded claims again** (0.31.0). Every verdict is given under the rules of its day, and
 the rules change: since 0.29.5 a passage that only reports another work's finding supports nothing, and since

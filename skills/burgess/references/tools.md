@@ -422,7 +422,8 @@ answered, `kg_ground_plan` queues the item only marked `confirm`, last and in a 
 - **Declined:** another verdict on the item, or an unsupported record made after the hold (both read by byte
   offset past its marks, so a record from the same second does not count), answers it the other way. So does a
   change to the item itself. A claim whose passage left its file (0.28.3) is declined with `obsolete`, never
-  recorded unsupported, and its `confirm` view says so.
+  recorded unsupported, and its `confirm` view says so. A rejected item is declined by rejecting it again (0.42.1):
+  the engine refuses to leave it unverified or to record it. Through 0.42.0 its view gave the unverified item's rule.
 - **What it guards against.** The engine checks that a cited passage is verbatim. Nothing checked that it was not
   picked out of a search run until something fitted. A request lets a grounder look in another language; the hold
   sends what that search found to a grounder who did not choose the words. The engine cannot tell one grounder
@@ -1440,7 +1441,10 @@ was saved to a file, and was read with scripts that auto mode stopped on permiss
   item is queued while it is unverified or grounded, and since 0.28.3 an obsolete claim too: one that came back and
   whose move its grounder found after asking. Through 0.28.2 such a hold kept the claim out of every plan. A rejected
   claim is queued while a grounding of it is held: one judged again on request (0.32.0), or one grounded on another
-  passage of its file (0.33.0); a re-examination flag on it waits meanwhile, and is not queued as well.
+  passage of its file (0.33.0), or one its grounder's own search grounded; a re-examination flag on it waits
+  meanwhile, and is not queued as well. So is a rejected idea (0.42.1), whose grounding only that search gets held.
+  Through 0.42.0 a rejected idea was left out: it was in no plan, and its grounding waited for a second grounder
+  nobody launched. A node with a held verdict is listed only here, `reexamine=True` or not.
 - **`queue.leads_pending` (0.9.0):** the leads rejected claims carry that no edge has taken yet (§1.19),
   for `/burgess:kg-build --leads`. The whole canon's, whatever the focus.
 - **`queue.spans_gone` (0.27.0):** the claims whose passage left their file (`KGEngine._span_gone`: the file is
@@ -1721,7 +1725,9 @@ under another, the relation already grounded, and the lead stayed pending, since
   `{verdict, refuted_by, span, context, held_at, rule}`, the counter-edge the adversarial grounder wrote, its span,
   and the section around it. A grounding held on a rejected claim on another passage of its file (0.33.0) is
   `{verdict: "grounded", move: true, span, was_span, context, held_at, rule}`, plus `rejudge: true` and `was` on
-  request: the passage it would move to, the span it was rejected on, and the section around the passage.
+  request: the passage it would move to, the span it was rejected on, and the section around the passage. On a
+  rejected item, an idea or a claim, the 0.24.6 hold carries `was: "rejected"` too (0.42.1), and its rule says that
+  rejecting the item again declines it.
 - `grounded_on` (0.24.7) — for a grounded node a promotion grounded: `{spans, citations, rule}`, each span with
   its `source_file` and `context` (the section around it, as an edge's span gets). It is what its grounder judges
   when the user asks for the grounding to be judged again.

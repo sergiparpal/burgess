@@ -470,7 +470,8 @@ The ranking stays the engine's and deterministic; only the words come from a mod
 until something fits, which the verbatim-span check does not catch. So a grounded verdict with support given after a
 request is held (`KGEngine._hold_or_confirm`). `kg_ground_plan` queues the item last, marked `confirm`, in a batch
 of its own. The second grounder sees only the held passage and its section, and cannot search. A hold is answered
-by the item's next verdict or an unsupported record past its byte marks (`_open_holds`). The engine cannot tell
+by the item's next verdict or an unsupported record past its byte marks (`_open_holds`). A rejected item whose
+grounding is held is queued too, an idea since 0.42.1, and declined by rejecting it again. The engine cannot tell
 grounders apart; `/burgess:kg-ground` gives each held item to a new launch. Embeddings were considered and left
 out: they would bring geometry into the evidence a verdict rests on, which the design razor keeps them out of.
 

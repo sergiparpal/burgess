@@ -493,7 +493,10 @@ Never construct an id by hand and hope. **Use each id exactly as your batch list
     it reports**), not a hypothesis it then sets aside, not a weaker or neighbouring claim. You cannot search:
     `terms` is refused for it. Ground it with that span (the verdict answers `confirmed: true` and a line in the
     notes or the body says how it was found), or
-    leave it `unverified` and record it unsupported, saying what the passage lacks. When the item also comes
+    leave it `unverified` and record it unsupported, saying what the passage lacks. When its `was` is `rejected`
+    (0.42.1), the item was rejected before and the held verdict would lift that: decline by rejecting it again,
+    with a note on what the passage lacks, never by leaving it unverified or recording it, which the engine
+    refuses for a rejected item. When the item also comes
     with `span_gone`, its passage left its file and the held verdict is a move (0.28.3): confirm it the same
     way, and the claim's span moves to the passage, or decline it with `obsolete`, with a note on what the
     passage lacks. Such a claim is never recorded unsupported, and the engine asks no request of you before
@@ -867,13 +870,13 @@ concept as another node, `get_node` the id you suspect.
    someone else ruled. The exception is an item your batch marks `re-examine`: a rejected node the user asked to
    have judged again (0.20.2), a rejected edge or node a source changed under after its verdict (0.22.4), or an
    obsolete claim that came back (0.27.0); and so is a grounded item it marks `span gone` (0.27.0), or `rejudge`
-   (0.31.0). Its `from` is that earlier verdict and yours replaces it. **Always stamp one**, rejected again
-   included, with a note that names what you re-read: that verdict is what tells the engine the item had its second
-   look, so the plan stops offering it. Ground it only on a passage that states it, by the same rules as any item.
-   When the only passage that does lies in a source with `usable: false`, keep a rejected item rejected and say so
-   in the note, a rejected claim marked `rejudge` too (0.32.0); a grounded claim marked `rejudge` has its grounding
-   withdrawn instead (**A grounded claim judged again on request**). Never record a re-examined item with
-   `kg_record_unsupported`: that is for unverified items.
+   (0.31.0), and an item it marks `confirm` that already has a verdict. Its `from` is that earlier verdict and yours
+   replaces it. **Always stamp one**, rejected again included, with a note that names what you re-read: that verdict
+   is what tells the engine the item had its second look, so the plan stops offering it. Ground it only on a passage
+   that states it, by the same rules as any item. When the only passage that does lies in a source with `usable:
+   false`, keep a rejected item rejected and say so in the note, a rejected claim marked `rejudge` too (0.32.0); a
+   grounded claim marked `rejudge` has its grounding withdrawn instead (**A grounded claim judged again on
+   request**). Never record a re-examined item with `kg_record_unsupported`: that is for unverified items.
 3. **A node in your batch** is a hypothesized one (a `/kg-diverge` pin or a generated proposal), groundable on
    its own even with no incident edge. If the source verbatim-supports the idea, promote it with
    `kg_ground(target_id=<node.id>, kind="node", verdict="grounded", support_span="<verbatim run>")` (or
