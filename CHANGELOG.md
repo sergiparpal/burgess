@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.42.4 — 2027-01-02
+
+Merging no longer makes Burgess forget why it rejected an idea.
+
+### Fixed
+
+- **A rejected idea no longer merges with a concept.** The merge deleted the rejection and its reason without a word, and
+  Burgess could propose the same idea again. The other way round, the concept became a rejected idea. Burgess now says
+  why the idea was rejected, and gives the command that has it judged again.
+- **Two rejected ideas still merge, and the one that stays keeps both reasons.** Until now it kept only its own.
+
+### What to do with a graph you already have
+
+- Nothing. If you think that a rejected idea and a concept are the same, have the idea judged again with
+  `/burgess:kg-ground --reexamine <id>`. If it is verified, you can merge them.
+
+### Checked
+
+- On two copies of a test graph (Claude Code 2.1.316): a rejected idea and a concept stayed apart, also when told to merge
+  them anyway, and two rejected ideas merged with both reasons. None of the test graphs had lost a rejection this way.
 ## 0.42.3 — 2027-01-02
 
 Asking Burgess to judge one idea by its id now judges that one alone.

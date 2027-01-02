@@ -1505,6 +1505,11 @@ corrected one concept with the other, the report says so: that pair is best left
 A claim that stayed rejected gets another look: the next `/burgess:kg-ground` judges it again with the passage of the
 verified one. Through 0.42.1 a merge did not say what it lost.
 
+**A rejected idea does not merge with a concept** (since 0.42.4). Burgess keeps every rejection, so that it does not
+propose the same idea again, and that merge would delete it. It tells you why the idea was rejected and how to have it
+judged again: `/burgess:kg-ground --reexamine <id>`. If it is verified this time, you can merge the two. Two rejected
+ideas do merge, and the one that stays keeps both reasons. Through 0.42.3 the rejection disappeared without a word.
+
 **The concept that stays remembers the other name** (since 0.40.0). Its note in `canon/` lists it under `also_called`.
 From then on, a build whose section writes the other name uses that concept instead of creating it again, and a
 question asked with either name finds it. You can add a name to that list by hand, or take one out: it is a list in the

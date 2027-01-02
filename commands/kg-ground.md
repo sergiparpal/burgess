@@ -631,6 +631,10 @@ merged: say in words which claims, and that each would become rejected because t
 the reason, or be deleted because it relates the two. Ask again, and pass `user_accepts_loss: true` only if the user
 still wants the merge. The next `/burgess:kg-ground` judges the claims in `judged_again`.
 
+Ask about no pair where one of the two was rejected or refuted and the other was not: `kg_merge` refuses it (`judged`,
+0.42.4), and no argument changes that, since a rejection is kept for good. If the user asks for one, say why it was
+rejected, and give the command in `judge_again`, which has that idea judged again. Without one, the two stay apart.
+
 ## Invariants this command upholds
 
 - It runs no shell command and reads no file: `kg_ground_plan` plans the pass, each grounder fetches its

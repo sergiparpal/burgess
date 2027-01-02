@@ -511,6 +511,11 @@ did not show. Do the other merges, then show the user what this one would lose, 
 `/burgess:kg-ground` judges again the claims in `judged_again`, on the passage of the verified one. Through 0.42.1 a
 merge turned a verified claim into a rejected one and nobody was told.
 
+**A rejected idea merges only with another rejected one (0.42.4).** When the answer has `judged`, one of the two was
+judged not to stand and the other was not, and nothing merges them, `user_accepts_loss` included: a rejection is kept
+for good. Tell the user which one it is and the reason it was rejected for. If they think that the two are one thing,
+give the command in `judge_again`, which has that idea judged again; when there is none, say that they stay apart.
+
 A merge is no verdict: every other edge keeps its state, and `/burgess:kg-ground` judges the unverified ones as before.
 
 ## Leads mode (`/burgess:kg-build --leads`, 0.9.0)

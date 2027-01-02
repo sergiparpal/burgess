@@ -188,6 +188,10 @@ _MERGE_TYPES_HINT = ("the two nodes have different types: ask the user which of 
 _MERGE_LOSS_HINT = ("nothing was merged. Tell the user which verified claims this merge would lose, as would_lose lists "
                     "them, and that a merge has no undo. Call kg_merge again with user_accepts_loss=true only if the "
                     "user, knowing that, still wants it")
+# A merge of a node judged not to stand with one that has not that verdict (0.42.4). No argument lifts the refusal.
+_MERGE_JUDGED_HINT = ("nothing was merged, and user_accepts_loss does not change it: the merge would drop this verdict "
+                      "with its reason, or leave the other node with a verdict nobody gave it, and only a grounder "
+                      "gives or lifts one. Tell the user why it was judged so, and that the two stay apart")
 
 
 def _passage_key(span, source_file) -> "tuple[str, str]":
@@ -3276,7 +3280,14 @@ class KGEngine:
         claim is refused with ``would_lose`` until ``user_accepts_loss``: the user answers, having read it.
 
         The user has said that the two are one thing, so their two verdicts on it cannot both hold, and the rejection
-        was given without the other's passage. The claim is queued to be judged again on it (`_note_merged`)."""
+        was given without the other's passage. The claim is queued to be judged again on it (`_note_merged`).
+
+        **A node judged not to stand (0.42.4)** merges only with one that has the same verdict
+        (`sameconcept.judged_apart`). Through 0.42.3 a rejected idea merged into a concept went with its verdict and
+        its reason, and a concept of the notes merged into a rejected idea became rejected, both unsaid. A rejection
+        is negative memory (§1.7): no write, no edit by hand (`Reconciler._restore_erased_negative`) and no withdrawal
+        lifts one, so ``user_accepts_loss`` does not either. The refusal gives the reason and, for an idea, the command
+        that has it judged again. Two nodes with the same verdict merge, and the one that stays keeps both reasons."""
         frm, into = slug(from_id), slug(into_id)
         node_type = (node_type or "").strip()
         if frm == into:
@@ -3301,6 +3312,9 @@ class KGEngine:
             # An undeclared-type placeholder on either side is not a conflict (it carries no commitment).
             # Since 0.40.0 the user may say which of the two types stays (`node_type`), and then it is not silent.
             types = {"from_type": from_node.node_type, "into_type": into_node.node_type}
+            apart = sameconcept.judged_apart(from_node, into_node)
+            if apart:
+                return self._merge_judged_refusal(*apart, frm, into)
             if node_type and (node_type == UNDECLARED_TYPE or node_type not in types.values()):
                 return {"ok": False, "error": "node_type must be the type of one of the two nodes",
                         **types, "from": frm, "into": into}
@@ -3314,6 +3328,11 @@ class KGEngine:
                         "hint": _MERGE_LOSS_HINT, "from": frm, "into": into}
             into_node.node_type = node_type or into_node.node_type
             into_node.also_called = other_names(into_node, from_node)
+            if from_node.epistemic_state in FAILURE_STATES:     # then both have that verdict (`judged_apart`)
+                kept = sameconcept.verdict_paragraphs(into_node)
+                for paragraph in sameconcept.verdict_paragraphs(from_node):
+                    if paragraph not in kept:
+                        into_node.body = self._append_body(into_node.body, paragraph)
 
             # Snapshot every (edge_id, state) present BEFORE the rewrite. We emit a migrating audit
             # record ONLY for a surviving policed edge whose (id, state) is NEW — i.e. its verdict now
@@ -3376,6 +3395,18 @@ class KGEngine:
                     "edges": sum(len(n.edges) for n in others) + len(into_node.edges)}
         finally:
             self.canon.release_lock()
+
+    def _merge_judged_refusal(self, judged: Node, other: Node, frm: str, into: str) -> dict:
+        """What `kg_merge` answers when ``judged`` is rejected or failed and ``other`` has not that verdict (0.42.4).
+        ``judge_again`` is the command that has an idea judged again; a refuted node, and a node no generator
+        proposed, have none (`kg_ground_plan(reexamine=True)` queues neither)."""
+        scrubber = Scrubber(self.sensitivity)
+        again = (judged.epistemic_state == EpistemicState.REJECTED and judged.provenance == Provenance.HYPOTHESIZED)
+        return {"ok": False, "error": "one of the two nodes is judged not to stand",
+                "judged": sameconcept.judged_view(judged, lambda text: scrubber.scrub(text)[0]),
+                "other": {"id": other.id, "state": other.epistemic_state.value}, "hint": _MERGE_JUDGED_HINT,
+                **({"judge_again": f"/burgess:kg-ground --reexamine {judged.id}"} if again else {}),
+                "from": frm, "into": into}
 
     def _lost_view(self, lost: list) -> "dict | None":
         """What a merge would lose (`_would_lose`), as the user is shown it, or None."""
@@ -4400,6 +4431,8 @@ class KGEngine:
                 continue
             keeps = t.get("node_type")
             if not _types_mergeable(a.node_type, b.node_type) and keeps not in (a.node_type, b.node_type):
+                continue
+            if sameconcept.judged_apart(a, b):     # judged since it was found: kg_merge would refuse the pair
                 continue
             # FastMCP calls a sync tool in its event loop, so two writes never overlap and `_note_twins` notes a
             # pair once; were they ever to run side by side, both could note it, and the user is asked once.
@@ -10002,6 +10035,8 @@ def _register(mcp, engine: KGEngine) -> None:
         the user, and pass `user_accepts_loss: true` only when they still want the merge knowing that (a loss you showed
         beside a pair they accept is known). The answer then gives `verified_lost`, and `judged_again`, the claims left
         rejected that the next /burgess:kg-ground judges again on the lost passage.
+        A node judged `rejected` or `failed` merges only with one that has the same verdict (0.42.4): else the answer
+        gives `judged`, with the reason, and `judge_again`, the command for the user. Nothing overrides that.
         Returns the edges rewritten/deduped/dropped and the final counts."""
         return engine.kg_merge(from_id, into_id, node_type, user_accepts_loss)
 

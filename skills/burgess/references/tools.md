@@ -508,6 +508,23 @@ nothing changed, until `user_accepts_loss: true`, which is the user's word and n
   claim folded into a rejected one comes back too, when its passage says something else. A `failed` one never does.
 - Through 0.42.1 the answer gave only the state left (`{"id", "state": "rejected"}`) or the id dropped.
 
+**A node judged not to stand (0.42.4).** A `rejected` or `failed` node merges only with one that has the same verdict.
+Any other merge of it is refused, in both directions, and `user_accepts_loss` does not change that: a rejection is
+negative memory (§1.7), and only a grounder gives or lifts one.
+
+```json
+{"ok": false, "error": "one of the two nodes is judged not to stand", "from": "cliche-plates-o3", "into": "ridge-push",
+ "judged": {"id": "cliche-plates-o3", "label": "The ridges push the plates", "state": "rejected", "reason": "no-support: …"},
+ "other": {"id": "ridge-push", "state": "unverified"}, "hint": "…",
+ "judge_again": "/burgess:kg-ground --reexamine cliche-plates-o3"}
+```
+
+`reason` is the latest one in the node's body, and `judge_again` the command that has the idea judged again: give it to
+the user who thinks that the two are one. It is absent for a `failed` node, which a counter-claim refuted, and for a node
+no generator proposed. Two nodes with the same verdict merge, and `into_id` keeps the reasons of both. Through 0.42.3 a
+rejected idea merged into a concept went with its rejection, a concept merged into a rejected idea became rejected, and
+the answer said neither.
+
 A surviving verdict whose
 edge id changed is re-keyed via the same id-migrating audit record as `kg_rename`, so it survives the
 reconciler's §1.8 forgery sweep.
