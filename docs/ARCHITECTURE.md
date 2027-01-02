@@ -722,7 +722,8 @@ Full signatures and return shapes: `skills/burgess/references/tools.md`.
   out a `[diverge]` pin recorded unsupported against the current sources and pin, 0.20.1, unless the record
   predates node evidence, 0.20.2; with `reexamine`, it also queues the rejected hypothesized nodes the focus
   names, 0.20.2; and the grounded claims `kg_rejudge` asked to have judged again, marked `rejudge`, 0.31.0, and
-  the rejected ones it named, 0.32.0),
+  the rejected ones it named, 0.32.0; its `focus` is read as words, short ones too, except when it is made of full
+  ids, which name those items alone, 0.42.3, `groundplan.focus_ids`, as in `kg_source_find`),
   `kg_ground_item` (one queued item's evidence: the edge, whether its span still verifies, its nodes
   and the excerpt of the source around the span, a long table's rows under its header, so a grounder
   reads no file; for an edge with no span, a proposal, the source sections where both its ends are

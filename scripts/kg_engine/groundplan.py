@@ -34,7 +34,7 @@ import math
 import re
 from typing import Iterable
 
-from .buildplan import _forms, _words, names_found
+from .buildplan import _STOPWORDS, _WORD, _fold, _forms, _symbol_words, _words, names_found
 from .model import Confidence, EpistemicState, normalize_text, slug, span_present_in
 
 # Items per grounder. The grounder contract caps a run at 20 items, so a batch never exceeds that; 12 keeps
@@ -611,15 +611,46 @@ def with_passage(notes: "str | None", span: str, source_file: str) -> str:
     return segment + (" | " + rest if rest else "")
 
 
+def _focus_words(text: str) -> "list[str]":
+    """The words a focus is matched by, in the focus and in what it may name (0.42.3): the content words (`_words`) and
+    the short ones they leave out, a word of two letters or digits (`o2`, `IA`), a single digit, and a short word
+    written with a symbol (`A*`). Through 0.42.2 the short ones were dropped from both sides. So
+    `cliche-placas-tectonicas-o2` was read as `cliche-placas-tectonicas` and named its five siblings too, and a focus
+    with nothing else left (`k-nn`, `o1-o3`, «IA») was read as none and named the whole graph. A single letter stays
+    out, since most are what an apostrophe cuts off («Amdahl's»)."""
+    return [w for w in _WORD.findall(_fold(text))
+            if w not in _STOPWORDS and (len(w) > 1 or w.isdigit())] + _symbol_words(text)
+
+
+def focus_ids(focus: str, nodes: "Iterable") -> "tuple[set[str], set[str]] | None":
+    """``(node ids, edge ids)`` when `focus` is one or more full ids of this graph, separated by spaces or commas; else
+    None, and it is read as words (`focus_matches`). An item asked for by its full id is asked for alone (0.42.3).
+    `/burgess:kg-ground` said so through 0.42.2, but the id was read as words: a node's took every node whose name
+    holds them too (88 ids of the first test project's 1,295), and an edge's named nothing at all, since no node
+    holds the words of both its ends.
+
+    A node's id of one word (`compression`) is not read as an id: it is how a user names a topic, and the other nodes
+    with that word are part of it."""
+    asked = [x for x in (w.strip("`'\"«»“”‘’.;:()[]").casefold() for w in (focus or "").replace(",", " ").split()) if x]
+    if not asked:
+        return None
+    nodes = list(nodes)
+    known = {n.id for n in nodes if "-" in n.id}
+    claims = {e.id for n in nodes for e in n.edges}
+    if not all(x in known or x in claims for x in asked):
+        return None
+    return {x for x in asked if x in known}, {x for x in asked if x in claims}
+
+
 def focus_matches(focus: str, node_id: str, label: str, also_called: Iterable[str] = ()) -> bool:
-    """True when every content word of `focus` names the node: occurs among the words of its id, of its
-    label or of its other names (`also_called`, 0.40.0), singular or plural, accents ignored (the `buildplan` word rules). An empty focus, or one with no
-    content word, matches everything."""
-    wanted = _words(focus)
+    """True when every word of `focus` (`_focus_words`) names the node: occurs among the words of its id, of its
+    label or of its other names (`also_called`, 0.40.0), singular or plural, accents ignored (the `buildplan` word
+    rules). An empty focus, or one with function words alone, matches everything."""
+    wanted = _focus_words(focus)
     if not wanted:
         return True
     have: "set[str]" = set()
-    for w in _words(" ".join([node_id.replace("-", " "), label or "", *also_called])):
+    for w in _focus_words(" ".join([node_id.replace("-", " "), label or "", *also_called])):
         have |= _forms(w)
     return all(_forms(w) & have for w in wanted)
 

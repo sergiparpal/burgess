@@ -4732,7 +4732,8 @@ class KGEngine:
         /kg-diverge pin or a generated proposal). An extractor's unverified nodes stay out of it: each one
         names a concept the text uses, and the claims about it are its edges, which are queued. They are
         counted in `queue.extractor_nodes_not_queued`. `focus` (the command's `$ARGUMENTS`) keeps the items
-        that touch a node it names, with the word rules of `buildplan`. The order is: `[diverge]`-pinned items
+        that touch a node it names, with the word rules of `buildplan`; one or more full ids, of nodes or of edges,
+        name those items alone (0.42.3, `groundplan.focus_ids`). The order is: `[diverge]`-pinned items
         first (the FUSION Stage 4 preference), then the other hypothesized ones, then the text edges their
         extractor marked weak (`groundplan.is_weak`, counted in `queue.weak_edges`), then the other text
         edges. Inside each group the order is the source's (file, then section), so one batch covers
@@ -4811,15 +4812,23 @@ class KGEngine:
         left out and counted in `blocked`, since only a grounding overturns a rejection. Read-only; it never
         projects."""
         from .groundplan import (ATTACK_RECORDED, DEFAULT_BATCH_SIZE, DIVERGE_MARK, already_attacked,
-                                 attack_settled_at, attacked_hub, clamp_batch_size, focus_matches, is_weak,
-                                 node_star_batches)
+                                 attack_settled_at, attacked_hub, clamp_batch_size, focus_ids, focus_matches,
+                                 is_weak, node_star_batches)
 
         size = clamp_batch_size(batch_size) if batch_size not in (None, "") else DEFAULT_BATCH_SIZE
         cfg = envconfig.clean(str(configured_wave_size)) if configured_wave_size is not None else ""
         wave, origin = explain_wave_size("", cfg)
         nodes = list(self._canon_baseline().values())
         focus = (focus or "").strip()
-        in_focus = {n.id for n in nodes if focus_matches(focus, n.id, n.label, n.also_called)}
+        # items named by their full ids are asked for alone (0.42.3); any other focus is read as words
+        named = focus_ids(focus, nodes)
+        in_focus, claims_named = named or (
+            {n.id for n in nodes if focus_matches(focus, n.id, n.label, n.also_called)}, set())
+
+        def edge_in_focus(e) -> bool:
+            return (not focus or e.id in claims_named
+                    or slug(e.source) in in_focus or slug(e.target) in in_focus)
+
         texts = self.source_set().texts
         vs = self.verify_set()
         file_rank = {name: i for i, name in enumerate(texts)}
@@ -4897,7 +4906,7 @@ class KGEngine:
                         nameless.append(e.id)
                     missing_states[e.epistemic_state.value] += 1
                     continue
-                in_scope = not focus or slug(e.source) in in_focus or slug(e.target) in in_focus
+                in_scope = edge_in_focus(e)
                 if e.epistemic_state == EpistemicState.GROUNDED:
                     if lane == "gone" and in_scope and ("edge", e.id) not in holds:
                         items.append(((2, 1, 1, position(e), e.id), e.id, "edge:span_gone"))
@@ -5005,7 +5014,7 @@ class KGEngine:
                     # another passage of its file (0.33.0), or found by its grounder's own search; confirmed below
                     continue
                 if kind == "edge":
-                    if focus and slug(item.source) not in in_focus and slug(item.target) not in in_focus:
+                    if not edge_in_focus(item):
                         continue
                 elif item_id not in in_focus:
                     continue
@@ -5048,7 +5057,7 @@ class KGEngine:
                 continue
             if hkind == "node" and hid not in in_focus:
                 continue
-            if hkind == "edge" and focus and slug(held_item.source) not in in_focus and slug(held_item.target) not in in_focus:
+            if hkind == "edge" and not edge_in_focus(held_item):
                 continue
             confirm_rows.append((hid, hkind))
         pin_attacks = self._pin_attacks(nodes, in_focus, holds)
@@ -6506,7 +6515,8 @@ class KGEngine:
         """The items waiting for a source, for `/burgess:kg-sources find` (0.24.0): every item a grounder recorded
         as unsupported (`kg_record_unsupported`) that still waits, because no usable source it was not judged
         against was found for it or bears on it. `focus` keeps the items where every word of it occurs in what the
-        item claims (its `text`, below) or in its id (an edge's: its two ends'), singular or plural, accents ignored
+        item claims (its `text`, below) or in its id (an edge's: its two ends'), singular or plural, accents ignored,
+        or, when it is made of full ids, those items and the edges that touch such a node (0.42.3)
         (the word rules of `kg_ground_plan`; through 0.24.0 only the id and the label, and a pin's label is cut at
         80 characters). At most `limit` (default 6, at most 20) are returned, the ones
         never searched first, then the ones searched longest ago. Each comes with what it claims (`text`), its
@@ -6514,7 +6524,7 @@ class KGEngine:
         when it was recorded as another work's finding (`reported_work`, 0.38.28), and the searches, proposals and
         notes already logged for it (`_earlier_find`). Read-only."""
         from .evidence import QUERY_MAX_CHARS
-        from .groundplan import focus_matches, node_terms
+        from .groundplan import focus_ids, focus_matches, node_terms
         try:
             limit = int(limit) if limit not in (None, "") else self.FIND_LIMIT
         except (TypeError, ValueError):
@@ -6527,6 +6537,7 @@ class KGEngine:
         current_sig = self._source_signature() if unsupported else ""
         wake = self._wake_context(state, nodes) if unsupported else None
         edges = {e.id: e for n in nodes.values() for e in n.edges}
+        named = focus_ids(focus, nodes.values())                # items asked for by their full ids come alone (0.42.3)
         waiting = []
         for (kind, iid), rec in unsupported.items():
             item = nodes.get(iid) if kind == "node" else edges.get(iid)
@@ -6538,7 +6549,11 @@ class KGEngine:
             # and candidate, and its label is its first 80 characters. In the field, `find compresión 3` found
             # nothing because the one pin about compression has the label "…vigilar la ratio de compresió...".
             ids = item.id if kind == "node" else f"{item.source} {item.target}"
-            if focus and not focus_matches(focus, ids, self._claim_text(kind, item, nodes)):
+            if named is not None:
+                if item.id not in named[0] | named[1] and not (
+                        kind == "edge" and {slug(item.source), slug(item.target)} & named[0]):
+                    continue
+            elif focus and not focus_matches(focus, ids, self._claim_text(kind, item, nodes)):
                 continue
             waiting.append((kind, item, rec))
         log = self._source_searches()
@@ -10095,8 +10110,8 @@ def _register(mcp, engine: KGEngine) -> None:
         others). Order: [diverge] pins, other
         hypotheses, edges marked weak, the rest. A queued node shares one batch with the queued edges that
         touch it, node first, so one grounder judges a compression and its star. Pass
-        the command's `$ARGUMENTS` as `focus` (it keeps the items touching a node it names) and the
-        `extract_wave_size` option as the command text carries it. `queue.leads_pending` counts the leads
+        the command's `$ARGUMENTS` as `focus` (it keeps the items touching a node it names; full ids name those
+        items alone) and the `extract_wave_size` option as the command text carries it. `queue.leads_pending` counts the leads
         rejected claims carry that `/burgess:kg-build --leads` has yet to write. `queue.unsupported_waiting`
         counts the [diverge] pins a grounder already judged unsupported against these sources; they stay out
         until the sources or the pin change, or a focus names them. `reexamine=true` (the command's
@@ -10252,7 +10267,8 @@ def _register(mcp, engine: KGEngine) -> None:
         `registered_as` when it is a source already, and `page_refused` when the engine could not read its page) and
         the scouts' `run_notes`. The never-searched come first.
         `focus` keeps the items whose text or id holds
-        every one of its words (accents ignored); `limit` is 1-20 (default 6). Also `waiting_total`,
+        every one of its words (accents ignored), or the items whose full ids it gives; `limit` is 1-20
+        (default 6). Also `waiting_total`,
         `required_level` (the project's policy) and `openalex_searches_today`. Read-only."""
         return engine.kg_source_find(focus=focus, limit=limit)
 

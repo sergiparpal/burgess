@@ -1523,8 +1523,11 @@ was saved to a file, and was read with scripts that auto mode stopped on permiss
   (`e_<source>__<relation>__<target>`); the grounder fetches the rest with `kg_ground_item`. An item judged
   again carries `reexamine: true` as well, a claim whose passage left its file `span_gone: true` (0.27.0), and a
   grounded claim judged again on request `rejudge: true` (0.31.0), as does a rejected one (0.32.0).
-- `focus` — the command's typed `$ARGUMENTS`: keeps the items that touch a node it names (every content word
-  of the focus among the node's id or label words, singular or plural, accents ignored). Empty = everything.
+- `focus` — the command's typed `$ARGUMENTS`: keeps the items that touch a node it names (every word of the focus
+  but the function words among the node's id or label words, singular or plural, accents ignored). Empty = everything.
+  One or more full ids name those items alone (0.42.3, `groundplan.focus_ids`): a node and the edges that touch it, or
+  an edge. A node's id of one word is read as a word. Through 0.42.2 words of one or two letters or digits were dropped:
+  an idea's id named its siblings, `k-nn` the whole graph, and an edge's id nothing.
 - `configured_wave_size` — the `extract_wave_size` option as the command text carries it, the same channel as
   `kg_build_plan`: how many grounders run at once (default 6, clamped 1–10).
 - `batch_size` — items per grounder, 1–20 (the grounder's per-run cap), default 12.
@@ -2279,7 +2282,8 @@ graph cannot; 0.21.0–0.23.1 built the registry, the levels and the policy, and
   last catalogue search, or `null` once OpenAlex has renewed that budget (0.38.31: the ledger keeps `budget_until`, from
   the answer's own `reset_s`; a record without it gives `null`). Through 0.38.30 it was the last figure of the UTC day.
 - `focus` keeps the items where every word of it occurs in what the item claims (`text`) or in its id (an edge's:
-  its two ends'), singular or plural, accents ignored (the word rules of §1.21). Through 0.24.0 it read only the
+  its two ends'), singular or plural, accents ignored (the word rules of §1.21). Full ids name those items alone, as
+  there (0.42.3); a node's also keeps the edges that touch it. Through 0.24.0 it read only the
   id and the label, and a pin's label is cut at 80 characters: in the field `find compresión 3` found nothing,
   because the one pin about compression had the label "…vigilar la ratio de compresió...". The grounding focus
   (§1.21) still names nodes by id and label. `limit` is 1–20.

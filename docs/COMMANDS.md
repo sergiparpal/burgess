@@ -489,7 +489,8 @@ asks for a fresh look.
 **`--reexamine` judges rejected proposed nodes again.** With `--reexamine`, the pass also queues the
 rejected proposed nodes the focus names, all of them with no focus, and judges them against the sections of
 your sources (0.20.2). A node rejected before 0.20.2 was judged without them. For example,
-`/burgess:kg-ground --reexamine cliche` judges the rejected clichés again. When a node's support turns up only in
+`/burgess:kg-ground --reexamine cliche` judges the rejected clichés again. To judge one alone, ask for it by its id,
+such as `/burgess:kg-ground --reexamine cliche-plate-tectonics-o2`: through 0.42.2 that brought its siblings too. When a node's support turns up only in
 a search its grounder ran, a second grounder confirms it or rejects the node again, in the same pass.
 
 **`--rejudge` judges grounded claims again** (0.31.0). Every verdict is given under the rules of its day, and
@@ -561,6 +562,7 @@ Run it after every `/burgess:kg-build`, `/burgess:kg-generate` and `/burgess:kg-
 | --- | --- |
 | *(omitted)* | Drain the entire queue: every `unverified` relationship, and every `unverified` *proposed* node (a `/burgess:kg-diverge` pin or a generated idea), then attack the hubs. The nodes `/burgess:kg-build` extracts are not queued: the claims about them are their relationships. |
 | A topic or node name | Focus the pass on that area of the graph, and use it to pick which hubs to attack. Useful when the backlog is large and you care about one region, or when you want a second adversarial pass over a concept you don't trust. |
+| One or more full ids, as the reports write them | Judge those items alone: an idea, a relationship, or the claims of a concept (0.42.3). An id of one word, such as `compression`, is read as a topic. |
 
 The filter is an **ordering and scoping** device only. It never changes the evidence bar: verdict
 logic is identical for filtered and unfiltered items.
@@ -725,7 +727,7 @@ Each source also has a **role** (`primary`: the origin of the fact; `secondary`:
 | --- | --- | --- | --- |
 | action | No | `add` · `find` · `list` · `set` · `policy` | `list` |
 | `add` target | With `add` | one `http(s)://` URL, or one path to a `.md`, `.txt` or `.html` file | — |
-| `find` focus and number | No | words naming the ideas to look for, then how many this run (1–20) | every waiting idea, 6 per run |
+| `find` focus and number | No | words naming the ideas to look for, or their full ids, then how many this run (1–20) | every waiting idea, 6 per run |
 | `set` fields | With `set` | a source's name (`ext-….md`) or one of your notes' file names, then `level=`, `role=`, `marks=`, `note=`, and for a registered source `published=`, `derives_from=`, `title=`, `build=` | — |
 | `policy` fields | No | `required=` (1–4), `notes=` (1–5), `build_from_notes=` (yes/no), `notes_path=` (a path inside the project, `none` or `default`); nothing shows the policy | — |
 
