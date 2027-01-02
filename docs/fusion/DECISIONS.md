@@ -9109,3 +9109,36 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   - After them, the reader read the two pairs with a correction and offered neither. It offered four others, one with its
     loss beside it. «Fusiona todos» accepted it, and the next pass grounded the claim on the passage of the verified one.
 - **Pinned in:** `tests/test_fix_merge_says_what_it_loses.py`.
+
+## An item asked for by its full id is asked for alone (2027-01-02)
+
+- **Found in the fifth end-to-end run.** `/burgess:kg-ground` says to name one item by its full id to judge that one
+  alone. Asked for `cliche-placas-tectonicas-o2`, it took the six clichés of the round.
+- **The cause is the word rule.** A focus was read with the words `related_nodes` matches names by, which leave out the
+  ones under three letters. So `o2` did not count. Measured on the test graphs, that was the mildest of three effects:
+  - An id or a name with no longer word (`k-nn`, `ns-cl`, `o1-o3`, «IA») was left with none, and a focus with no word
+    names everything: 1,295 nodes in the largest graph.
+  - An id whose words all appear in another's (`tectonica-de-placas` in `aceptacion-de-la-tectonica-de-placas`) brings
+    both. It happened to 155 of the 1,295 ids there.
+  - A relationship's id names nothing, since no node holds the words of both its ends. None of 400 did.
+- **Decision (0.42.3):**
+  - A focus made of full ids of the graph, one or more, names those items alone (`groundplan.focus_ids`), nodes and edges
+    alike. A node brings the edges that touch it, as before.
+  - Any other focus is read as words, and the short ones count: two letters or digits, a single digit, a short word with
+    its symbol (`A*`). Used as a focus, no label of six test graphs stopped naming its own node.
+  - `/burgess:kg-sources find` reads its focus with the same two rules.
+- **An id of one word stays a word.** `compression` is a node's id in many graphs and the command's own example of a
+  topic. Every proposed idea's id has a hyphen, so none is affected.
+- **Rejected alternatives:**
+  - *Counting the short words only.* It tells `…-o2` from `…-o1`, and leaves the ids held in others and the
+    relationships.
+  - *A flag for ids.* The user pastes the id a report gives; the engine can tell that it is one.
+  - *Naming nothing when only function words are left.* «todo» is one, and it means everything.
+- **What it narrows:** a concept's hyphenated id typed to mean its topic now takes that concept alone. The same words
+  with spaces take the topic, and the command says so when nothing waits.
+- **Live test:** three passes on copies of the run's project (Claude Code 2.1.316, Opus 5.6).
+  - `--reexamine cliche-placas-tectonicas-o2` launched one grounder for that idea. The released engine queues six.
+  - The id of a waiting relationship had it judged alone. The released engine queues nothing for it.
+  - `tectonica-de-placas`, with nothing waiting, launched no grounder, and the answer said that the hyphenated form is one
+    concept's id and that the words with spaces take the topic.
+- **Pinned in:** `tests/test_fix_focus_by_full_id.py`.

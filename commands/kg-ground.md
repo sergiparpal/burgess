@@ -20,8 +20,17 @@ to need a shell or a file, stop and report it instead of working around it. (Nev
 
 **Arguments, as typed:** `$ARGUMENTS`
 
-An optional focus: a word or a node id (e.g. `betweenness`, `compression`). Pass the line verbatim as
+An optional focus: some words (e.g. `betweenness`, `compression`) or full ids. Pass the line verbatim as
 `kg_ground_plan`'s `focus`, which keeps the items touching a node it names. Empty = the whole queue.
+
+- **Words** name every node whose id or label holds all of them, short ones too (`o2`, `IA`; 0.42.3).
+- **One or more full ids, of ideas, concepts or relationships, name those items alone** (0.42.3): an idea, a
+  relationship, or the claims that touch a concept. An id of one word (`compression`) is read as a word.
+
+Through 0.42.2 the short words were dropped. An idea's id brought its siblings (`…-o2` brought `…-o1` too), and `k-nn`
+brought the whole graph. A relationship's id brought nothing. When full ids queue nothing, say that nothing waits for a
+verdict there, and how to go on: `--rejudge <id>` for a relationship already judged, `--reexamine <id>` for an idea,
+or the same words with spaces for the whole topic.
 
 If the line starts with the word `--reexamine`, drop that word, pass the rest as the focus, and call the plan
 with `reexamine: true` (0.20.2). The plan then also queues the rejected hypothesized nodes the focus names (all of
@@ -29,8 +38,7 @@ them with no focus), marked `"reexamine": true`, to be judged again. Through 0.2
 text, so a node rejected then was judged only against the spans other edges cited. With a focus, it also queues
 the **grounded** nodes a promotion grounded that the focus names (0.24.7), so a grounding can be judged again on
 the user's request: its grounder gets `grounded_on`, the passage it rests on. A grounding is never judged again
-without a focus. A focus keeps the items whose id or label holds every word of it, so name one item by its full
-id to judge that one alone.
+without a focus. Name one item by its full id to judge that one alone.
 
 If the line starts with the word `--rejudge` (0.31.0), the rest is not a focus: it names **grounded claims** (edges)
 or, since 0.32.0, rejected claims named by their ids, that the user wants judged again under the grounders' rules as

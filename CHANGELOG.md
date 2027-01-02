@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.42.3 — 2027-01-02
+
+Asking Burgess to judge one idea by its id now judges that one alone.
+
+### Fixed
+
+- **`/burgess:kg-ground <id>` takes the items whose ids you give, and nothing else.** An idea's id, such as
+  `cliche-plate-tectonics-o2`, also took its siblings (`…-o1`, `…-o3` and so on), since the last part was too short to
+  count. You can give several ids.
+- **A short name no longer judges the whole graph.** `/burgess:kg-ground k-nn`, or `IA`, was read as if you had typed
+  nothing.
+- **You can ask for a relationship by its id.** Until now that found nothing.
+- **`/burgess:kg-sources find` reads ids and short words the same way.**
+
+### What changes in what you type
+
+- The id of a concept, such as `plate-tectonics`, now brings only the claims about that concept. For the whole topic, type
+  the words with spaces: `/burgess:kg-ground plate tectonics`. An id of one word, such as `compression`, still means the
+  topic.
+
+### Checked
+
+- On copies of a test graph (Claude Code 2.1.316): one idea, then one relationship, judged alone by their ids. On six test
+  graphs, the name of every concept still finds that concept.
 ## 0.42.2 — 2027-01-02
 
 Merging two concepts can cost a verified claim. Burgess now tells you which one, and asks before doing it.
