@@ -2049,8 +2049,10 @@ measures the filter the text passed before it was published, never whether a cla
   MathML annotations and invisible operators, so `15×` is copied once rather than as `15×\times`; since 0.23.1,
   `html-text/3`, a page with a `<main>` gives only that part, and sidebars (`<aside>`, `role=complementary`),
   recommendation lists, related-content, sharing, cookie and comment blocks are left out, so a journal page's
-  "Similar content", "Explore related subjects" or "Share this article" never become sections). A copy keeps the
-  rule it was made with in its record's `extractor`. **Never register WebFetch output**: it is
+  "Similar content", "Explore related subjects" or "Share this article" never become sections; since 0.42.5,
+  `html-text/4`, that part starts at the `<main>` whatever the markup left open before it, so one unclosed tag in a
+  menu — HTML asks for `</button>`, and pages omit it — no longer costs the whole page). A copy keeps the rule it
+  was made with in its record's `extractor`. **Never register WebFetch output**: it is
   a small model's answer about the page, not the page. A local `.md`/`.markdown`/`.txt` is copied verbatim;
   `.html`/`.htm` is extracted by the same rule. PDF is refused (`pdf-not-supported`): convert it to Markdown
   and register that file.
@@ -2170,8 +2172,8 @@ measures the filter the text passed before it was published, never whether a cla
   intermediate certificate Windows had not installed yet («unable to get local issuer certificate»), and accepted
   it minutes later.
 - Refusals: `give-url-or-path`, `url-not-http`, `fetch-failed` (with the HTTP status or reason), `too-large`
-  (over 5 MB), `undecodable`, `no-text` (the page needs JavaScript: save its text as `.md` and register the
-  file), `fetch-blocked`, `pdf-not-supported`, `content-type-not-supported`, `file-type-not-supported`, `file-not-found`,
+  (over 5 MB), `undecodable`, `no-text` (the page has no text of its own, usually written by a script: save its
+  text as `.md` and register the file), `fetch-blocked`, `pdf-not-supported`, `content-type-not-supported`, `file-type-not-supported`, `file-not-found`,
   `already-a-configured-source`, `already-in-evidence`, `bad-level`, `bad-role`, `bad-marks`,
   `bad-published`, `derives-from-unknown`, and `already-registered` (the same text, with its `name`, and no item to link). A URL
   registered before with other text is accepted and named in `same_url_as`, so the old copy can be marked
@@ -2386,7 +2388,7 @@ Read a candidate page for an item without registering it (0.24.0). The engine fe
 {"ok": true, "url": "https://example.org/stig", "final_url": "https://example.org/stig", "title": "Stigmergy in software teams",
  "authors": ["Ana Ruiz", "Ben Ode"], "authors_total": 2,
  "doi": "10.1234/stig.2025.7", "published": "2025-03-04", "venue": "Journal of Coordination", "publisher": "",
- "site": "", "chars": 210, "extractor": "html-text/3", "level_hint": 1,
+ "site": "", "chars": 210, "extractor": "html-text/4", "level_hint": 1,
  "level_hint_reason": "declares a journal or conference (Journal of Coordination): level 1 when it is peer-reviewed",
  "passages": [{"text": "Agents coordinate through stigmergy when each trace …", "matched": ["stigmergy", "repository"]}],
  "terms": ["stigmergy", "repository", "traces"]}

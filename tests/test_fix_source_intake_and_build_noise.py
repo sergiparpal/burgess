@@ -205,7 +205,8 @@ def test_html_text_3_keeps_the_main_part_and_drops_the_furniture():
     assert "Experts were slower" in text and "Related work" in text and "Earlier studies" in text
     for gone in ("masthead", "Search", "Similar content", "Explore related", "Sidebar", "More", "Contact"):
         assert gone not in text, gone
-    assert ev.HTML_EXTRACTOR == "html-text/3"
+    # this rule came in with html-text/3; the version is 4 since 0.42.5, where the main part starts
+    assert ev.HTML_EXTRACTOR == "html-text/4"
 
 
 def test_a_main_part_of_divs_ends_at_its_own_closing_tag():
