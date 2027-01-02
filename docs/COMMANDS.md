@@ -1491,6 +1491,18 @@ A general concept and a particular case of it look alike, and must stay apart.
   other, say so: «Fusiona 7 y deja el tipo operation». Through 0.39.0 two concepts of different types could not be merged
   at all, and 24 of those 70 pairs are like that.
 
+**A merge can lose a verified claim, and Burgess tells you first** (since 0.42.2). It happens in two cases:
+
+- **Both concepts have the same claim, verified for one and rejected for the other.** The rejection stays.
+- **A verified claim relates the two concepts to each other.** It is deleted, because they are now one.
+
+The report shows those claims under the pair, and naming the pair accepts the loss. If one appears only when merging,
+because of another merge you asked for at the same time, Burgess stops at that pair and asks you. When a verifier had
+corrected one concept with the other, the report says so: that pair is best left apart.
+
+A claim that stayed rejected gets another look: the next `/burgess:kg-ground` judges it again with the passage of the
+verified one. Through 0.42.1 a merge did not say what it lost.
+
 **The concept that stays remembers the other name** (since 0.40.0). Its note in `canon/` lists it under `also_called`.
 From then on, a build whose section writes the other name uses that concept instead of creating it again, and a
 question asked with either name finds it. You can add a name to that list by hand, or take one out: it is a list in the

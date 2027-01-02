@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.42.2 — 2027-01-02
+
+Merging two concepts can cost a verified claim. Burgess now tells you which one, and asks before doing it.
+
+### Fixed
+
+- **The question about repeated concepts shows what each merge would lose.** When one of the two concepts has a claim
+  verified and the other has the same claim rejected, the merge leaves it rejected. And a verified claim that relates the
+  two is deleted. Until now that happened without a word.
+- **A merge that would lose a verified claim stops and asks.** It can happen even when the list showed no loss, because of
+  another merge you asked for at the same time.
+- **The claim left rejected gets another look.** The next `/burgess:kg-ground` judges it again with the passage of the
+  verified one. The same goes for a claim nobody had judged yet, when the merge joins it to a rejected one.
+- **The search for repeated concepts no longer offers a concept and its correction as one,** when the correction came from
+  `/burgess:kg-ground` and merging them would undo it.
+
+### What to do with a graph you already have
+
+- Nothing. Burgess does not review the merges you have already made.
+
+### Checked
+
+- On two copies of a test graph (Claude Code 2.1.316). In one, 17 of 18 merges were made, and the one that lost a verified
+  claim stopped and asked. In the other, the list showed the loss before asking. Of the two claims left rejected, the next
+  `/burgess:kg-ground` verified one again and rejected the other.
 ## 0.42.1 — 2027-01-02
 
 An idea rejected before and then found in a source is no longer left waiting for its second check.

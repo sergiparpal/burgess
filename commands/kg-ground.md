@@ -208,9 +208,10 @@ changed, so it may now be supportable and deserves a second look. The grounder q
 verdicted items on its own: these flags are how they come back up, and since 0.22.4 the plan queues them.
 
 0. When the plan's `queue.restated` is above 0 (0.38.32), a build read that many judged claims stated in a passage no
-   grounder has judged them on. They are in the batches already, marked `re-examine` (or `span gone`), whatever the
-   advisory below lists: say how many come back for this. Through 0.38.31 the build dropped what it had read, and such a
-   claim stayed rejected while the notes stated it.
+   grounder has judged them on, or a merge joined them to a claim with another verdict (0.42.2). They are in the
+   batches already, marked `re-examine` (or `span gone`), whatever the advisory below lists: say how many come back
+   for this. Through 0.38.31 the build dropped what it had read, and such a claim stayed rejected while the notes
+   stated it.
 1. In Stage 0's `kg_context` advisory, read `advisory.reexaminable_verdicts[]` and its `_total`. Each entry is
    `{item_id, kind: "node"|"edge", state: "failed"|"rejected", reason, files}`. (Empty when the source set has not
    moved since these items were judged — the common case; if so, skip to Stage 1.) The `reason` says what changed
@@ -314,7 +315,8 @@ re-examination. A rejected edge may also come with since_rejection, the paragrap
 since it was rejected, whatever their words: if one of them states the claim, ground it with that passage as
 support_span, verbatim; the engine holds that grounding for a second grounder and moves the claim's span there once
 it is confirmed, so report it as held. If none does, judge it on its span as before. An item judged before may come
-with restated: passages an extraction has since read as stating the claim, which no grounder judged it on. Read them
+with restated: passages an extraction has since read as stating the claim, which no grounder judged it on, or the
+passage of another claim that a merge of two concepts made one with it. Read them
 first. If one states the claim, ground it with that passage as support_span, verbatim (held for a second grounder when
 kg_ground says so); if none does, judge the item as its mark says, and say in your note what the passage says instead.
 An item marked span gone has
@@ -540,9 +542,10 @@ List every claim whose passage had left its file (0.27.0) apart: each one whose 
 now cites, and each one now obsolete, with what the grounder says the text says now. An obsolete claim is not a
 refutation, and it comes back if its sentence does. Name the files `files_missing` listed, if any.
 
-List apart every claim judged again because a build read it stated elsewhere (0.38.32, the items whose grounder names
-`restated`): grounded on that passage, held for or confirmed by a second grounder when the engine asked for one, or
-rejected again, with what the passage says instead. Quote the passage in each case.
+List apart every claim judged again because a build read it stated elsewhere, or because a merge joined it to one with
+another verdict (0.38.32, 0.42.2, the items whose grounder names `restated`): grounded on that passage, held for or
+confirmed by a second grounder when the engine asked for one, or rejected again, with what the passage says instead.
+Quote the passage in each case.
 
 List every grounding judged again with `--reexamine` (0.24.7), each re-confirmed or withdrawn, with the reason the
 grounder gave: a withdrawn pin is back among the waiting pins, recorded unsupported, and its old support stays in
@@ -615,7 +618,10 @@ something else says nothing about the pair. If the user accepts, perform the mer
 deliberate node-merge tool: it rewrites + dedups the colliding edges
 (negative information stays sticky, `grounded` beats `unverified`, no verdict is forged) and re-keys any
 surviving verdict so the reconciler (§1.8) does not re-quarantine it. (`kg_rename` will NOT do this — it refuses a
-target-id collision.)
+target-id collision.) When it refuses because the merge would lose verified claims (`would_lose`, 0.42.2), nothing was
+merged: say in words which claims, and that each would become rejected because the other node holds it rejected, with
+the reason, or be deleted because it relates the two. Ask again, and pass `user_accepts_loss: true` only if the user
+still wants the merge. The next `/burgess:kg-ground` judges the claims in `judged_again`.
 
 ## Invariants this command upholds
 

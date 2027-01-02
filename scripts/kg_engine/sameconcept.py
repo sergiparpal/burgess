@@ -12,8 +12,10 @@ concepts are new, one line of text for each, cut into answers a tool can give wh
 claims quote. It judges nothing and merges nothing. The user says which pairs to merge (`KGEngine.kg_merge`)."""
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
+from .groundplan import NOTE_SEPARATOR, lead_of
 from .model import EpistemicState, Node, Provenance, UNDECLARED_TYPE, slug
 
 # How much of a concept's definition its line shows. Without the definitions of the concepts already in the graph, a
@@ -29,6 +31,11 @@ PART_CHARS = 80_000
 # The pairs one call reads the passages of: about 2,000 characters each.
 MAX_PAIRS = 40
 MAX_WHY_CHARS = 200
+# What a merge would lose (0.42.2): how many of the verified claims are shown, and how much of a rejection's reason.
+MAX_LOST = 10
+REASON_CHARS = 300
+# How a grounder opens the reason of a rejection (`agents/grounder.md`, the note of a verdict).
+_REASON = re.compile(r"(?:vague|no-support|wrong-relation|wrong-node)\b")
 
 _DEAD = frozenset({EpistemicState.REJECTED, EpistemicState.FAILED, EpistemicState.OBSOLETE})
 
@@ -112,3 +119,49 @@ def concept_view(node: Node, quoted: "dict[str, list[dict]]", beside: str, clean
             "body": _flat(node.body, VIEW_DEFINITION_CHARS, clean),
             **({"also_called": list(node.also_called)} if node.also_called else {}),
             "claims": [{"claim": r["claim"], "span": _flat(r["span"], PASSAGE_CHARS, clean)} for r in rows]}
+
+
+# ---- what a merge would lose (0.42.2) ----------------------------------------------------------------------
+
+def claim_text(edge) -> str:
+    return f"{slug(edge.source)} {edge.relation} {slug(edge.target)}"
+
+
+def rejection_reason(notes: "str | None") -> str:
+    """The reason of the latest rejection in an edge's notes, or "" when no segment opens with one."""
+    found = [s for s in (notes or "").split(NOTE_SEPARATOR) if _REASON.match(s)]
+    return found[-1] if found else ""
+
+
+def lost_claim(was, stands, against, clean=str) -> dict:
+    """One verified claim a merge would lose, for the user and for the reader. ``was`` is the edge (or the idea, a
+    node) before the merge,
+    ``stands`` the one left at its id after it (None when the merge drops the claim), and ``against`` the rejected or
+    failed edge, as it was, that it folds into.
+
+    ``corrects`` marks the claim a grounder wrote as the right form of that rejected one (its lead): it read the
+    passage and told the two concepts apart, which is the best sign that they are not one."""
+    if isinstance(was, Node):     # a verified idea, whose verdict goes with its node
+        return {"id": was.id, "claim": _flat(was.label, PASSAGE_CHARS, clean), "becomes": "dropped",
+                "why": "it is an idea verified by itself, and the concept it would join is not verified"}
+    row = {"id": was.id, "claim": claim_text(was), "span": _flat(was.span, PASSAGE_CHARS, clean)}
+    if stands is None:
+        return {**row, "becomes": "dropped", "why": "it relates the two concepts, and one concept has no relation to itself"}
+    row["becomes"] = stands.epistemic_state.value
+    if against is not None:
+        reason = _flat(rejection_reason(against.notes), REASON_CHARS, clean)
+        row["against"] = {"id": against.id, "claim": claim_text(against), **({"reason": reason} if reason else {})}
+        lead = lead_of(against.notes)
+        if lead and (slug(lead[0]), lead[1], slug(lead[2])) == (slug(was.source), was.relation, slug(was.target)):
+            row["corrects"] = True
+    return row
+
+
+def losses(lost, clean=str) -> "dict | None":
+    """``{"verified": how many, "claims": the first MAX_LOST}`` of the ``(was, stands, against)`` a merge would lose,
+    those a grounder wrote as corrections first; or None when it loses none."""
+    rows = [lost_claim(*x, clean) for x in lost]
+    if not rows:
+        return None
+    rows.sort(key=lambda r: not r.get("corrects"))
+    return {"verified": len(rows), "claims": rows[:MAX_LOST]}

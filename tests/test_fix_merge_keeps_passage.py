@@ -68,7 +68,7 @@ def _seed(eng, *, folded_span: str = TWO, kept_state: str = "grounded", folded_s
 
 
 def _merged(eng) -> Edge:
-    out = eng.kg_merge("a-star-is-optimal", "a-star-optimality")
+    out = eng.kg_merge("a-star-is-optimal", "a-star-optimality", user_accepts_loss=True)   # one test loses a grounding
     assert out["ok"], out
     assert [d["id"] for d in out["edges_deduped"]] == [KEPT]
     (edge,) = [e for e in eng.canon.all_edges() if e.id == KEPT]

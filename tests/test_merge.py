@@ -58,7 +58,7 @@ def test_merge_preserves_failed_negative_information(engine):
     # ground b's edge so the collision is failed (a) vs grounded (b)
     engine.kg_ground(edge_id("b", "defends_against", "c"), "grounded", by="agent")
 
-    out = engine.kg_merge("a", "b")
+    out = engine.kg_merge("a", "b", user_accepts_loss=True)   # the grounded claim goes (0.42.2)
     assert out["ok"], out
     e = next(e for e in engine.canon.all_edges() if e.id == "e_b__defends-against__c")
     assert e.epistemic_state == EpistemicState.FAILED   # failed dominates grounded — never pruned

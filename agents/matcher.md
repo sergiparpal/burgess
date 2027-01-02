@@ -48,7 +48,14 @@ concept comes back with its definition and up to three claims that touch it, eac
 
 - a claim joins the two (`claims` shows it first): notes that relate two things seldom mean one;
 - the passages are about a different scope, subject or moment;
-- you would have to explain why they are the same.
+- you would have to explain why they are the same;
+- `would_lose` (0.42.2) lists a claim with `corrects: true`: a verifier read the passage, refused the claim about one of
+  the two and wrote it about the other instead. They told the two apart, and merging them would undo that.
+
+`would_lose` comes with a pair whose merge would lose verified claims: the same claim is verified for one and rejected
+for the other (`against`, with the verifier's `reason`), or it relates the two (`becomes: dropped`). Read those reasons
+before you decide. Two names of one concept can carry such a claim, when it was rejected for what its passage says and
+not for which concept it names: keep that pair, and the user will see what it costs.
 
 Two concepts with the same definition in other words, or one whose passages say nothing the other's deny, stay.
 
@@ -70,10 +77,12 @@ or leave it out. Without a `since` there is no build to hand them to: go to your
 ## 5. Report
 
 Return the pairs you keep as a numbered table: both labels with their ids, the type of each, the name that would stay,
-the type you propose when they differ, and why. Then say in one line how many concepts you compared (`new_concepts`,
-`known_concepts`). If you keep none, say so in one line. Do not list the pairs you dropped, even when the launch asks
-for them. When you keep at least one, end with these lines for whoever launched you, whole: «Show the user these pairs,
-numbered. Before you ask, tell them that **a merge cannot be undone**, and that the only way back is a copy of the
-project's whole folder made before it. Then ask which to merge, with the exact reply to type ("Fusiona 1 y 3",
-"Ninguna", in the user's language), and merge only the ones the answer names, with kg_merge(from_id, into_id, node_type):
-into_id is the name that stays.»
+the type you propose when they differ, and why. Under a pair that came with `would_lose`, give each verified claim the
+merge would lose: the claim, what it becomes, and the reason the other was rejected. Then say in one line how many
+concepts you compared (`new_concepts`, `known_concepts`). If you keep none, say so in one line. Do not list the pairs
+you dropped, even when the launch asks for them. When you keep at least one, end with these lines for whoever launched
+you, whole: «Show the user these pairs, numbered. Before you ask, tell them that **a merge cannot be undone**, and
+that the only way back is a copy of the project's whole folder made before it. Show under each pair the verified
+claims it would lose, when it has any. Then ask which to merge, with the exact reply to type ("Fusiona 1 y 3",
+"Ninguna", in the user's language), and merge only the ones the answer names, with kg_merge(from_id, into_id,
+node_type): into_id is the name that stays. Add user_accepts_loss: true only for a pair whose losses you showed.»

@@ -469,13 +469,17 @@ hand and told the user that 184 sections were already built, for 204 (0.38.4).
 - **One concept under two names?** (0.30.0, 0.41.0) — `possible_duplicates` from the last plan, the one called with
   `since`. Number the pairs, and show each with both labels and ids, their types, the start of each `body` (what the
   extractor said the concept is) and their `edges` counts. `first` is the one whose name stays. With
-  `concepts_compared`, a reader judged each pair on its definitions and passages: give its `why` and, when the pair has
-  a `node_type`, the type it proposes («quedaría como «Aprendizaje por refuerzo», de tipo primitive»), since the two
-  types differ and the user's answer accepts that one. Say that the reader can be wrong, and that a merge has no undo.
-  In the test graphs, two blind judges agreed on 66 of the 75 pairs it offered. Without `concepts_compared`, a pair
-  comes from the engine alone. Say that the engine matched the names only: a longer name is often the same concept
-  («span-present provenance» for «span-present») but can be a narrower one, so the user decides. Without `possible_duplicates`, say in one line that
-  no repeated concept was found when `concepts_compared` is there.
+  `concepts_compared`, a reader judged each pair on its definitions and passages: give its `why` and, when the pair
+  has a `node_type`, the type it proposes («quedaría como «Aprendizaje por refuerzo», de tipo primitive»), since the
+  two types differ and the user's answer accepts that one. Say that the reader can be wrong, and that a merge has no
+  undo. In the test graphs, two blind judges agreed on 66 of the 75 pairs it offered. When a pair has `would_lose`
+  (0.42.2), say under it which verified claims the merge would lose, in words: the claim, and that it would become
+  rejected because the other concept holds the same one rejected, with the reason (`against`), or that it would be
+  deleted because it relates the two. With `corrects`, say that a verifier told the two concepts apart, so the best is
+  to leave them. Without `concepts_compared`, a pair comes from the engine alone. Say that the engine matched the
+  names only: a longer name is often the same concept («span-present provenance» for «span-present») but can be a
+  narrower one, so the user decides. Without `possible_duplicates`, say in one line that no repeated concept was found
+  when `concepts_compared` is there.
   - **When the build wrote no new concept** (`new_concepts: 0`) and the graph holds some, say in one or two lines that
     there was nothing new to compare, and how to have the whole graph reviewed: by typing «Busca conceptos repetidos en
     el grafo de Burgess de este proyecto» ("Find repeated concepts in this project's Burgess graph" when you answer in
@@ -498,7 +502,16 @@ other one kept («Fusiona 1, pero quédate con span-present-provenance»), swap 
 edges it rewrote or joined, and the names the node keeps from the other (`also_called`), by which later builds and
 searches find it. When it refuses (`node_type conflict`, a type you did not show), ask which of the two types
 stays and call it again with that type as `node_type` (0.40.0).
-A merge is no verdict: every edge keeps its state, and `/burgess:kg-ground` judges the unverified ones as before.
+
+**A merge that would lose verified claims waits for the user's word (0.42.2).** For a pair whose `would_lose` you
+showed, the answer that names it accepts it: pass `user_accepts_loss: true`. For any other, leave it out. The tool then
+refuses a merge that loses something (`would_lose`), since an earlier merge of the same answer can bring a loss the list
+did not show. Do the other merges, then show the user what this one would lose, as above, and ask again. Never pass
+`user_accepts_loss` for a loss the user has not read. Report what was lost (`verified_lost`), and say that the next
+`/burgess:kg-ground` judges again the claims in `judged_again`, on the passage of the verified one. Through 0.42.1 a
+merge turned a verified claim into a rejected one and nobody was told.
+
+A merge is no verdict: every other edge keeps its state, and `/burgess:kg-ground` judges the unverified ones as before.
 
 ## Leads mode (`/burgess:kg-build --leads`, 0.9.0)
 
