@@ -453,6 +453,15 @@ read as text, never a `description`, which on most sites is a teaser. A bot chec
 the engine, is refused as `fetch-blocked` by the script it runs (`_CHALLENGE_SCRIPTS`), with the advice to save the
 page from a browser, and no longer as `no-text`.
 
+**A page's own text starts at its main part (0.42.5).** `_Extractor` drops the subtrees of `_SKIP` (script, style,
+nav, footer, form, button…) by counting each open one and decrementing at its end tag, and only `<body>` reset that
+counter. HTML asks for `</button>` and every browser recovers from a missing one, so one unclosed tag in a menu made
+the parser skip the rest of the document: three NHLBI (NIH) pages read as 0 characters in the end-to-end test of
+2027-01-02 and were refused `no-text`, whose reason (the page may need JavaScript) was not the cause. The counter is
+now cleared where the page's own text begins, at the `<main>` or `role="main"` that `_MAIN_RE` found, as it already was
+at `<body>` (`html-text/4`). A page with neither has nothing that says where its text starts, so there an unclosed tag
+still hides what follows it, and the copy is refused rather than registered short.
+
 **Ideas attacked (0.25.0).** `/burgess:kg-sources find` searches for and against, and its scouts record each proposal's stance. A source a proposal says `refutes` an idea, or one registered `against_items`, is recorded in `found_against` (`KGEngine._found_items`) and does not wake the idea to be grounded. `kg_ground_plan` lists the live `[diverge]` pins with such a usable source and no attack since in `pin_attacks` (`_pin_attacks`). Stage 2 gives them to the adversarial grounder, which judges them on `kg_ground_item`'s `against_context`.
 
 The adversarial contract says what refutes an idea: its own mechanism failing for its purpose, or the contrary of it. A limit or a refuted neighbour is recorded with `kg_record_attack`. A refutation writes the counter-edge and `kg_ground(failed, refuted_by)` on the pin, which the engine always holds (`_hold_refutation`). A second grounder confirms it from the plan's `confirm` batch: a `failed` is permanent, so the attacker alone never decides it. A pin is never a hub, so through 0.24.7 no idea was ever attacked.

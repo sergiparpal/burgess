@@ -143,8 +143,10 @@ _ACCEPT = "text/html,application/xhtml+xml,text/plain;q=0.9,text/markdown;q=0.9,
 # The fixed HTML rule's version, recorded with each copy. 2 (0.22.1) drops MathML annotations and invisible
 # math operators: version 1 copied the LaTeX source beside each rendered formula (`15×\times`, field arXiv copy
 # of 2026-11-22). 3 (0.23.1) keeps only a page's <main> when it has one and leaves out page furniture
-# (`_FURNITURE_RE`). A copy keeps the version it was made with: its hash is its record's.
-HTML_EXTRACTOR = "html-text/3"
+# (`_FURNITURE_RE`). 4 (0.42.5) starts a page's own text at its <main> whatever the markup left open before it,
+# so one unclosed tag no longer costs the whole page (`_Extractor.handle_starttag`).
+# A copy keeps the version it was made with: its hash is its record's.
+HTML_EXTRACTOR = "html-text/4"
 # The copy of a page that holds the site's record of an article and not its text (0.38.26, `_from_record`).
 RECORD_EXTRACTOR = "page-record/1"
 VERBATIM = "verbatim"
@@ -932,7 +934,15 @@ class _Extractor(HTMLParser):
         if self.scoped and not self.main_tag and tag not in _VOID:
             a = {k.lower(): (v or "") for k, v in attrs if k}
             if tag == "main" or a.get("role", "").strip().lower() == "main":
+                # The page's own text starts here, whatever was left open before it, so a `_SKIP` subtree the
+                # markup never closed does not swallow it (0.42.5; `body` has the same rule above). HTML asks for
+                # `</button>`, and browsers recover from a missing one; this parser counted the tag and kept
+                # skipping, so one unclosed `<button>` in a menu cost the whole page. On 2027-01-02 three NHLBI
+                # (NIH) pages read as 0 characters that way: the first opens 4 buttons and closes 2, both the
+                # search form's submit, and its `<main>` reads as 3,119 characters. `add <url>` answered
+                # `no-text`, whose reason (the page may need JavaScript) was not the cause.
                 self.main_tag, self.main = tag, 1
+                self.skip = 0
                 return
         elif self.main_tag == tag:
             self.main += 1

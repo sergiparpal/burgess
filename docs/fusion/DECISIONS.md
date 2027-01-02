@@ -9168,3 +9168,29 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   named the command. Told to do it anyway, it refused, and the canon stayed byte-identical. Two rejected clichés merged,
   and the one left had the reasons of both.
 - **Pinned in:** `tests/test_fix_merge_keeps_a_rejection.py`.
+
+## One unclosed tag no longer costs a whole page (2027-01-02)
+
+- **Found in the sixth end-to-end test** (0.42.4 on Windows, graph `prueba-e2e-6`): three pages of the NIH's NHLBI read
+  as 0 characters and were refused `no-text`, whose reason — that the page may need JavaScript — was not the cause.
+- **What happened.** `_Extractor` drops the subtrees of `_SKIP` (script, style, nav, footer, form, button…) by counting
+  each open one in `self.skip` and decrementing at its end tag, and only `<body>` put the counter back to 0. HTML asks
+  for `</button>` and every browser recovers from a missing one; this parser kept skipping to the end of the document.
+  The page that showed it opens four buttons and closes two, both of them the search form's submit, before its `<main>`,
+  which holds 3,119 characters as the rule reads them.
+- **Decision (0.42.5):** a page's own text starts at its `<main>` (or `role="main"`) whatever the markup left open before
+  it, exactly as it already did at `<body>`, and the rule's version becomes `html-text/4`. The comparison is the one the
+  0.23.1 scoping already made: nothing before the main part is the page's own text, so no subtree opened before it can
+  still be open inside it.
+- **Rejected alternatives:**
+  - *Auto-closing a `<button>` at the next block element,* which is close to what HTML's own parser does (a button holds
+    phrasing content only). It would let the text of real buttons — menu labels — into the copy, and pages nest `<div>`s
+    inside buttons often enough that the rule would fire where nothing is broken.
+  - *Tracking the skip subtree by its tag, as the furniture rule does.* It tells which tag is open, which changes nothing:
+    an unclosed tag still never closes.
+  - *Rewording the refusal alone.* The page is readable; a better excuse for losing it is not the fix.
+- **Limit, stated in the changelog:** a page with no main part has nothing that says where its own text begins, so there
+  an unclosed tag still hides what follows it. Such a page is refused, never registered short.
+- **Left as it was:** the `no-text` refusal and its advice (save the text as a `.md` file), which is still the way out of
+  a page whose text a script writes; the reference no longer gives JavaScript as the cause.
+- **Pinned in:** `tests/test_fix_unclosed_tag_before_main.py`.

@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.42.5 — 2027-01-02
+
+A page with an unclosed tag in its menu is read instead of refused.
+
+### Fixed
+
+- **Registering a web page no longer loses it over one unclosed tag.** Burgess drops a page's menus, scripts, forms and
+  buttons, and it counted each one until its closing tag. HTML asks for `</button>`, every browser recovers from a
+  missing one, and Burgess did not: from the unclosed tag on it skipped the rest of the page, so `/burgess:kg-sources
+  add <url>` answered that the page has no text the engine can read and that it may need JavaScript, which was not the
+  cause. A page's own text now starts at its `<main>` part whatever the markup left open before it, as it already did at
+  `<body>`. Three pages of the NIH's NHLBI read as nothing that way in the end-to-end test of 2027-01-02; the first one
+  now reads as 3,119 characters.
+- **The advice the refusal gives is still the way out** when a page truly has no text (one written by a script, for
+  instance): save its text as a `.md` file and register that file.
+
+### What to do with a graph you already have
+
+- Nothing. If a page was refused for this reason, register it again: `/burgess:kg-sources add <url>`. A copy you already
+  have is untouched, and each one records the rule that made it (now `html-text/4`).
+
+### Limit
+
+- A page with no `<main>` part and no `role="main"` has nothing that says where its own text starts, so there an
+  unclosed tag still hides what follows it. The page is refused rather than registered short.
+
+### Checked
+
+- On the page that showed it (NHLBI, «Sleep Deprivation and Deficiency»: 4 buttons opened, 2 closed, both of them the
+  search form's submit) and on six new tests, among them a page that is nothing but a menu, which is still refused.
+
 ## 0.42.4 — 2027-01-02
 
 Merging no longer makes Burgess forget why it rejected an idea.
