@@ -4847,6 +4847,11 @@ class KGEngine:
         skipped = 0
         reexamined = 0
         for n in nodes:
+            # A verdict is held on it: queued only to be confirmed, below. Since 0.42.1 for every state, so that
+            # `--reexamine` on a rejected idea whose grounding is held, or on a grounded one whose refutation is,
+            # lists it once. Through 0.42.0 only the unverified ones were left out here.
+            if ("node", n.id) in holds:
+                continue
             if (reexamine and n.epistemic_state == EpistemicState.REJECTED and n.id in in_focus
                     and n.provenance == Provenance.HYPOTHESIZED):
                 # a rejection judged again on request (0.20.2), queued with the other hypotheses
@@ -4866,8 +4871,6 @@ class KGEngine:
                 skipped += 1
                 continue
             pinned = DIVERGE_MARK in (n.body or "")
-            if ("node", n.id) in holds:
-                continue   # queued only to be confirmed, below
             if unsupported and waits("node", n):
                 unsupported_waiting += 1
                 continue
@@ -4895,8 +4898,8 @@ class KGEngine:
                 if item is None or item.epistemic_state != EpistemicState.REJECTED or item_id in queued_ids:
                     continue
                 if (kind, item_id) in holds:
-                    # a grounding held on a rejected claim: judged again on request (0.32.0), or grounded on another
-                    # passage of its file (0.33.0); confirmed below
+                    # a grounding held on a rejected claim or idea: judged again on request (0.32.0), grounded on
+                    # another passage of its file (0.33.0), or found by its grounder's own search; confirmed below
                     continue
                 if kind == "edge":
                     if focus and slug(item.source) not in in_focus and slug(item.target) not in in_focus:
@@ -4928,14 +4931,17 @@ class KGEngine:
         live = (EpistemicState.UNVERIFIED, EpistemicState.GROUNDED)
         for (hkind, hid) in holds:
             held_item = node_by_id.get(hid) if hkind == "node" else edge_by_id.get(hid)
-            # a rejected claim too when a grounding of it is held: one judged again on request (0.32.0), or one
-            # grounded on another passage of its file (0.33.0)
+            # a rejected claim too when a grounding of it is held: one judged again on request (0.32.0), one
+            # grounded on another passage of its file (0.33.0), or one grounded after its grounder's own search.
+            # Since 0.42.1 a rejected idea too, which only that search gets held: a source that bears on it came, or
+            # the user asked with `--reexamine`. Through 0.42.0 this row took edges alone, and the loops above leave
+            # a held item to it, so the idea was in no plan: it stayed rejected, with its grounding waiting for a
+            # second grounder nobody launched and no report saying so (the end-to-end run of 2027-01-01).
             held_grounding = (holds[(hkind, hid)].get("verdict") or EpistemicState.GROUNDED.value) \
                 == EpistemicState.GROUNDED.value
             if held_item is None or not (held_item.epistemic_state in live
                                          or (hkind == "edge" and held_item.epistemic_state == EpistemicState.OBSOLETE)
-                                         or (hkind == "edge" and held_item.epistemic_state == EpistemicState.REJECTED
-                                             and held_grounding)):
+                                         or (held_item.epistemic_state == EpistemicState.REJECTED and held_grounding)):
                 continue
             if hkind == "node" and hid not in in_focus:
                 continue
@@ -7524,7 +7530,8 @@ class KGEngine:
         if hold is not None:
             names = (self._claim_names(item, self._canon_baseline()) if kind == "edge"
                      else self._node_names(item))   # the section its passage is shown in (0.38.5)
-            out["confirm"] = self._confirm_view(hold, scrub, gone=bool(gone), names=names)
+            out["confirm"] = self._confirm_view(hold, scrub, gone=bool(gone), names=names,
+                                                rejected=item.epistemic_state == EpistemicState.REJECTED)
         return out
 
     def _search_context(self, kind: str, item_id: str, scrub, against: bool = False) -> "dict | None":
@@ -7642,7 +7649,8 @@ class KGEngine:
             return 0, {}
         return size, last
 
-    def _confirm_view(self, hold: dict, scrub, gone: bool = False, names: "list[str] | None" = None) -> dict:
+    def _confirm_view(self, hold: dict, scrub, gone: bool = False, names: "list[str] | None" = None,
+                      rejected: bool = False) -> dict:
         """What a second grounder judges a held verdict by: the passage the first one cited, the section around it,
         the words its search used, and the rule. A held refutation (0.25.0) shows the counter-edge instead. For a
         claim whose passage left its file (`gone`, 0.28.3) the held verdict is a move, and the rule says to decline
@@ -7651,7 +7659,11 @@ class KGEngine:
         withdrawal: the claim's own span and section, and the rule, without the first grounder's reason. On a
         rejected claim (0.32.0) it is a grounding, shown the same way. A grounding on a passage elsewhere in a
         rejected claim's file (0.33.0, `move`), on request or not, shows that passage and the span it would move
-        from (`was_span`)."""
+        from (`was_span`).
+        On an item that is ``rejected`` (0.42.1), a grounding its grounder's own search found is declined by
+        rejecting the item again, and the view says `was: "rejected"`. Through 0.42.0 its rule was the unverified
+        item's, to leave it unverified and record it: the engine refuses both for a rejected item, so a second
+        grounder who followed it answered nothing and the hold stayed open."""
         span = str(hold.get("span") or "")
         context = self._span_context(span, str(hold.get("support_file") or ""), scrub, names) if span else None
         if hold.get("move"):
@@ -7710,11 +7722,19 @@ class KGEngine:
                     "passages with its own words. Judge only whether this passage, read in its context, states the "
                     "claim. Ground it with this span as support_span (the engine moves the claim's span there), or "
                     "mark it obsolete with a note on what the passage lacks; you cannot search for others")
+        elif rejected:
+            rule = ("this item was rejected, and another grounder would ground it on this passage, found after asking "
+                    "for passages with its own words. Judge only whether this passage, read in its context, states "
+                    "the item. If it does, ground it with this span, which confirms it: the rejection is overturned. "
+                    "If it does not, reject it again with a note on what the passage lacks, which declines it. Never "
+                    "leave it unverified or record it unsupported: both are refused for a rejected item. You cannot "
+                    "search for others")
         else:
             rule = ("another grounder found this support after asking for passages with its own words. Judge "
                     "only whether this passage, read in its context, states the item. Ground it with this "
                     "span, or leave the item unverified and record it; you cannot search for others")
-        return {"verdict": "grounded", "span": scrub(span) if span else None,
+        return {"verdict": "grounded", **({"was": EpistemicState.REJECTED.value} if rejected and not gone else {}),
+                "span": scrub(span) if span else None,
                 "support_note": scrub(hold.get("support_note") or "") or None,
                 "context": context, "terms": hold.get("terms") or [], "held_at": hold.get("at"), "rule": rule}
 

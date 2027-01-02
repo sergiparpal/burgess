@@ -301,7 +301,7 @@ support you find after that is held for a second grounder, and kg_ground answers
 it as held and do not record it unsupported. An item marked confirm carries confirm, a passage another
 grounder cited after its own search: judge only whether that passage states the item, with no search of your
 own, and ground it with that span or record it unsupported (one that also comes with span_gone: mark it obsolete
-instead). An item marked re-examine that is grounded was
+instead; one whose confirm.was is rejected: reject it again instead). An item marked re-examine that is grounded was
 grounded before and is judged again on request: its grounded_on holds the passage it rests on. Ground it again if
 that passage states the node itself; if it states only a neighbouring claim, withdraw a [diverge] pin's support
 with kg_ground(verdict "unverified", note saying what the passage lacks) and reject any other node no-support.
@@ -417,7 +417,9 @@ a batch of its own. Launch that batch like any other, as its own `kg-grounder` i
 written `(node, confirm)` or `(edge, confirm)`. Never hand it back to the grounder that was held: a new launch
 is a new grounder, and that is the point. The engine cannot tell grounders apart; this command does. Since 0.28.3
 this includes a claim whose passage left its file, moved to a passage its grounder found with words of its own: the
-second grounder confirms the move or marks the claim obsolete. Since 0.31.0 it includes the rejection or the
+second grounder confirms the move or marks the claim obsolete. Since 0.42.1 it includes an idea rejected before,
+which its grounder would ground on a passage that search found: a second grounder confirms it or rejects the idea
+again. Since 0.31.0 it includes the rejection or the
 withdrawal of a claim judged again on request (`--rejudge`): a grounding overturned by one grounder's reading would
 undo another's, so a second grounder confirms it or grounds the claim again. Since 0.32.0 it includes the grounding
 of a rejected claim judged again on request: a second grounder confirms it or rejects the claim again. Since 0.33.0

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.42.1 — 2027-01-02
+
+An idea rejected before and then found in a source is no longer left waiting for its second check.
+
+### Fixed
+
+- **`/burgess:kg-ground` gives such an idea its second grounder, in the same pass.** When a grounder finds the support of an
+  idea only after searching with words of its own, a second one has to confirm it. For an idea that had been rejected, that
+  second check was never launched: the idea stayed rejected, and the report did not say that anything was waiting.
+  - You could only get it by naming the idea with `--reexamine`.
+- **The second grounder is told how to say no.** For a rejected idea or relation it was told to leave it unverified, which
+  Burgess refuses. Now it rejects it again, and that settles it.
+- **`--reexamine` no longer lists twice a verified idea whose refutation waits for a second grounder.**
+
+### What to do with a graph you already have
+
+- Nothing. If an idea of yours was left waiting, the next `/burgess:kg-ground` picks it up.
+
+### Checked
+
+- On two copies of the graph where it was found (Claude Code 2.1.316): with a good passage, the second grounder confirmed
+  the idea. With one that fell short, it rejected it again.
+
 ## 0.42.0 — 2027-01-02
 
 Burgess now reads the text before a file's first heading. Until now it skipped it without telling you.

@@ -9043,3 +9043,31 @@ Every kickoff answer, every default applied on timeout, every judgment call. One
   too, so what an opening yields depends on the model and not on where the text stands. The rejected idea, judged again
   with `--reexamine`, was grounded on a passage of the introduction.
 - **Pinned in:** `tests/test_feat_preamble_section.py`.
+
+## A grounding held on a rejected idea reaches its second grounder (2027-01-02)
+
+- **Found in the fifth end-to-end run.** A grounder judged a rejected idea again, asked for passages with words of its
+  own, and grounded it. The engine held the verdict for a second grounder, as it does with anything such a search finds
+  (0.24.6). Two later passes did not list the idea, and their reports said nothing was waiting. It stayed rejected until
+  `--reexamine` named it.
+- **The cause is one condition.** `kg_ground_plan` adds the held items in a loop of its own, which took a rejected item
+  only when it was an edge (0.32.0), since the two holds written for rejected items, on request and a move, exist for
+  edges alone. The hold of 0.24.6 exists for both kinds, and re-examination brings rejected ideas to it. The plan's other
+  loops leave a held item to that one.
+- **And a second one behind it.** The view of a held grounding told the second grounder to decline by leaving the item
+  unverified and recording it. The engine refuses both for a rejected item, so a second grounder who followed the rule
+  answered nothing, and the hold would have come back in every pass. Rejected relations, queued since 0.32.0, had it too.
+- **Decision (0.42.1):** the loop takes a rejected item of either kind while a grounding of it is held. Its view says
+  `was: "rejected"`, as the other two holds do, and its rule says that a rejection declines it. A node with a held verdict
+  is listed only to be confirmed, so `--reexamine` no longer sends the same idea to a grounder as `reexamine` and, since
+  this change, to another as `confirm`. The grounded ideas whose refutation is held were already listed twice with it.
+- **Rejected alternatives:**
+  - *Applying the grounding at once on a rejected idea.* A rejection would then be lifted on a passage picked by a search,
+    with less care than an unverified idea gets.
+  - *Letting a second grounder leave a rejected idea unverified.* A rejection is never lifted to `unverified` (§1.7).
+- **What an existing graph sees.** A hold that nothing has answered comes back in the next pass. Of the test projects'
+  nine, none has one open: two had held a verdict on an idea, and both were answered.
+- **Live test:** two copies of that run's project with the idea rejected and a grounding of it held (Claude Code 2.1.316,
+  Opus 5.6), and a plain pass over each. With the passage of the run, the second grounder confirmed it. With a passage
+  that only says that cold slabs sink, it rejected the idea again, and nothing was left waiting.
+- **Pinned in:** `tests/test_fix_held_idea_second_grounder.py`.
